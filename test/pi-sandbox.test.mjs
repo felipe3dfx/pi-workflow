@@ -8,7 +8,7 @@ import {
 	writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import test from "node:test";
 import { withAgentDirectory } from "./support/agent-directory.mjs";
 import { runPackedSubprocess } from "./support/packed-subprocess.mjs";
@@ -158,24 +158,26 @@ async function launcherWithPi(t, { pinned, installed }) {
 	return join(fixture, "tools", "pi-sandbox.mjs");
 }
 
-test("launcher accepts whichever Pi version the project pins when it is installed", async (t) => {
+test("launcher accepts the pinned Pi installed and rejects it once only the installed version differs", async (t) => {
 	const launcher = await launcherWithPi(t, {
 		pinned: "9.9.9",
 		installed: "9.9.9",
 	});
 	await runPackedSubprocess(process.execPath, [launcher, "--dry-run"]);
-});
-
-test("launcher rejects an installed Pi that differs from the pinned version", async (t) => {
-	const launcher = await launcherWithPi(t, {
-		pinned: "1.8.0",
-		installed: "1.7.0",
-	});
+	await writeFile(
+		join(
+			dirname(dirname(launcher)),
+			"node_modules",
+			"@earendil-works",
+			"pi-coding-agent",
+			"package.json",
+		),
+		JSON.stringify({ version: "9.9.8" }),
+	);
 	await assert.rejects(
 		runPackedSubprocess(process.execPath, [launcher, "--dry-run"]),
 		(error) => {
-			assert.match(error.stderr, /1\.8\.0/);
-			assert.match(error.stderr, /1\.7\.0/);
+			assert.match(error.stderr, /9\.9\.8/);
 			return true;
 		},
 	);

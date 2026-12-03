@@ -44,10 +44,11 @@ const THEME = Symbol.for("@earendil-works/pi-coding-agent:theme");
 const theme = globalThis[THEME];
 const plain = (lines) => lines.map((line) => stripVTControlCharacters(line));
 
-function patchMenusWithSelectKeys(t) {
+test.beforeEach((t) => selectKeys(t));
+
+function patchedMenus(t) {
 	patchMenus();
 	t.after(restoreMenus);
-	selectKeys(t);
 }
 
 replaceSelection({
@@ -255,7 +256,7 @@ function shown(opened) {
 }
 
 test("at 60 and 100 terminal columns the overlays and docked lists open at the base's widths and render the base's bytes", async (t) => {
-	patchMenusWithSelectKeys(t);
+	patchedMenus(t);
 	for (const columns of [60, 100]) {
 		const screen = piScreen(t, columns, { theme });
 		const guide = await openGuide(t, screen);
@@ -553,7 +554,7 @@ function scrollsAroundSelection(t) {
 }
 
 test("settings taller than a narrow screen scroll around the selected row with their hints in view, and a click reaches the row it lands on", (t) => {
-	patchMenusWithSelectKeys(t);
+	patchedMenus(t);
 	const { selector, frame, row, lines } = scrollsAroundSelection(t);
 	assert.equal(selector.handleMouse(click(1, row, 44, 12)), undefined);
 	assert.equal(
@@ -566,7 +567,7 @@ test("settings taller than a narrow screen scroll around the selected row with t
 });
 
 test("tall narrow settings scroll around the selected row under a theme without a selection background", (t) => {
-	patchMenusWithSelectKeys(t);
+	patchedMenus(t);
 	const styled = globalThis[THEME];
 	globalThis[THEME] = new Proxy(styled, {
 		get: (target, key) =>
@@ -667,7 +668,7 @@ function piSettings(previews) {
 }
 
 test("in a narrow fullscreen dock with a fixed header and a footer, tall settings keep their hints and bottom border in view", async (t) => {
-	patchMenusWithSelectKeys(t);
+	patchedMenus(t);
 	const screen = piScreen(t, 44, { rows: 12, theme });
 	const { selector, list } = settingsSelector({
 		description: longDescription,
@@ -693,7 +694,7 @@ test("in a narrow fullscreen dock with a fixed header and a footer, tall setting
 });
 
 test("in a narrow fullscreen dock, the Settings Theme submenu keeps the theme chosen with the keyboard and its hint in view", async (t) => {
-	patchMenusWithSelectKeys(t);
+	patchedMenus(t);
 	const screen = piScreen(t, 44, { rows: 12, theme });
 	const previews = [];
 	const selector = piSettings(previews);
@@ -722,7 +723,7 @@ test("in a narrow fullscreen dock, the Settings Theme submenu keeps the theme ch
 });
 
 test("in a narrow fullscreen dock crowded by running children and a Todo, the automatic Theme's Light theme submenu keeps the theme chosen with the keyboard and its hint in view", async (t) => {
-	patchMenusWithSelectKeys(t);
+	patchedMenus(t);
 	freezeClock(t);
 	const screen = piScreen(t, 44, { rows: 12, theme });
 	const previews = [];
@@ -815,7 +816,7 @@ async function statusWidget(t, screen) {
 }
 
 test("in a narrow fullscreen dock crowded by running children and a Todo, tall settings keep their frame, selected row and hints in view while Pi shrinks the widgets", async (t) => {
-	patchMenusWithSelectKeys(t);
+	patchedMenus(t);
 	freezeClock(t);
 	for (const children of [3, 4]) {
 		const screen = piScreen(t, 44, { rows: 12, theme });
@@ -847,7 +848,7 @@ test("in a narrow fullscreen dock crowded by running children and a Todo, tall s
 const framed = (row, inner = 40) => `│ ${row.padEnd(inner)} │`;
 
 test("below 60 terminal columns settings read their hints Key action joined by · from the left, and only the selected row carries ▸", (t) => {
-	patchMenusWithSelectKeys(t);
+	patchedMenus(t);
 	densityTerminal(t, 44);
 	const lines = plain(settingsSelector().selector.render(44));
 	assert.deepEqual(lines.slice(3, 6), [

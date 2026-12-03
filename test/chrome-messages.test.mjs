@@ -26,6 +26,7 @@ import { registerCompactTools } from "../extensions/compact-tools.ts";
 import { readSelection } from "../extensions/configure.ts";
 import { replaceSelection } from "../extensions/shell.ts";
 
+import { ansiCode, ansiTheme, plainMarkdown } from "./support/ansi-theme.mjs";
 import { densityTerminal } from "./support/density-terminal.mjs";
 
 const piTui = await import(
@@ -33,17 +34,7 @@ const piTui = await import(
 		"@earendil-works/pi-tui",
 	)
 );
-const colors = [];
-const code = (name) => {
-	if (!colors.includes(name)) colors.push(name);
-	return colors.indexOf(name) + 16;
-};
-const theme = {
-	fg: (color, text) => `\x1b[38;5;${code(color)}m${text}\x1b[39m`,
-	bg: (color, text) => `\x1b[48;5;${code(color)}m${text}\x1b[49m`,
-	bold: (text) => `\x1b[1m${text}\x1b[22m`,
-	italic: (text) => `\x1b[3m${text}\x1b[23m`,
-};
+const theme = ansiTheme;
 globalThis[Symbol.for("@earendil-works/pi-coding-agent:theme")] = theme;
 
 const markdownTheme = new Proxy({}, { get: () => (text) => text });
@@ -127,23 +118,6 @@ function assistantComponent(
 const thought = { type: "thinking", thinking: "weigh the options" };
 const answer = { type: "text", text: "Launching six children." };
 
-const identity = (text) => text;
-const plainMarkdown = {
-	heading: identity,
-	link: identity,
-	linkUrl: identity,
-	code: identity,
-	codeBlock: identity,
-	codeBlockBorder: identity,
-	quote: identity,
-	quoteBorder: identity,
-	hr: identity,
-	listBullet: identity,
-	bold: identity,
-	italic: identity,
-	underline: identity,
-	strikethrough: identity,
-};
 const nested = readFileSync(
 	new URL("./fixtures/assistant-markdown.md", import.meta.url),
 	"utf8",
@@ -660,20 +634,8 @@ test("a finished thinking run is saved once and restored on session_start so the
 
 test("assistant and user text default to the text color while markdown elements keep their own", (t) => {
 	patched(t);
-	const identity = (text) => text;
 	const colored = {
-		heading: identity,
-		bold: identity,
-		italic: identity,
-		underline: identity,
-		strikethrough: identity,
-		quote: identity,
-		quoteBorder: identity,
-		hr: identity,
-		listBullet: identity,
-		codeBlock: identity,
-		codeBlockBorder: identity,
-		linkUrl: identity,
+		...plainMarkdown,
 		link: (text) => theme.fg("link", text),
 		code: (text) => theme.fg("code", text),
 	};
@@ -1616,7 +1578,7 @@ test("below 60 terminal columns a multi-line user message ends its last line wit
 	]);
 	assert.deepEqual(
 		cellBackgrounds(lines[3]),
-		Array(43).fill(`5;${code("userMessageBg")}`),
+		Array(43).fill(`5;${ansiCode("userMessageBg")}`),
 		JSON.stringify(lines[3]),
 	);
 });
