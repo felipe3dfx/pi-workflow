@@ -183,6 +183,7 @@ test("an entry with a different exposure is reported and fixed while its extra k
 		);
 		assert.equal(outcome.status, "applied");
 		assert.deepEqual(JSON.parse(await readFile(configPath, "utf8")), {
+			$schema: "https://pi.dev/schemas/mcp.schema.json",
 			mcpServers: {
 				foo: {
 					url: "https://example.test/foo",
@@ -226,7 +227,36 @@ test("applyMcpConfiguration writes the merged configuration atomically on the ha
 
 		const written = JSON.parse(await readFile(outcome.path, "utf8"));
 		assert.deepEqual(written, {
+			$schema: "https://pi.dev/schemas/mcp.schema.json",
 			telemetry: { enabled: true },
+			mcpServers: catalog.mcpServers,
+		});
+	});
+});
+
+test("applyMcpConfiguration declares Pi's MCP schema in a new mcp.json and keeps a schema the user already declared", async () => {
+	await withAgentDirectory(async ({ agentDirectory }) => {
+		const configPath = join(agentDirectory, "mcp.json");
+		const created = applyMcpConfiguration(
+			planMcpConfiguration(catalog, agentDirectory),
+			catalog,
+			agentDirectory,
+		);
+		assert.equal(created.wrote, true);
+		assert.deepEqual(JSON.parse(await readFile(configPath, "utf8")), {
+			$schema: "https://pi.dev/schemas/mcp.schema.json",
+			mcpServers: catalog.mcpServers,
+		});
+
+		const own = { $schema: "./my-mcp.schema.json", mcpServers: {} };
+		await writeFile(configPath, JSON.stringify(own), "utf8");
+		applyMcpConfiguration(
+			planMcpConfiguration(catalog, agentDirectory),
+			catalog,
+			agentDirectory,
+		);
+		assert.deepEqual(JSON.parse(await readFile(configPath, "utf8")), {
+			$schema: "./my-mcp.schema.json",
 			mcpServers: catalog.mcpServers,
 		});
 	});
@@ -259,6 +289,7 @@ test("applyMcpConfiguration writes through a symlinked mcp.json and keeps the li
 		assert.equal(outcome.status, "applied");
 		assert.ok(lstatSync(linkPath).isSymbolicLink());
 		assert.deepEqual(JSON.parse(await readFile(realPath, "utf8")), {
+			$schema: "https://pi.dev/schemas/mcp.schema.json",
 			mcpServers: catalog.mcpServers,
 		});
 		assert.deepEqual(
