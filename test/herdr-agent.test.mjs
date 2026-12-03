@@ -79,6 +79,25 @@ function context({ idle = true, mode = "tui" } = {}) {
 	};
 }
 
+test("Herdr App keeps the parent working until the last child stops", async () => {
+	const fake = fakePi();
+	const reports = [];
+	const { ctx } = context();
+	registerHerdrAgent(fake.pi, {
+		env: { HC_TERMINAL_ID: "t1" },
+		writeStatus: (state) => reports.push(state),
+	});
+	await fake.fire("session_start", {}, ctx);
+	fake.pi.events.emit(childrenEvent, { working: 2 });
+	await fake.fire("agent_settled", {}, ctx);
+	await delay(10);
+	fake.pi.events.emit(childrenEvent, { working: 1 });
+	assert.ok(reports.length >= 2);
+	assert.ok(reports.every((state) => state === "working"));
+	fake.pi.events.emit(childrenEvent, { working: 0 });
+	assert.equal(reports.at(-1), "done");
+});
+
 async function reporter(t, { env = {}, bridge = false } = {}) {
 	const dir = withAgentDirectory(t);
 	const server = await herdrServer(t, dir);
