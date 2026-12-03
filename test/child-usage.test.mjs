@@ -102,7 +102,7 @@ async function recordedOnce(session, record) {
 	assert.deepEqual(recorded(session), [record]);
 }
 
-const stoppedOnce = (session) =>
+const recordedStopSpendOnce = (session) =>
 	recordedOnce(session, subagent("anthropic", "claude-a", spend(18, 0, 0.75)));
 
 async function launchedChild(t) {
@@ -370,7 +370,7 @@ test("cancel_child records a child's spend, including what it reports while stop
 	await parent.session.prompt("Read README.md and tell me what it installs");
 
 	await spendWhileStopping(parent.session, held);
-	await stoppedOnce(parent.session);
+	await recordedStopSpendOnce(parent.session);
 });
 
 test("aborting the parent records its foreground child's spend, including what it reports while stopping, once after it stops", async (t) => {
@@ -396,7 +396,7 @@ test("aborting the parent records its foreground child's spend, including what i
 	await prompted;
 
 	await spendWhileStopping(parent.session, held);
-	await stoppedOnce(parent.session);
+	await recordedStopSpendOnce(parent.session);
 });
 
 test("quitting the parent records a working child's spend, including what it reports while stopping, once before shutdown ends", async (t) => {
