@@ -1,12 +1,12 @@
 const colors = [];
-export const ansiCode = (name) => {
+export const paletteIndex = (name) => {
 	if (!colors.includes(name)) colors.push(name);
 	return colors.indexOf(name) + 16;
 };
 
 export const ansiTheme = {
-	fg: (color, text) => `\x1b[38;5;${ansiCode(color)}m${text}\x1b[39m`,
-	bg: (color, text) => `\x1b[48;5;${ansiCode(color)}m${text}\x1b[49m`,
+	fg: (color, text) => `\x1b[38;5;${paletteIndex(color)}m${text}\x1b[39m`,
+	bg: (color, text) => `\x1b[48;5;${paletteIndex(color)}m${text}\x1b[49m`,
 	bold: (text) => `\x1b[1m${text}\x1b[22m`,
 	italic: (text) => `\x1b[3m${text}\x1b[23m`,
 };

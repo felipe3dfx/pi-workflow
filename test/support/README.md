@@ -4,7 +4,7 @@
 | --- | --- | --- |
 | `advisor-model.mjs` | `writeAdvisorModel` | Write the advisor model file into an agent directory: an object becomes a well-formed file with `schemaVersion: 1` (default `fake/echo`, thinking `off`), a string is written as is. |
 | `agent-directory.mjs` | `withAgentDirectory` | Per-test agent directory, removed after the test. |
-| `ansi-theme.mjs` | `ansiTheme`, `ansiCode`, `plainMarkdown` | A fake Pi theme painting each color name as its own 256-color SGR code (`ansiCode(name)`, assigned in first-use order from 16), and a Markdown theme that leaves every element unstyled. |
+| `ansi-theme.mjs` | `ansiTheme`, `paletteIndex`, `plainMarkdown` | A fake Pi theme painting each color name as its own 256-color palette index (`paletteIndex(name)`, assigned in first-use order from 16), passed as the SGR parameter after `38;5;` or `48;5;`, and a Markdown theme that leaves every element unstyled. |
 | `bridge-parent.mjs` | `createBridgeParentSession` | Real parent session loading the Claude Bridge extension. |
 | `child-parent.mjs` | none (subprocess) | Parent process holding one RPC child; argv is the JSON launch (`command`, `sessionRoot`, `cwd`, `model`, `ending`); prints the child's answer, then waits or, with `ending: "shutdown"`, disposes it within `shutdownDeadline` and exits. |
 | `child-session.mjs` | `workerTools`, `spawnedTools`, `installedPackagePath` | The tool lists a child receives and the installed path of a Pi package. |

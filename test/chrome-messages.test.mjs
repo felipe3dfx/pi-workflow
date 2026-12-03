@@ -26,7 +26,11 @@ import { registerCompactTools } from "../extensions/compact-tools.ts";
 import { readSelection } from "../extensions/configure.ts";
 import { replaceSelection } from "../extensions/shell.ts";
 
-import { ansiCode, ansiTheme, plainMarkdown } from "./support/ansi-theme.mjs";
+import {
+	ansiTheme,
+	paletteIndex,
+	plainMarkdown,
+} from "./support/ansi-theme.mjs";
 import { densityTerminal } from "./support/density-terminal.mjs";
 
 const piTui = await import(
@@ -1578,7 +1582,7 @@ test("below 60 terminal columns a multi-line user message ends its last line wit
 	]);
 	assert.deepEqual(
 		cellBackgrounds(lines[3]),
-		Array(43).fill(`5;${ansiCode("userMessageBg")}`),
+		Array(43).fill(`5;${paletteIndex("userMessageBg")}`),
 		JSON.stringify(lines[3]),
 	);
 });
