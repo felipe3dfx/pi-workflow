@@ -395,12 +395,15 @@ test("quitting the parent while a cancelled child is still stopping records its 
 test("quitting the parent while a cancelled child stops past the shutdown deadline records the spend reported so far before shutdown ends, and nothing after", async (t) => {
 	const { session, held } = await cancelledChild(t);
 	const child = await held.stopping;
-	const reported = subagent("anthropic", "claude-a", spend(11, 0, 0.5));
+	const reported = subagent("anthropic", "claude-a", spend(18, 0, 0.75));
+	const shutdown = quit(session);
 
-	await quit(session);
+	await tick();
+	finish(child, assistant("anthropic", "claude-a", spend(7, 0, 0.25)));
+	await shutdown;
 	assert.deepEqual(recorded(session), [reported]);
 
-	finish(child, assistant("anthropic", "claude-a", spend(7, 0, 0.25)));
+	finish(child, assistant("anthropic", "claude-a", spend(5, 0, 0.125)));
 	held.release();
 	await tick();
 	assert.deepEqual(recorded(session), [reported]);
