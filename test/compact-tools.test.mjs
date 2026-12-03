@@ -26,6 +26,7 @@ import {
 	compactToolRenderers,
 	syncCompactTools,
 } from "../extensions/compact-tools.ts";
+import * as compactTools from "../extensions/compact-tools.ts";
 import { readSelection } from "../extensions/configure.ts";
 import { replaceSelection } from "../extensions/shell.ts";
 import piWorkflowExtension from "../extensions/pi-workflow.ts";
@@ -129,6 +130,31 @@ function lines(component, width = 60) {
 		.render(width)
 		.map((line) => stripVTControlCharacters(line).trimEnd());
 }
+
+test("active labels match full compact rows before width truncation", () => {
+	initTheme("dark", false);
+	const tools = loadTools();
+	const cases = [
+		["bash", { command: `npm ${"x".repeat(100)}\nignored` }, tools.get("bash")],
+		[
+			"mcp__engram__mem_search",
+			{ query: "ignored" },
+			compactToolRenderers("mcp__engram__mem_search", () => undefined),
+		],
+		[
+			"codemode",
+			{ code: "// @options: {}\nreturn 123;" },
+			compactToolRenderers("codemode", () => loadCodemode()),
+		],
+	];
+	for (const [name, args, tool] of cases) {
+		const row = lines(
+			tool.renderCall(args, theme, renderContext(args, false, "/")),
+			300,
+		)[0];
+		assert.equal(compactTools.compactToolLabel(name, args), row.slice(2), name);
+	}
+});
 
 test("the seven tools keep the built-in contract the model sees", () => {
 	const tools = loadTools();
@@ -703,6 +729,10 @@ test("a codemode script is one Run script row closed and Pi's code and output un
 	assert.deepEqual(lines(call, 80), [
 		"◆ Run script Sentry Search Issues, Linear Get Issue, … · 3 tool calls",
 	]);
+	assert.equal(
+		compactTools.compactToolLabel("codemode", args, result.details.calls),
+		"Run script Sentry Search Issues, Linear Get Issue, … · 3 tool calls",
+	);
 	const open = renderContext(args, true, "/");
 	open.state = context.state;
 	const expanded = [

@@ -608,13 +608,15 @@ function updateContent(
 					runIndex,
 					at: message.timestamp,
 				};
+			let visibleHint: boolean | undefined;
 			const thinkingComponent = hidden
 				? new ThinkingHeader(
 						{
 							...header,
 							hint: () =>
-								shared.latestCollapsed?.owner === this &&
-								shared.latestCollapsed.runIndex === runIndex,
+								visibleHint ??
+								(shared.latestCollapsed?.owner === this &&
+									shared.latestCollapsed.runIndex === runIndex),
 						},
 						inset,
 						blockRight,
@@ -627,7 +629,16 @@ function updateContent(
 				if (this.lastMessage) this.updateContent(this.lastMessage);
 				return { handled: true };
 			});
-			markThought(region, { open: !hidden, running });
+			markThought(region, {
+				open: !hidden,
+				running,
+				label: header.label,
+				setHint: (visible) => {
+					const changed = visibleHint !== visible;
+					visibleHint = visible;
+					return changed;
+				},
+			});
 			this.contentContainer.addChild(region);
 			if (hasVisibleContentAfter) {
 				this.contentContainer.addChild(new Spacer(1));

@@ -13,9 +13,12 @@ import {
 } from "@earendil-works/pi-coding-agent";
 import {
 	Container,
+	KeybindingsManager,
 	Markdown,
 	ScrollView,
 	setCapabilityOverrides,
+	setKeybindings,
+	TUI_KEYBINDINGS,
 	TuiAltScreen,
 	VStack,
 	visibleWidth,
@@ -141,9 +144,288 @@ function chat(t, { hideThinking = true } = {}) {
 const thought = (text = "think") => ({ type: "thinking", thinking: text });
 const said = (text) => ({ type: "text", text });
 
-function body(lines) {
-	return lines.slice(lines.findIndex((line) => line.includes("◆ Thought")));
-}
+test("a single command is a closed work run", (t) => {
+	const { tool, render } = chat(t);
+	tool("bash", { command: "echo hello" });
+	const lines = render();
+	assert.ok(lines.includes("   + 1 command"));
+	assert.ok(!lines.some((line) => line.includes("Run echo hello")));
+});
+
+test("separate runs in one assistant message keep independent open states", (t) => {
+	const { mode, say, render } = chat(t);
+	say([thought("first"), said("Between."), thought("second")]);
+	let lines = render();
+	const runs = lines.flatMap((line, index) =>
+		line.includes("+ 1 thought") ? [index] : [],
+	);
+	assert.equal(runs.length, 2);
+	assert.ok(click(mode.chatContainer, 80, runs[0])?.handled);
+	lines = render();
+	assert.ok(lines.some((line) => line.includes("− 1 thought")));
+	assert.equal(lines.filter((line) => line.includes("+ 1 thought")).length, 1);
+	assert.ok(lines.some((line) => line.includes("◆ Thought")));
+});
+
+test("the hint follows the latest visible collapsed thought in the same frame", (t) => {
+	setKeybindings(
+		new KeybindingsManager({
+			...TUI_KEYBINDINGS,
+			"app.thinking.toggle": { defaultKeys: "ctrl+t" },
+		}),
+	);
+	t.after(() => setKeybindings(new KeybindingsManager(TUI_KEYBINDINGS)));
+	const { mode, say, render } = chat(t);
+	say([thought("first"), said("Between."), thought("second")]);
+	let lines = render();
+	assert.ok(
+		click(
+			mode.chatContainer,
+			80,
+			lines.findIndex((line) => line.includes("+ 1 thought")),
+		)?.handled,
+	);
+	lines = render();
+	let thoughts = lines.filter((line) => line.includes("◆ Thought"));
+	assert.equal(thoughts.length, 1);
+	assert.match(thoughts[0], /ctrl\+t to expand/i);
+	assert.ok(
+		click(
+			mode.chatContainer,
+			80,
+			lines.findIndex((line) => line.includes("+ 1 thought")),
+		)?.handled,
+	);
+	lines = render();
+	thoughts = lines.filter((line) => line.includes("◆ Thought"));
+	assert.equal(thoughts.length, 2);
+	assert.doesNotMatch(thoughts[0], /ctrl\+t to expand/i);
+	assert.match(thoughts[1], /ctrl\+t to expand/i);
+});
+
+test("cursor marks a run, opens it, and enters its member", (t) => {
+	const { tool, render } = chat(t);
+	t.after(() => transcriptCursor.leave());
+	const command = tool("bash", { command: "ls" }, { text: "files" });
+	render();
+	assert.ok(transcriptCursor.move(-1));
+	assert.ok(render().some((line) => line.includes("▸ 1 command")));
+	assert.ok(transcriptCursor.toggle());
+	assert.ok(render().some((line) => line.includes("▸ 1 command")));
+	assert.ok(transcriptCursor.move(1));
+	assert.ok(render().some((line) => line.includes("▸ Run ls")));
+	assert.ok(transcriptCursor.toggle());
+	assert.equal(command.expanded, true);
+});
+
+test("cursor marking a member preserves plus and minus in its text", (t) => {
+	const { mode, tool, render } = chat(t);
+	t.after(() => transcriptCursor.leave());
+	tool("bash", { command: "echo + −" });
+	openRun(mode.chatContainer, render, "1 command");
+	render();
+	assert.ok(transcriptCursor.move(-1));
+	const line = render().find((row) => row.includes("Run echo"));
+	assert.match(line, /▸ Run echo \+ −/);
+});
+
+test("running work reports the latest compact label after the failure count", (t) => {
+	const { tool, render } = chat(t);
+	tool("read", { path: "a.ts" }, { isError: true });
+	tool("bash", { command: "echo first" }, { done: false });
+	tool("bash", { command: "echo second" }, { done: false });
+	assert.match(
+		render().join("\n"),
+		/\+ 1 read, 2 commands · 1 failed · [⠋⠙⠹⠸⠼⠴⠦⠧] Run echo second/,
+	);
+});
+
+test("a narrow run preserves its failure count and uses at most one ellipsis", (t) => {
+	const { tool, render } = chat(t);
+	tool("read", { path: "a.ts" }, { isError: true });
+	tool(
+		"bash",
+		{ command: "a very long command for truncation" },
+		{ done: false },
+	);
+	for (const width of [15, 20, 25, 40, 80]) {
+		const line = render(width).find((row) => row.includes("failed"));
+		assert.ok(line, `width ${width}`);
+		assert.match(line, /\+.* · 1 failed/);
+		assert.ok((line.match(/…/g) ?? []).length <= 1);
+	}
+});
+
+test("a running script uses its compact row label", (t) => {
+	const { tool, render } = chat(t);
+	tool("codemode", { code: "return 42" }, { done: false });
+	assert.match(
+		render().join("\n"),
+		/\+ 1 script · [⠋⠙⠹⠸⠼⠴⠦⠧] Run script return 42/,
+	);
+});
+
+test("consecutive thinking blocks count as one thought", (t) => {
+	const { say, render } = chat(t);
+	say([thought("first"), thought("second")]);
+	assert.ok(render().includes("   + 1 thought"));
+});
+
+test("a work run crosses three assistant messages without a breaker", (t) => {
+	const { say, render } = chat(t);
+	say([thought("one")]);
+	say([thought("two")]);
+	say([thought("three")]);
+	assert.ok(render().includes("   + 3 thoughts"));
+	assert.equal(render().filter((line) => line.includes("+ ")).length, 1);
+});
+
+test("native Pi expansion actions leave a closed run closed and set member state", (t) => {
+	const { mode, say, tool, render } = chat(t);
+	say([thought("private thought")]);
+	const command = tool("bash", { command: "echo hi" }, { text: "tool output" });
+	mode.toolOutputExpanded = false;
+	mode.hideThinkingBlock = true;
+	mode.loadedResourcesContainer = new Container();
+	mode.pendingMessagesContainer = new Container();
+	mode.settingsManager = { setHideThinkingBlock() {} };
+	mode.ui = { requestRender() {} };
+	mode.showStatus = () => {};
+	mode.setToolsExpanded = InteractiveMode.prototype.setToolsExpanded;
+	mode.updateThinkingBlockVisibility =
+		InteractiveMode.prototype.updateThinkingBlockVisibility;
+	InteractiveMode.prototype.toggleToolOutputExpansion.call(mode);
+	InteractiveMode.prototype.toggleThinkingBlockVisibility.call(mode);
+	let lines = render();
+	assert.ok(lines.includes("   + 1 thought, 1 command"));
+	assert.ok(
+		!lines.some(
+			(line) =>
+				line.includes("private thought") || line.includes("tool output"),
+		),
+	);
+	assert.equal(command.expanded, true);
+	openRun(mode.chatContainer, render, "1 thought, 1 command");
+	lines = render();
+	assert.ok(lines.some((line) => line.includes("private thought")));
+	assert.ok(lines.some((line) => line.includes("tool output")));
+});
+
+test("a running thought uses its custom hidden label", (t) => {
+	const { say, render } = chat(t);
+	const message = say([thought("working")]);
+	message.hiddenThinkingLabel = "Pondering";
+	message.updateContent(
+		{
+			role: "assistant",
+			content: [thought("working")],
+			stopReason: "toolUse",
+			timestamp: at1155,
+		},
+		true,
+	);
+	assert.match(render().join("\n"), /\+ 1 thought · [⠋⠙⠹⠸⠼⠴⠦⠧] Pondering/);
+});
+
+test("advisor between tools breaks the work run without changing toolKind", (t) => {
+	const { tool, render } = chat(t);
+	tool("read", { path: "a.ts" });
+	tool("advisor", {});
+	tool("bash", { command: "echo hi" });
+	assert.equal(toolKind("advisor", {}), "tool");
+	const lines = render();
+	assert.ok(lines.includes("   + 1 read"));
+	assert.ok(lines.some((line) => line.includes("Advisor")));
+	assert.ok(lines.includes("   + 1 command"));
+});
+
+test("truncating a running thought does not duplicate its ellipsis", (t) => {
+	const { say, render } = chat(t);
+	const message = say([thought("working")]);
+	message.updateContent(
+		{
+			role: "assistant",
+			content: [thought("working")],
+			stopReason: "toolUse",
+			timestamp: at1155,
+		},
+		true,
+	);
+	const line = render(26).find((row) => row.includes("+ 1 thought"));
+	assert.ok(line);
+	assert.equal((line.match(/…/g) ?? []).length, 1);
+});
+
+test("run line truncation preserves the glyph and failure suffix at each boundary", (t) => {
+	t.mock.timers.enable({ apis: ["Date"], now: 0 });
+	const { tool, render } = chat(t);
+	tool("read", { path: "a" }, { isError: true });
+	tool("bash", { command: "abcdefghijklmnopqrstuvwxyz" }, { done: false });
+	for (const [width, expected] of [
+		[
+			100,
+			"   + 1 read, 1 command · 1 failed · ⠋ Run abcdefghijklmnopqrstuvwxyz",
+		],
+		[43, "   + 1 read, 1 command · 1 failed · ⠋ R…"],
+		[23, " + 1 read,… · 1 failed"],
+		[11, "+ · 1 failed"],
+	]) {
+		const line = render(width).find((row) => row.includes("failed"));
+		assert.equal(line, expected, `render width ${width}`);
+	}
+});
+
+test("a pre-ellipsized active label has one ellipsis after truncation", (t) => {
+	t.mock.timers.enable({ apis: ["Date"], now: 0 });
+	const { tool, render } = chat(t);
+	tool("bash", { command: "long…abcdefghijklmnopqrstuvwxyz" }, { done: false });
+	const line = render(38).find((row) => row.includes("+ 1 command"));
+	assert.ok(line);
+	assert.equal(line, "   + 1 command · ⠋ Run long…");
+});
+
+test("opening a run does not clip an expanded member's output", (t) => {
+	const { mode, tool, render } = chat(t);
+	const command = tool(
+		"bash",
+		{ command: "echo long" },
+		{ text: "0123456789012345678901234567890123456789" },
+	);
+	command.setExpanded(true);
+	openRun(mode.chatContainer, render, "1 command", 44);
+	assert.ok(
+		render(44)
+			.join("")
+			.replace(/\D/g, "")
+			.includes("0123456789012345678901234567890123456789"),
+	);
+});
+
+test("a narrow open thought preserves wrapped content and its cursor and mouse ownership", (t) => {
+	const { mode, say, render } = chat(t);
+	t.after(() => transcriptCursor.leave());
+	densityTerminal(t, 44);
+	const text = "1234567890".repeat(8);
+	say([thought(text), said("After.")]);
+	openRun(mode.chatContainer, render, "1 thought", 43);
+	let lines = render(43);
+	assert.ok(
+		click(
+			mode.chatContainer,
+			43,
+			lines.findIndex((line) => line.includes("◆ Thought")),
+		)?.handled,
+	);
+	lines = render(43);
+	assert.ok(lines.join("").replace(/\D/g, "").includes(text), lines.join("\n"));
+	assert.ok(lines.some((line) => line.includes("After.")));
+	assert.ok(transcriptCursor.move(-1));
+	assert.ok(render(43).some((line) => line.includes("▸ Thought")));
+	lines = render(43);
+	const body = lines.findIndex((line) => line.includes("1234567890"));
+	assert.equal(mouse(mode.chatContainer, 43, "click", body), undefined);
+	assert.ok(render(43).join("").replace(/\D/g, "").includes(text));
+});
 
 function click(container, width, row) {
 	container.render(width);
@@ -179,7 +461,7 @@ test("Pi tool names map onto Grok's verb buckets", () => {
 	assert.equal(toolKind("codegraph", {}), "tool");
 });
 
-test("read-only tools and the thoughts between them fold into one ◈ row while commands and MCP calls stay contiguous rows", (t) => {
+test("text breaks work runs while tools and thoughts count in order", (t) => {
 	const { say, tool, render } = chat(t);
 	say([thought(), said("Taking a look.")]);
 	tool("read", { path: "/x/skills/review/SKILL.md" });
@@ -190,66 +472,66 @@ test("read-only tools and the thoughts between them fold into one ◈ row while 
 	tool("read", { path: "a.ts" });
 	tool("grep", { pattern: "TODO" }, { isError: true });
 	say([said("Ready.")], "stop");
-	assert.deepEqual(body(render()), [
-		"   ◆ Thought",
-		"",
-		"   Taking a look.                                                    11:55 AM",
-		"",
-		"   ◈ Read 1 skill, Searched 1 MCP tool",
-		"   ◆ Engram Mem Context",
-		"   ◆ Run gh pr view 904",
-		"   ◈ Read 1 file, Searched 1 pattern · 1 failed",
-		"",
-		"   Ready.                                                            11:55 AM",
-	]);
+	const lines = render(160);
+	assert.ok(lines.includes("   + 1 thought"));
+	assert.ok(lines.some((line) => line.includes("Taking a look.")));
+	assert.ok(
+		lines.some((line) =>
+			line.includes(
+				"+ 1 skill, 1 tool search, 1 MCP call, 1 command, 1 thought, 1 read, 1 search · 1 failed",
+			),
+		),
+	);
+	assert.ok(lines.some((line) => line.includes("Ready.")));
 });
 
-test("a running member switches the header to the present tense", (t) => {
+test("a running member appears in the suffix until it finishes", (t) => {
 	const { tool, render } = chat(t);
 	tool("read", { path: "a.ts" });
 	const second = tool("read", { path: "b.ts" }, { done: false });
-	assert.ok(render().includes("   ◈ Reading 2 files"));
+	assert.match(render().join("\n"), /\+ 2 reads · [⠋⠙⠹⠸⠼⠴⠦⠧] Read b.ts/);
 	second.updateResult({ content: [{ type: "text", text: "ok" }] }, false);
-	assert.ok(render().includes("   ◈ Read 2 files"));
+	assert.ok(render().includes("   + 2 reads"));
 });
 
-test("each kind in a header keeps its own tense while another kind runs", (t) => {
+test("noun counts remain stable while a different kind runs", (t) => {
 	const { tool, render } = chat(t);
 	tool("read", { path: "a.ts" });
 	const search = tool("grep", { pattern: "TODO" }, { done: false });
-	assert.ok(render().includes("   ◈ Read 1 file, Searching 1 pattern"));
+	assert.match(
+		render().join("\n"),
+		/\+ 1 read, 1 search · [⠋⠙⠹⠸⠼⠴⠦⠧] Search TODO/,
+	);
 	search.updateResult({ content: [{ type: "text", text: "ok" }] }, false);
-	assert.ok(render().includes("   ◈ Read 1 file, Searched 1 pattern"));
+	assert.ok(render().includes("   + 1 read, 1 search"));
 });
 
-test("a run longer than eleven rows folds its oldest rows into a ◈ header and keeps the last ten", (t) => {
+test("a long run folds every member without a visible-row threshold", (t) => {
 	const { say, tool, render } = chat(t);
 	say([thought()]);
 	for (let i = 0; i < 12; i++) tool("bash", { command: `echo ${i}` });
 	const lines = render();
-	const header = lines.indexOf("   ◈ Ran 2 commands");
-	assert.deepEqual(lines.slice(header, header + 3), [
-		"   ◈ Ran 2 commands",
-		"   ◆ Run echo 2",
-		"   ◆ Run echo 3",
-	]);
-	assert.equal(lines.filter((line) => line.startsWith("   ◆ Run")).length, 10);
-	assert.ok(!lines.slice(header).includes(""));
+	assert.ok(lines.includes("   + 1 thought, 12 commands"));
+	assert.equal(lines.filter((line) => line.includes("◆ Run")).length, 0);
 	assert.ok(!lines.some((line) => line.includes("◆ Thought")));
 });
 
-test("ctrl+o expands every tool, which dissolves the groups and restores the gaps around full output", (t) => {
+test("native tool expansion leaves the work run closed", (t) => {
 	const { mode, tool, render } = chat(t);
 	tool("read", { path: "a.ts" }, { text: "alpha" });
 	tool("read", { path: "b.ts" }, { text: "beta" });
 	for (const child of mode.chatContainer.children)
 		if (child instanceof ToolExecutionComponent) child.setExpanded(true);
 	const lines = render();
-	assert.ok(!lines.some((line) => line.includes("◈")));
-	assert.ok(lines.some((line) => line.includes("alpha")));
-	assert.ok(lines.some((line) => line.includes("beta")));
-	const second = lines.findIndex((line) => line.includes("read b.ts"));
-	assert.equal(lines[second - 1], "");
+	assert.ok(lines.includes("   + 2 reads"));
+	assert.ok(
+		!lines.some((line) => line.includes("alpha") || line.includes("beta")),
+	);
+	assert.ok(
+		click(mode.chatContainer, 80, lines.indexOf("   + 2 reads"))?.handled,
+	);
+	assert.ok(render().some((line) => line.includes("alpha")));
+	assert.ok(render().some((line) => line.includes("beta")));
 });
 
 test("the mouse layout matches the folded lines, a header click opens the group and a member click reaches its tool", (t) => {
@@ -269,19 +551,16 @@ test("the mouse layout matches the folded lines, a header click opens the group 
 			assert.ok(visibleWidth(line) <= width, `width ${width}: ${line}`);
 	}
 	const closed = render();
-	const header = closed.indexOf("   ◈ Read 1 file, Searched 1 pattern");
-	const bash = closed.indexOf("   ◆ Run ls");
-	assert.equal(bash, header + 1);
-	assert.ok(click(container, 80, bash)?.handled);
-	assert.equal(command.expanded, true);
-	command.setExpanded(false);
+	const header = closed.indexOf("   + 1 read, 1 search, 1 command");
+	assert.ok(header >= 0);
+	assert.equal(command.expanded, false);
 	assert.ok(click(container, 80, header)?.handled);
 	const open = render();
 	assert.deepEqual(open.slice(header, header + 4), [
-		"   ◈ Read 1 file, Searched 1 pattern",
-		"   ◆ Read a.ts",
-		"   ◆ Search TODO",
-		"   ◆ Run ls",
+		"   − 1 read, 1 search, 1 command",
+		"     ◆ Read a.ts",
+		"     ◆ Search TODO",
+		"     ◆ Run ls",
 	]);
 	assert.ok(click(container, 80, header + 2)?.handled);
 	assert.equal(member.expanded, true);
@@ -293,10 +572,10 @@ test("the mouse layout matches the folded lines, a header click opens the group 
 test("the fold survives a rebuild and restore puts Pi's container render back", (t) => {
 	const { mode, tool, render } = chat(t);
 	tool("read", { path: "a.ts" });
-	assert.ok(render().includes("   ◈ Read 1 file"));
+	assert.ok(render().includes("   + 1 read"));
 	mode.chatContainer.clear();
 	tool("ls", { path: "src" });
-	assert.ok(render().includes("   ◈ Listed 1 dir"));
+	assert.ok(render().includes("   + 1 list"));
 	restoreMessages();
 	assert.equal(mode.chatContainer.render, Container.prototype.render);
 	assert.ok(render().some((line) => line.includes("List src")));
@@ -308,22 +587,22 @@ test("expanding the first member of an opened group keeps its siblings open and 
 	const first = tool("read", { path: "a.ts" }, { text: "alpha" });
 	tool("read", { path: "b.ts" });
 	tool("read", { path: "c.ts" });
-	const header = render().indexOf("   ◈ Read 3 files");
+	const header = render().indexOf("   + 3 reads");
 	assert.ok(click(container, 80, header)?.handled);
 	assert.ok(click(container, 80, header + 1)?.handled);
 	assert.equal(first.expanded, true);
 	const lines = render();
-	assert.equal(lines[header], "   ◈ Read 3 files");
+	assert.equal(lines[header], "   − 3 reads");
 	assert.ok(lines.some((line) => line.includes("alpha")));
-	assert.ok(lines.includes("   ◆ Read b.ts"));
-	assert.ok(lines.includes("   ◆ Read c.ts"));
+	assert.ok(lines.includes("     ◆ Read b.ts"));
+	assert.ok(lines.includes("     ◆ Read c.ts"));
 	first.setExpanded(false);
 	assert.ok(click(container, 80, header)?.handled);
 	first.setExpanded(true);
 	const closed = render();
-	assert.equal(closed[header], "   ◈ Read 3 files");
-	assert.ok(closed.some((line) => line.includes("alpha")));
-	assert.ok(!closed.includes("   ◆ Read b.ts"));
+	assert.equal(closed[header], "   + 3 reads");
+	assert.ok(!closed.some((line) => line.includes("alpha")));
+	assert.ok(!closed.includes("     ◆ Read b.ts"));
 });
 
 test("a leading thought that stops running keeps its opened group open", (t) => {
@@ -341,7 +620,9 @@ test("a leading thought that stops running keeps its opened group open", (t) => 
 	);
 	tool("read", { path: "a.ts" });
 	tool("read", { path: "b.ts" });
-	const header = render().indexOf("   ◈ Read 2 files");
+	const header = render().findIndex((line) =>
+		/\+ 1 thought, 2 reads · [⠋⠙⠹⠸⠼⠴⠦⠧] Thinking…/.test(line),
+	);
 	assert.ok(header >= 0);
 	assert.ok(click(container, 80, header)?.handled);
 	message.updateContent(
@@ -354,8 +635,8 @@ test("a leading thought that stops running keeps its opened group open", (t) => 
 		false,
 	);
 	const lines = render();
-	assert.ok(lines.includes("   ◆ Read a.ts"));
-	assert.ok(lines.includes("   ◆ Read b.ts"));
+	assert.ok(lines.includes("     ◆ Read a.ts"));
+	assert.ok(lines.includes("     ◆ Read b.ts"));
 });
 
 test("a reloaded module instance folds the thoughts and keeps the groups the previous instance opened", async (t) => {
@@ -363,14 +644,19 @@ test("a reloaded module instance folds the thoughts and keeps the groups the pre
 	say([thought()]);
 	tool("read", { path: "a.ts" });
 	tool("read", { path: "b.ts" });
-	const header = render().indexOf("   ◈ Read 2 files");
+	const header = render().indexOf("   + 1 thought, 2 reads");
 	assert.ok(click(mode.chatContainer, 80, header)?.handled);
 	const reloaded = await import("../extensions/chrome-groups.ts?reload");
-	reloaded.patchChat(mode.chatContainer, () => ({ left: 3, right: 3 }));
+	reloaded.patchChat(mode.chatContainer, (width) => ({
+		left: 3,
+		right: 3,
+		width: width - 6,
+		mouse: () => true,
+	}));
 	t.after(reloaded.restoreChat);
 	const lines = render();
-	assert.equal(lines[header], "   ◈ Read 2 files");
-	assert.ok(lines.includes("   ◆ Read a.ts"));
+	assert.equal(lines[header], "   − 1 thought, 2 reads");
+	assert.ok(lines.includes("     ◆ Read a.ts"));
 	assert.ok(click(mode.chatContainer, 80, header)?.handled);
 	const closed = render();
 	assert.ok(!closed.some((line) => line.includes("◆ Thought")));
@@ -388,7 +674,7 @@ const result = (id, state = "completed", text = "Ready.") => ({
 	text,
 });
 
-test("consecutive subagent result cards fold into one ◈ row that counts the failures, while a lone card and a question stay visible", (t) => {
+test("consecutive subagent result cards and questions remain separate breakers", (t) => {
 	const { mode, say, card, render } = chat(t);
 	const container = mode.chatContainer;
 	card("pi-workflow-child-result", result("1111"));
@@ -402,14 +688,15 @@ test("consecutive subagent result cards fold into one ◈ row that counts the fa
 	});
 	const closed = render();
 	assert.ok(closed.includes("   ◆ Subagent worker 1111  1m 02s"));
-	const header = closed.indexOf("   ◈ Ran 3 subagents · 1 failed");
-	assert.ok(header > 0);
-	assert.ok(!closed.some((line) => line.includes("worker 2222")));
-	assert.equal(closed[header + 1], "");
-	assert.equal(
-		closed[header + 2],
+	for (const expected of [
+		"   ◆ Subagent worker 2222  1m 02s",
+		"   ◆ Subagent worker 3333 failed  1m 02s",
+		"     no activity",
+		"   ◆ Subagent worker 4444  1m 02s",
 		"   ◆ Subagent worker 5555 asks · question 2",
-	);
+	])
+		assert.ok(closed.includes(expected), expected);
+	assert.ok(!closed.some((line) => line.includes("◈")));
 	for (let width = 10; width <= 160; width++) {
 		const lines = container.render(width);
 		const heights = container.childLines.parts.reduce(
@@ -420,15 +707,6 @@ test("consecutive subagent result cards fold into one ◈ row that counts the fa
 		for (const line of lines)
 			assert.ok(visibleWidth(line) <= width, `width ${width}: ${line}`);
 	}
-	assert.ok(click(container, 80, header)?.handled);
-	assert.deepEqual(render().slice(header, header + 5), [
-		"   ◈ Ran 3 subagents · 1 failed",
-		"   ◆ Subagent worker 2222  1m 02s",
-		"   ◆ Subagent worker 3333 failed  1m 02s",
-		"     no activity",
-		"   ◆ Subagent worker 4444  1m 02s",
-	]);
-	assert.ok(click(container, 80, header)?.handled);
 	for (const child of container.children)
 		if (child instanceof CustomMessageComponent) child.setExpanded(true);
 	const expanded = render();
@@ -450,15 +728,21 @@ function mouse(container, width, type, row, x = 5) {
 	});
 }
 
+function openRun(container, render, label, width = 80) {
+	const row = render(width).findIndex((line) => line.includes(`+ ${label}`));
+	assert.ok(row >= 0, `missing closed run ${label}`);
+	assert.ok(click(container, width, row)?.handled);
+}
+
 test("the blank line above a row and the margin columns reach the row", (t) => {
 	const { mode, say, tool, render } = chat(t);
 	const container = mode.chatContainer;
 	say([thought(), said("Looking.")]);
 	const command = tool("bash", { command: "ls" }, { text: "one\ntwo" });
+	openRun(container, render, "1 command");
 	const rows = render();
-	const run = rows.indexOf("   ◆ Run ls");
-	assert.equal(rows[run - 1], "");
-	assert.ok(mouse(container, 80, "click", run - 1)?.handled);
+	const run = rows.indexOf("     ◆ Run ls");
+	assert.ok(mouse(container, 80, "click", run)?.handled);
 	assert.equal(command.expanded, true);
 	command.setExpanded(false);
 	assert.ok(mouse(container, 80, "click", run, 0)?.handled);
@@ -474,13 +758,15 @@ test("an open row collapses from its header only, so its body stays selectable",
 	say([thought("first step\n\nsecond step"), said("Looking.")]);
 	const command = tool("bash", { command: "ls" }, { text: "one\ntwo" });
 	command.setExpanded(true);
+	openRun(container, render, "1 command");
+	openRun(container, render, "1 thought");
 	const rows = render();
-	const head = rows.indexOf("   ┃ $ ls");
+	const head = rows.indexOf("     ┃ $ ls");
 	assert.equal(mouse(container, 80, "click", head + 2), undefined);
 	assert.equal(command.expanded, true);
 	assert.ok(mouse(container, 80, "click", head)?.handled);
 	assert.equal(command.expanded, false);
-	const thinking = render().indexOf("   ◆ Thought");
+	const thinking = render().findIndex((line) => line.includes("◆ Thought"));
 	assert.ok(mouse(container, 80, "click", thinking)?.handled);
 	const open = render();
 	const step = open.findIndex((line) => line.includes("second step"));
@@ -494,13 +780,14 @@ test("hovering a clickable row points at it and leaving it restores the glyph", 
 	const container = mode.chatContainer;
 	say([thought(), said("Looking.")]);
 	tool("bash", { command: "ls" }, { text: "one" });
-	const run = render().indexOf("   ◆ Run ls");
-	assert.ok(mouse(container, 80, "move", run - 1)?.handled);
-	assert.equal(render()[run], "   ▸ Run ls");
+	openRun(container, render, "1 command");
+	const run = render().indexOf("     ◆ Run ls");
+	assert.ok(mouse(container, 80, "move", run)?.handled);
+	assert.equal(render()[run], "     ▸ Run ls");
 	assert.equal(mouse(container, 80, "move", run), undefined);
 	const text = render().findIndex((line) => line.includes("Looking."));
 	assert.ok(mouse(container, 80, "move", text)?.handled);
-	assert.equal(render()[run], "   ◆ Run ls");
+	assert.equal(render()[run], "     ◆ Run ls");
 	assert.equal(mouse(container, 80, "move", text), undefined);
 });
 
@@ -513,15 +800,19 @@ test("the transcript cursor starts at the last clickable row, moves between rows
 	const first = tool("bash", { command: "ls" }, { text: "one" });
 	say([said("Then.")]);
 	tool("bash", { command: "pwd" }, { text: "/" });
+	openRun(mode.chatContainer, render, "1 thought");
+	openRun(mode.chatContainer, render, "1 command");
+	openRun(mode.chatContainer, render, "1 command");
 	render();
 	assert.equal(transcriptCursor.active(), false);
 	assert.ok(transcriptCursor.move(-1));
 	assert.equal(transcriptCursor.active(), true);
-	assert.ok(shows(render(), "   ▸ Run pwd"));
+	assert.ok(shows(render(), "     ▸ Run pwd"));
+	assert.ok(transcriptCursor.move(-1));
 	assert.ok(transcriptCursor.move(-1));
 	const rows = render();
-	assert.ok(shows(rows, "   ▸ Run ls"));
-	assert.ok(shows(rows, "   ◆ Run pwd"));
+	assert.ok(shows(rows, "     ▸ Run ls"));
+	assert.ok(shows(rows, "     ◆ Run pwd"));
 	assert.ok(transcriptCursor.toggle());
 	assert.equal(first.expanded, true);
 	const expanded = mode.chatContainer.render(80);
@@ -532,9 +823,8 @@ test("the transcript cursor starts at the last clickable row, moves between rows
 	assert.ok(transcriptCursor.toggle());
 	assert.equal(first.expanded, false);
 	assert.ok(transcriptCursor.move(-1));
-	assert.ok(shows(render(), "   ▸ Thought"));
 	assert.ok(transcriptCursor.move(-1));
-	assert.ok(shows(render(), "   ▸ Thought"));
+	assert.ok(render().some((line) => line.includes("▸ Thought")));
 	transcriptCursor.leave();
 	assert.equal(transcriptCursor.active(), false);
 	assert.ok(!render().some((line) => line.includes("▸")));
@@ -578,6 +868,7 @@ test("hover and the transcript cursor point at an advisor card's ◇ head as the
 		false,
 	);
 	container.addChild(card);
+	openRun(container, render, "1 command");
 	const advisorRow = (rows) =>
 		rows.findIndex((line) => /^ {3}[◇▸] Advisor /.test(line));
 	const row = advisorRow(render());
@@ -598,7 +889,7 @@ test("hover and the transcript cursor point at an advisor card's ◇ head as the
 	assert.equal(card.expanded, false);
 	assert.ok(transcriptCursor.move(-1));
 	const rows = render();
-	assert.ok(shows(rows, "   ▸ Run ls"));
+	assert.ok(shows(rows, "     ▸ Run ls"));
 	assert.equal(rows[advisorRow(rows)], head);
 });
 
@@ -607,6 +898,7 @@ test("moving the cursor off screen scrolls the transcript to it, and leaving ret
 	t.after(() => transcriptCursor.leave());
 	say([said("Start.")]);
 	tool("bash", { command: "ls" }, { text: "one" });
+	openRun(mode.chatContainer, render, "1 command");
 	for (let i = 0; i < 30; i++) say([said(`Line ${i}.`)]);
 	const total = render().length;
 	const calls = [];
@@ -619,17 +911,18 @@ test("moving the cursor off screen scrolls the transcript to it, and leaving ret
 		scrollToEnd: () => calls.push(["end"]),
 	};
 	assert.ok(transcriptCursor.move(-1));
-	const run = render().findIndex((line) => line.trimEnd() === "   ▸ Run ls");
+	const run = render().findIndex((line) => line.trimEnd() === "     ▸ Run ls");
 	assert.deepEqual(calls, [["to", 2 + run - 3, { disableFollow: true }]]);
 	transcriptCursor.leave();
 	assert.deepEqual(calls.at(-1), ["end"]);
 });
 
 test("while the cursor is active the editor moves, toggles and leaves it, and other keys reach the input", (t) => {
-	const { tool, render } = chat(t);
+	const { mode, tool, render } = chat(t);
 	t.after(() => transcriptCursor.leave());
 	const command = tool("bash", { command: "ls" }, { text: "one" });
 	tool("bash", { command: "pwd" }, { text: "/" });
+	openRun(mode.chatContainer, render, "2 commands");
 	render();
 	const input = createChromeEditor(
 		{ terminal: { rows: 40 }, requestRender() {} },
@@ -645,7 +938,7 @@ test("while the cursor is active the editor moves, toggles and leaves it, and ot
 	assert.equal(input.getText(), "x");
 	assert.ok(transcriptCursor.move(-1));
 	input.handleInput("\x1b[A");
-	assert.ok(shows(render(), "   ▸ Run ls"));
+	assert.ok(shows(render(), "     ▸ Run ls"));
 	input.handleInput("\r");
 	assert.equal(command.expanded, true);
 	input.handleInput(" ");
@@ -684,8 +977,14 @@ test("a Copy control inside an open thought receives the click, and the rest of 
 	const { mode, say, render: rows } = chat(t);
 	const container = mode.chatContainer;
 	say([thought("```text\nalpha\nbeta\n```"), said("Done.")]);
+	openRun(container, rows, "1 thought");
 	assert.ok(
-		mouse(container, 80, "click", rows().indexOf("   ◆ Thought"))?.handled,
+		mouse(
+			container,
+			80,
+			"click",
+			rows().findIndex((line) => line.includes("◆ Thought")),
+		)?.handled,
 	);
 	const open = rows();
 	const copy = open.findIndex((line) => line.includes("[Copy]"));
@@ -740,9 +1039,8 @@ test("below 60 terminal columns every transcript block puts its glyph in the 2-c
 	densityTerminal(t, 44);
 	const lines = render(43);
 	for (const expected of [
-		"◆ Thought",
-		"◈ Read 1 file, Searched 1 pattern",
-		"◆ Run ls",
+		"+ 1 thought",
+		"+ 1 read, 1 search, 1 command",
 		"◆ Subagent worker 1111 completed  1m 02s ›",
 	])
 		assert.ok(lines.includes(expected), `${expected}\n${lines.join("\n")}`);
@@ -1006,7 +1304,8 @@ test("below 60 terminal columns a click on a row's last content cell toggles it,
 	const { mode, tool, render } = chat(t);
 	densityTerminal(t, 44);
 	const command = tool("bash", { command: "ls" }, { text: "one" });
-	const run = render(43).indexOf("◆ Run ls");
+	openRun(mode.chatContainer, render, "1 command", 43);
+	const run = render(43).indexOf("  ◆ Run ls");
 	assert.equal(mouse(mode.chatContainer, 43, "click", run, 42), undefined);
 	assert.equal(command.expanded, false);
 	assert.ok(mouse(mode.chatContainer, 43, "click", run, 41)?.handled);
@@ -1024,8 +1323,8 @@ test("below 60 terminal columns a click on the last content cell of a thinking h
 	say([said("Then.")], "stop");
 	mode.chatContainer.addChild(explorationBudgetNotice());
 	for (const [head, pinned] of [
-		["◆ Thought", false],
-		["◈ Read 1 file, Searched 1 pattern", false],
+		["+ 1 thought", false],
+		["+ 1 read, 1 search", false],
 		["◆ Subagent worker 1111", true],
 		["◆ Exploration budget", true],
 	]) {
@@ -1058,13 +1357,13 @@ test("below 60 terminal columns a group label click opens the group and the keyb
 	tool("read", { path: "a.ts" });
 	tool("grep", { pattern: "TODO" }, { text: "hit" });
 	tool("bash", { command: "ls" }, { text: "one" });
-	const header = render(43).indexOf("◈ Read 1 file, Searched 1 pattern");
+	const header = render(43).indexOf("+ 1 read, 1 search, 1 command");
 	assert.ok(header >= 0);
 	assert.ok(mouse(mode.chatContainer, 43, "click", header, 3)?.handled);
 	assert.deepEqual(render(43).slice(header, header + 3), [
-		"◈ Read 1 file, Searched 1 pattern",
-		"◆ Read a.ts",
-		"◆ Search TODO",
+		"− 1 read, 1 search, 1 command",
+		"  ◆ Read a.ts",
+		"  ◆ Search TODO",
 	]);
 	assert.ok(transcriptCursor.move(-1));
 	assert.ok(transcriptCursor.toggle());
@@ -1075,7 +1374,7 @@ test("below 60 terminal columns a group label click opens the group and the keyb
 });
 
 test("crossing 60 terminal columns keeps the selection on a thinking block that follows a paragraph which reflows", (t) => {
-	const { say, render } = chat(t);
+	const { mode, say, render } = chat(t);
 	t.after(() => transcriptCursor.leave());
 	const terminal = densityTerminal(t, 44);
 	say(
@@ -1088,6 +1387,8 @@ test("crossing 60 terminal columns keeps the selection on a thinking block that 
 		],
 		"stop",
 	);
+	openRun(mode.chatContainer, render, "1 thought", 43);
+	openRun(mode.chatContainer, render, "1 thought", 43);
 	render(43);
 	assert.ok(transcriptCursor.move(-1));
 	const second = (lines) => lines.findLastIndex((line) => /Thought/.test(line));
@@ -1124,9 +1425,10 @@ test("crossing 60 terminal columns in both directions keeps expanded blocks, ope
 	const last = tool("bash", { command: "pwd" }, { text: "/" });
 	const { tui, editor, press, resize } = await fullscreen(t, terminal, scroll);
 	const container = mode.chatContainer;
-	const thinking = render(44).indexOf("◆ Thought");
+	openRun(container, render, "1 thought", 44);
+	const thinking = render(44).findIndex((line) => line.includes("◆ Thought"));
 	assert.ok(mouse(container, 44, "click", thinking)?.handled);
-	const header = render(44).indexOf("◈ Read 1 file, Searched 1 pattern");
+	const header = render(44).indexOf("+ 1 read, 1 search, 2 commands");
 	assert.ok(mouse(container, 44, "click", header)?.handled);
 	command.setExpanded(true);
 	const frame = async (columns) => {
@@ -1151,9 +1453,9 @@ test("crossing 60 terminal columns in both directions keeps expanded blocks, ope
 	assert.equal(last.expanded, true);
 	assert.ok(Math.max(...(await frame(60)).map(visibleWidth)) > 44);
 	const wide = render(60).map((line) => line.trimEnd());
-	assert.ok(wide.includes("   ┃ ◆ Thought"));
-	assert.ok(wide.includes("   ◆ Read a.ts"));
-	assert.ok(wide.includes("   ┃ $ ls"));
+	assert.ok(wide.includes("     ┃ ◆ Thought"));
+	assert.ok(wide.includes("     ◆ Read a.ts"));
+	assert.ok(wide.includes("     ┃ $ ls"));
 	assert.equal(scroll.scrollTop, top);
 	assert.equal(scroll.isFollowingEnd, false);
 	press(" ");

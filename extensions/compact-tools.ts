@@ -141,7 +141,8 @@ function toolRow(
 }
 
 function title(name: string, args: unknown, theme: Theme, status: Status) {
-	const [label, detail] = toolLabel(name, args);
+	const [label] = toolLabel(name, args);
+	const detail = compactToolLabel(name, args).slice(label.length + 1);
 	return toolRow(theme, status, label, detail, pathTools.has(name));
 }
 
@@ -295,11 +296,26 @@ function scriptDetail(code: unknown, calls: ScriptCall[]) {
 	);
 }
 
+// Untruncated plain text shared by compact rows and work-run summaries.
+export function compactToolLabel(
+	name: string,
+	args: unknown,
+	calls: ScriptCall[] = [],
+): string {
+	const [label, detail] =
+		name === "codemode"
+			? [
+					"Run script",
+					scriptDetail((args as { code?: unknown } | undefined)?.code, calls),
+				]
+			: toolLabel(name, args);
+	return detail ? `${label} ${detail}` : label;
+}
+
 function scriptRenderers(definition: ToolRenderers | undefined) {
 	return {
 		renderCall(args: unknown, theme: Theme, context: RenderContext): Component {
 			const state = context.state as { calls?: ScriptCall[] };
-			const code = (args as { code?: unknown } | undefined)?.code;
 			const own =
 				definition?.renderCall?.(args, theme, unwrapped(context)) ?? hidden;
 			const head = live(() =>
@@ -307,7 +323,9 @@ function scriptRenderers(definition: ToolRenderers | undefined) {
 					theme,
 					context,
 					"Run script",
-					scriptDetail(code, state.calls ?? []),
+					compactToolLabel("codemode", args, state.calls ?? []).slice(
+						"Run script".length + 1,
+					),
 				),
 			);
 			return new View(own, head, bar(theme, context.expanded));
