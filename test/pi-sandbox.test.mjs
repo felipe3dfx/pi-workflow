@@ -1,8 +1,16 @@
 import assert from "node:assert/strict";
-import { access, readFile, rm } from "node:fs/promises";
+import {
+	access,
+	copyFile,
+	mkdir,
+	readFile,
+	rm,
+	writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import { withAgentDirectory } from "./support/agent-directory.mjs";
 import { runPackedSubprocess } from "./support/packed-subprocess.mjs";
 import {
 	createSandboxPlan,
@@ -32,7 +40,6 @@ test("disposable Pi owns config, sessions, home, package loading, and startup ne
 			HOME: "/home/current",
 			PI_CODING_AGENT_DIR: "/home/current/.pi/agent",
 			PI_PACKAGE_DIR: "/home/current/.local/share/pi",
-			PI_TELEMETRY: "1",
 		},
 	});
 	assert.equal(plan.executable, join(root, "node_modules", ".bin", "pi"));
@@ -59,7 +66,6 @@ test("disposable Pi owns config, sessions, home, package loading, and startup ne
 	);
 	assert.equal(plan.environment.PI_OFFLINE, "1");
 	assert.equal(plan.environment.PI_SKIP_VERSION_CHECK, "1");
-	assert.equal(plan.environment.PI_TELEMETRY, "0");
 	assert.equal(plan.environment.PI_PACKAGE_DIR, undefined);
 });
 
@@ -117,13 +123,75 @@ test("keep preserves only the disposable sandbox selected by the launcher", asyn
 	await rm(sandboxRoot, { recursive: true, force: true });
 });
 
+async function launcherWithPi(t, { pinned, installed }) {
+	const fixture = withAgentDirectory(t);
+	const piPackage = join(
+		fixture,
+		"node_modules",
+		"@earendil-works",
+		"pi-coding-agent",
+	);
+	await Promise.all([
+		mkdir(join(fixture, "tools")),
+		mkdir(piPackage, { recursive: true }),
+		mkdir(join(fixture, "node_modules", ".bin"), { recursive: true }),
+	]);
+	await Promise.all([
+		copyFile(
+			join(root, "tools", "pi-sandbox.mjs"),
+			join(fixture, "tools", "pi-sandbox.mjs"),
+		),
+		writeFile(
+			join(fixture, "package.json"),
+			JSON.stringify({
+				type: "module",
+				devDependencies: { "@earendil-works/pi-coding-agent": pinned },
+			}),
+		),
+		writeFile(
+			join(piPackage, "package.json"),
+			JSON.stringify({ version: installed }),
+		),
+		writeFile(join(fixture, "node_modules", ".bin", "pi"), ""),
+	]);
+	return join(fixture, "tools", "pi-sandbox.mjs");
+}
+
+test("launcher accepts whichever Pi version the project pins when it is installed", async (t) => {
+	const launcher = await launcherWithPi(t, {
+		pinned: "9.9.9",
+		installed: "9.9.9",
+	});
+	const { stdout } = await runPackedSubprocess(process.execPath, [
+		launcher,
+		"--dry-run",
+	]);
+	assert.deepEqual(JSON.parse(stdout).arguments.slice(2), ["--approve"]);
+});
+
+test("launcher rejects an installed Pi that differs from the pinned version", async (t) => {
+	const launcher = await launcherWithPi(t, {
+		pinned: "1.8.0",
+		installed: "1.7.0",
+	});
+	await assert.rejects(
+		runPackedSubprocess(process.execPath, [launcher, "--dry-run"]),
+		(error) => {
+			assert.match(error.stderr, /pinned version 1\.8\.0.*installed=1\.7\.0/);
+			return true;
+		},
+	);
+});
+
 test("real launcher uses the project-local pinned Pi and cleans up after exit", async () => {
 	const { stdout, stderr } = await runPackedSubprocess(
 		process.execPath,
 		[join(root, "tools", "pi-sandbox.mjs"), "--", "--version"],
 		{ cwd: root },
 	);
-	assert.match(stdout, /1\.6\.0/);
+	const pinned = JSON.parse(await readFile(join(root, "package.json"), "utf8"))
+		.devDependencies["@earendil-works/pi-coding-agent"];
+	assert.equal(stdout.trim(), pinned);
 	const sandboxRoot = stderr.match(/Disposable Pi sandbox: (.+)/)?.[1];
 	assert.ok(sandboxRoot);
 	await assert.rejects(() =>

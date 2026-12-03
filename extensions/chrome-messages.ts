@@ -1,4 +1,4 @@
-// Replicates the logic of Pi 1.6.0 (AssistantMessageComponent.updateContent, UserMessageComponent.rebuild, createMarkdownTransform, Markdown.renderList and the code case of Markdown.renderToken).
+// Replicates the logic of Pi 1.8.0 (AssistantMessageComponent.updateContent, UserMessageComponent.rebuild, createMarkdownTransform, Markdown.renderList and the code case of Markdown.renderToken).
 import type { AssistantMessage } from "@earendil-works/pi-ai";
 import {
 	AssistantMessageComponent,
@@ -974,7 +974,7 @@ function compactList(
 	token: ListToken,
 	depth: number,
 	width: number,
-	styleContext?: unknown,
+	styleContext?: { stylePrefix?: string },
 ) {
 	// Only the assistant Markdown built here compacts, and it never asks Pi to
 	// preserve the source list markers.
@@ -986,7 +986,10 @@ function compactList(
 	token.items.forEach((item, i) => {
 		const bullet = token.ordered ? `${startNumber + i}. ` : "- ";
 		const marker = bullet + (item.task ? `[${item.checked ? "x" : " "}] ` : "");
-		const firstPrefix = indent + this.theme.listBullet(marker);
+		const firstPrefix =
+			indent +
+			this.theme.listBullet(marker) +
+			(styleContext?.stylePrefix ?? "");
 		const continuationPrefix = indent + " ".repeat(visibleWidth(marker));
 		const itemWidth = Math.max(1, width - visibleWidth(firstPrefix));
 		let renderedAnyLine = false;

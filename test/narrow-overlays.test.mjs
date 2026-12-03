@@ -12,8 +12,12 @@ import {
 } from "@earendil-works/pi-coding-agent";
 import {
 	Container,
+	getKeybindings,
+	KeybindingsManager,
 	SettingsList,
 	setCapabilityOverrides,
+	setKeybindings,
+	TUI_KEYBINDINGS,
 } from "@earendil-works/pi-tui";
 import { createChatViewport } from "../node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/chat-viewport.js";
 
@@ -635,6 +639,17 @@ const themes = [
 ];
 
 // Pi's own Settings, with its Theme submenu offering `themes`.
+function selectOnEnterCancelOnEscape(t) {
+	const previous = getKeybindings();
+	setKeybindings(
+		new KeybindingsManager(TUI_KEYBINDINGS, {
+			"tui.select.confirm": "enter",
+			"tui.select.cancel": "escape",
+		}),
+	);
+	t.after(() => setKeybindings(previous));
+}
+
 function piSettings(previews) {
 	const callbacks = new Proxy(
 		{},
@@ -692,6 +707,7 @@ test("in a narrow fullscreen dock with a fixed header and a footer, tall setting
 test("in a narrow fullscreen dock, the Settings Theme submenu keeps the theme chosen with the keyboard and its hint in view", async (t) => {
 	patchMenus();
 	t.after(restoreMenus);
+	selectOnEnterCancelOnEscape(t);
 	const screen = piScreen(t, 44, { rows: 12, theme });
 	const previews = [];
 	const selector = piSettings(previews);
@@ -722,6 +738,7 @@ test("in a narrow fullscreen dock, the Settings Theme submenu keeps the theme ch
 test("in a narrow fullscreen dock crowded by running children and a Todo, the automatic Theme's Light theme submenu keeps the theme chosen with the keyboard and its hint in view", async (t) => {
 	patchMenus();
 	t.after(restoreMenus);
+	selectOnEnterCancelOnEscape(t);
 	freezeClock(t);
 	const screen = piScreen(t, 44, { rows: 12, theme });
 	const previews = [];

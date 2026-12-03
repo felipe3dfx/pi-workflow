@@ -1932,6 +1932,27 @@ test("below 60 terminal columns a table inside a compact list, quoted or not, ke
 	]);
 });
 
+test("below 60 terminal columns a quoted compact list item keeps the quote style after its bullet", (t) => {
+	patched(t);
+	densityTerminal(t, 44);
+	const component = markdownAnswer({
+		...plainMarkdown,
+		quote: (text) => `\x1b[33m${text}\x1b[39m`,
+		listBullet: (text) => `\x1b[36m${text}\x1b[39m`,
+	});
+	component.updateContent(
+		assistant([{ type: "text", text: "> - quoted item" }], {
+			timestamp: undefined,
+		}),
+		false,
+	);
+	const row = component.render(43).find((line) => line.includes("quoted"));
+	assert.ok(
+		row.includes("\x1b[36m- \x1b[39m\x1b[33mquoted item"),
+		JSON.stringify(row),
+	);
+});
+
 test("at tiny widths a code row drops the rail's space, then the rail, before it splits a double-width character from it", (t) => {
 	patched(t);
 	const terminal = densityTerminal(t, 7);

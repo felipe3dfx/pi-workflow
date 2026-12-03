@@ -1,4 +1,4 @@
-// Replicates the logic of Pi 1.6.0 (SelectList.renderItem, SettingsList.renderMainList).
+// Replicates the logic of Pi 1.8.0 (SelectList.renderItem, SettingsList.renderMainList).
 import {
 	ExtensionEditorComponent,
 	ExtensionInputComponent,
@@ -875,7 +875,7 @@ function crumbs(list: SettingsListState): string[] {
 	return [label, ...(nested ? crumbs(nested) : [])].filter(Boolean);
 }
 
-// Relies on pi-tui 1.6.0 internals, as fixed-header.ts does: TuiAltScreen's
+// Relies on pi-tui 1.8.0 internals, as fixed-header.ts does: TuiAltScreen's
 // `mode` and private `layoutRoot`, and the layout-node symbol. Pi renders a
 // docked component without telling it its height, so the settings modal adds
 // up what the rest of the fullscreen layout takes at its width.
