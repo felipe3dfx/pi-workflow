@@ -236,6 +236,24 @@ The harness presentation of tool rows: Pi's seven tools (`read`, `bash`, `grep`,
 
 _Avoid_: pi-pretty
 
+### Work run
+
+The maximal sequence of the agent's tool calls and thinking between two breakers in a session's chat transcript. It is not a Group of children and has no Run state.
+
+_Avoid_: group, run, fold, span
+
+### Run line
+
+The single transcript line that stands for a work run: its member counts, with its failures and running member when they apply.
+
+_Avoid_: group header, group label, summary line
+
+### Breaker
+
+A chat item that ends a work run and is never folded into one: what the user says, what needs the user's action, or what changes course.
+
+_Avoid_: separator, boundary item
+
 ### CodeGraph access
 
 The harness capability for structural questions about the current repository.
