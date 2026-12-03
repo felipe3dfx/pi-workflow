@@ -44,8 +44,7 @@ function notices(count) {
 	);
 }
 
-function writeSession(dir, id, date, entries) {
-	const folder = join(dir, "sessions", "--repo--");
+function writeSession(folder, id, date, entries) {
 	mkdirSync(folder, { recursive: true });
 	const lines = [
 		{ type: "session", id, timestamp: `${date}T10:00:00.000Z` },
@@ -89,11 +88,11 @@ function writeAudit(dir, parent, child, launch, split = false) {
 	writeFileSync(join(folder, `${child}.jsonl`), `${lines.join("\n")}\n`);
 }
 
-async function runScript(args, env = process.env) {
+async function runScript(args, env = process.env, cwd = undefined) {
 	const { stdout } = await execFileAsync(
 		process.execPath,
 		[scriptPath, ...args],
-		{ env },
+		{ env, cwd },
 	);
 	return stdout;
 }
@@ -123,7 +122,11 @@ async function failure(args, env = process.env) {
 
 function isolatedEnv(overrides) {
 	const env = { ...process.env, ...overrides };
-	for (const name of ["PI_CODING_AGENT_DIR", "PI_AGENT_HOME"]) {
+	for (const name of [
+		"PI_CODING_AGENT_DIR",
+		"PI_AGENT_HOME",
+		"PI_CODING_AGENT_SESSION_DIR",
+	]) {
 		if (!(name in overrides)) delete env[name];
 	}
 	return env;
@@ -144,7 +147,8 @@ function fixture(dir) {
 		type: "message",
 		message: { role: "user", content: sized(100) },
 	};
-	writeSession(dir, "parent-a", "2026-11-01", [
+	const sessions = join(dir, "sessions", "--repo--");
+	writeSession(sessions, "parent-a", "2026-11-01", [
 		user,
 		call("spawn_child"),
 		...[
@@ -164,13 +168,13 @@ function fixture(dir) {
 		custom("pi-workflow-child-question", chars(100)),
 		...notices(1),
 	]);
-	writeSession(dir, "parent-b", "2026-11-05", [
+	writeSession(sessions, "parent-b", "2026-11-05", [
 		call("codemode", { code: "await spawn_child()" }),
 		result("codemode", sized(200)),
 		custom("pi-workflow-child-result", chars(1000)),
 		...notices(2),
 	]);
-	writeSession(dir, "parent-c", "2026-11-03", [
+	writeSession(sessions, "parent-c", "2026-11-03", [
 		call("spawn_child"),
 		result("codemode", sized(20481)),
 		result("codemode", sized(20481)),
@@ -179,12 +183,12 @@ function fixture(dir) {
 		custom("pi-workflow-child-result", chars(3000)),
 		...notices(6),
 	]);
-	writeSession(dir, "parent-e", "2026-11-04", [
+	writeSession(sessions, "parent-e", "2026-11-04", [
 		user,
 		call("spawn_child"),
 		result("read", sized(243)),
 	]);
-	writeSession(dir, "solo", "2026-11-02", [
+	writeSession(sessions, "solo", "2026-11-02", [
 		user,
 		call("codemode", { code: "await read('a')" }),
 		result("codemode", sized(5000)),
@@ -311,7 +315,7 @@ test("prints a Markdown table by default", async (t) => {
 
 test("counts unparseable and unreadable records instead of dropping them silently", async (t) => {
 	const dir = fixture(withAgentDirectory(t));
-	writeSession(dir, "parent-x", "2026-11-02", [
+	writeSession(join(dir, "sessions", "--repo--"), "parent-x", "2026-11-02", [
 		"{not json",
 		call("spawn_child"),
 		"also broken",
@@ -363,6 +367,73 @@ test("reads the agent directory from the environment by default", async (t) => {
 	);
 	assert.equal(fromEnv.sessions, 4);
 	assert.equal(fromEnv.allFiles.auditGroupsWithoutSession, 1);
+});
+
+function flatSessions(folder, ids) {
+	for (const id of ids)
+		writeSession(folder, id, "2026-11-04", [call("spawn_child")]);
+	return folder;
+}
+
+const sessionsFrom = async (env, cwd) =>
+	JSON.parse(await runScript(["--json"], env, cwd)).sessions;
+
+test("reads sessions from Pi's custom session directory: the flag, then the environment, then the agent's sessionDir setting", async (t) => {
+	const home = withAgentDirectory(t);
+	const agent = fixture(join(home, ".pi", "agent"));
+	flatSessions(join(home, "env-sessions"), ["env-1"]);
+	const setting = flatSessions(join(home, "work", "setting-sessions"), [
+		"setting-1",
+		"setting-2",
+	]);
+	const flag = flatSessions(join(home, "flag-sessions"), [
+		"flag-1",
+		"flag-2",
+		"flag-3",
+	]);
+	const audit = join(agent, "pi-workflow-audit");
+
+	assert.equal(await sessionsFrom(isolatedEnv({ HOME: home })), 4);
+	writeFileSync(join(agent, "settings.json"), "{ not json");
+	assert.equal(await sessionsFrom(isolatedEnv({ HOME: home })), 4);
+	writeFileSync(
+		join(agent, "settings.json"),
+		JSON.stringify({ sessionDir: 5 }),
+	);
+	assert.equal(await sessionsFrom(isolatedEnv({ HOME: home })), 4);
+
+	writeFileSync(
+		join(agent, "settings.json"),
+		`\uFEFF${JSON.stringify({ sessionDir: "~/work/setting-sessions" })}`,
+	);
+	assert.equal(await sessionsFrom(isolatedEnv({ HOME: home })), 2);
+
+	writeFileSync(
+		join(agent, "settings.json"),
+		JSON.stringify({ sessionDir: "setting-sessions" }),
+	);
+	assert.equal(
+		await sessionsFrom(isolatedEnv({ HOME: home }), join(home, "work")),
+		2,
+	);
+	assert.equal(
+		await sessionsFrom(
+			isolatedEnv({
+				HOME: home,
+				PI_CODING_AGENT_SESSION_DIR: "~/env-sessions",
+			}),
+		),
+		1,
+	);
+	assert.equal(
+		JSON.parse(
+			await runScript(
+				["--json", "--sessions", flag, "--audit", audit],
+				isolatedEnv({ HOME: home, PI_CODING_AGENT_SESSION_DIR: setting }),
+			),
+		).sessions,
+		3,
+	);
 });
 
 test("fails with one clear line when a source directory is missing", async (t) => {

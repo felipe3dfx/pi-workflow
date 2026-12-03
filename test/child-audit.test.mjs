@@ -799,7 +799,6 @@ test("an authoritative final replaces its streamed partials once, while the part
 			{ type: "thinking", thinking: "plan" },
 			{ type: "text", text: "\u{1F44D} ok" },
 		],
-		usage: { input: 10, output: 4 },
 		stopReason: "stop",
 	};
 	emit({ type: "message_start", message: streaming });
@@ -820,7 +819,6 @@ test("an authoritative final replaces its streamed partials once, while the part
 				{ type: "thinking", thinking: "plan" },
 				{ type: "text", text: "\u{1F44D} ok" },
 			],
-			usage: { input: 10, output: 4 },
 			stopReason: "stop",
 			final: true,
 		},

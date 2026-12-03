@@ -53,6 +53,7 @@ export interface CompanionMcpAdapters {
 	catalogPath?: string;
 }
 
+const mcpSchema = "https://pi.dev/schemas/mcp.schema.json";
 const packageDirectory = dirname(fileURLToPath(import.meta.url));
 const defaultMcpServerCatalogPath = resolve(
 	packageDirectory,
@@ -231,6 +232,7 @@ export function planMcpConfiguration(
 		path,
 		mergedConfig: {
 			...existingRoot,
+			$schema: mcpSchema,
 			mcpServers: {
 				...currentServers,
 				...Object.fromEntries(

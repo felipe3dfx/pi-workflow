@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
-import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai";
+import { fauxAssistantMessage } from "@earendil-works/pi-ai";
 import { initTheme } from "@earendil-works/pi-coding-agent";
 
 import { capabilities } from "../extensions/configure.ts";
@@ -28,6 +28,7 @@ import {
 	parentSession,
 	realParent,
 	seat,
+	spawnThenWait,
 } from "./support/workflow-parent.mjs";
 
 initTheme("dark", false);
@@ -536,19 +537,6 @@ for (const mode of ["opportunistic", "orchestrator"]) {
 		assert.equal(children.created.length, 0);
 	});
 }
-
-const spawnThenWait = () => [
-	fauxAssistantMessage(
-		fauxToolCall(
-			"spawn_child",
-			{ role: "explore", task: "Read README.md and report what it installs." },
-			{ id: "spawn" },
-		),
-		{ stopReason: "toolUse" },
-	),
-	fauxAssistantMessage("Waiting for the child."),
-	fauxAssistantMessage("It installs the harness."),
-];
 
 async function wakeByChildResult({ session, requests, children }) {
 	await session.prompt("Read README.md and tell me what it installs");

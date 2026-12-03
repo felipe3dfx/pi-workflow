@@ -5,7 +5,6 @@ import { join } from "node:path";
 
 import {
 	fauxAssistantMessage,
-	fauxText,
 	fauxThinking,
 	fauxToolCall,
 	getSystemMessageText,
@@ -19,6 +18,12 @@ import {
 import { createAdvisor } from "../extensions/advisor.ts";
 import { capabilities } from "../extensions/configure.ts";
 import { createDelegationMode } from "../extensions/workflow-settings.ts";
+import {
+	consult,
+	consultCall,
+	echoModel,
+	plan,
+} from "./support/advisor-consult.mjs";
 import { withAgentDirectory } from "./support/agent-directory.mjs";
 import { within } from "./support/deadline.mjs";
 import { writeAdvisorModel } from "./support/advisor-model.mjs";
@@ -29,10 +34,9 @@ import {
 	plainTheme,
 	press,
 } from "./support/config-guide.mjs";
-import { modelEndpoint } from "./support/model-endpoint.mjs";
 import { catalog, lines } from "./support/model-picker.mjs";
 import { selectionWith } from "./support/selection.mjs";
-import { parentSession, realParent, seat } from "./support/workflow-parent.mjs";
+import { parentSession, seat } from "./support/workflow-parent.mjs";
 
 function commandContext({
 	mode = "tui",
@@ -357,7 +361,6 @@ const offered = (tools) => advisorTool(tools)?.exposure === "direct";
 const withoutAdvisor = capabilities.filter(
 	(capability) => capability !== "advisor",
 );
-const echoModel = { model: "fake/echo", thinking: "off" };
 
 test("the advisor tool is offered at session start only while seated with a well-formed model file", async (t) => {
 	t.after(() => seat());
@@ -464,105 +467,6 @@ test("seat changes and /workflow:advisor saves re-evaluate the offer, and an out
 	assert.equal(offered(parent.tools), true);
 });
 
-const plan = "I plan to rewrite the parser before touching the lexer.";
-const consultCall = (...before) =>
-	fauxAssistantMessage(
-		[fauxText(plan), ...before, fauxToolCall("advisor", {}, { id: "consult" })],
-		{ stopReason: "toolUse" },
-	);
-
-const fixtureTool = {
-	name: "fixture",
-	label: "Fixture",
-	description: "Return a fixture.",
-	parameters: {
-		type: "object",
-		properties: { topic: { type: "string" } },
-	},
-	async execute(_id, params) {
-		if (params.topic === "before")
-			return {
-				content: [{ type: "text", text: "BEFORE-THE-ADVISOR" }],
-				details: {},
-			};
-		return {
-			content: [
-				{ type: "text", text: `long-start ${"x".repeat(3_000)} long-end` },
-				{ type: "image", data: "aW1hZ2UtYnl0ZXM=", mimeType: "image/png" },
-			],
-			details: {},
-		};
-	},
-};
-
-async function consult(
-	t,
-	{
-		answer = "Keep the plan.",
-		model = echoModel,
-		call = consultCall(),
-		before = [],
-		after = [],
-		mode,
-		prepare,
-	} = {},
-) {
-	t.after(() => seat());
-	seat();
-	const dir = withAgentDirectory(t);
-	const log = [];
-	const endpoint = await modelEndpoint(
-		dir,
-		typeof answer === "function"
-			? (body) => {
-					log.push("request");
-					return answer(body, dir);
-				}
-			: () => {
-					log.push("request");
-					return answer;
-				},
-	);
-	t.after(endpoint.close);
-	if (model) writeAdvisorModel(dir, model);
-	if (mode) createDelegationMode(dir).set(mode);
-	const parent = await realParent(
-		t,
-		dir,
-		[
-			...before,
-			typeof call === "function" ? () => call(dir) : call,
-			...after,
-			fauxAssistantMessage("Done."),
-		],
-		{
-			models: true,
-			settings: { compaction: { keepRecentTokens: 1 } },
-			extensionFactories: [(pi) => pi.registerTool(fixtureTool)],
-		},
-	);
-	const updates = [];
-	parent.session.subscribe((event) => {
-		if (
-			event.type === "tool_execution_update" &&
-			event.toolName === "advisor"
-		) {
-			log.push("update");
-			updates.push(event.partialResult);
-		}
-	});
-	if (prepare) await prepare(parent, dir);
-	await within(
-		parent.session.prompt("Review my plan with the advisor"),
-		"the consultation finishing",
-	);
-	const result = parent.session.messages.find(
-		(message) =>
-			message.role === "toolResult" && message.toolName === "advisor",
-	);
-	return { dir, parent, endpoint, result, updates, log };
-}
-
 const resultText = (result) =>
 	result.content.map((block) => block.text).join("");
 
@@ -601,6 +505,26 @@ test("a consultation sends the fixed instructions, the parent's request-time pro
 	assert.deepEqual(result.details, { model: "fake/echo", thinking: "off" });
 	assert.equal(result.usage.input, 11);
 	assert.equal(result.usage.output, 4);
+	const assistantOnly = parent.session.messages
+		.filter((message) => message.role === "assistant")
+		.reduce(
+			(sum, { usage }) => ({
+				input: sum.input + usage.input,
+				output: sum.output + usage.output,
+			}),
+			{ input: 0, output: 0 },
+		);
+	const { tokens } = parent.session.getSessionStats();
+	assert.deepEqual(
+		{ input: tokens.input, output: tokens.output },
+		{ input: assistantOnly.input + 11, output: assistantOnly.output + 4 },
+	);
+	assert.deepEqual(
+		parent.session.sessionManager
+			.getEntries()
+			.filter((entry) => entry.type === "usage"),
+		[],
+	);
 	assert.deepEqual(updates[0].details, { model: "fake/echo", thinking: "off" });
 	assert.deepEqual(log.slice(0, 2), ["update", "request"]);
 });

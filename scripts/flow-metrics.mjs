@@ -4,6 +4,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import process from "node:process";
 import { parseArgs } from "node:util";
+import { SettingsManager } from "@earendil-works/pi-coding-agent";
 import { resolveAgentDirectory } from "../extensions/agent-directory.ts";
 
 const largeResultBytes = 20 * 1024;
@@ -26,10 +27,12 @@ const metricLabels = {
 const usage = `Usage: node scripts/flow-metrics.mjs [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--json] [--sessions DIR] [--audit DIR]
 
 Reports flow metrics for delegating parent sessions. --since and --until are inclusive
-and compare against the UTC date of each session's start.
+and compare against the UTC date of each session's start. Without --sessions, sessions are read
+from PI_CODING_AGENT_SESSION_DIR, then the sessionDir setting in the agent's settings.json,
+then <agent dir>/sessions.
 `;
 
-function jsonlFiles(root, name) {
+function jsonlFiles(root, name, { flat = false } = {}) {
 	let directories;
 	try {
 		directories = readdirSync(root, { withFileTypes: true });
@@ -38,7 +41,9 @@ function jsonlFiles(root, name) {
 			throw new Error(`${name} directory not found: ${root}`);
 		throw error;
 	}
-	const files = [];
+	const files = directories
+		.filter((entry) => flat && entry.isFile() && entry.name.endsWith(".jsonl"))
+		.map((entry) => ({ group: undefined, path: join(root, entry.name) }));
 	let unreadable = 0;
 	for (const entry of directories.filter((entry) => entry.isDirectory())) {
 		try {
@@ -212,7 +217,7 @@ function summarizeWithTotal(values) {
 }
 
 function measure({ sessions: sessionRoot, audit, since, until }) {
-	const sessionFiles = jsonlFiles(sessionRoot, "Sessions");
+	const sessionFiles = jsonlFiles(sessionRoot, "Sessions", { flat: true });
 	const { launches, unparseableFiles: unparseableAuditFiles } =
 		readLaunches(audit);
 	let unparseableSessionFiles = sessionFiles.unreadable;
@@ -314,6 +319,21 @@ function isRealDate(value) {
 	);
 }
 
+function sessionDirectory(agentDirectory) {
+	const fromEnvironment = process.env.PI_CODING_AGENT_SESSION_DIR;
+	const settings = fromEnvironment
+		? SettingsManager.inMemory({ sessionDir: fromEnvironment })
+		: SettingsManager.create(process.cwd(), agentDirectory, {
+				projectTrusted: false,
+			});
+	const fallback = join(agentDirectory, "sessions");
+	try {
+		return settings.getSessionDir() || fallback;
+	} catch {
+		return fallback;
+	}
+}
+
 function main() {
 	const { values } = parseArgs({
 		options: {
@@ -339,7 +359,7 @@ function main() {
 	}
 	const agentDirectory = resolveAgentDirectory();
 	const report = measure({
-		sessions: resolve(values.sessions ?? join(agentDirectory, "sessions")),
+		sessions: resolve(values.sessions ?? sessionDirectory(agentDirectory)),
 		audit: resolve(values.audit ?? join(agentDirectory, "pi-workflow-audit")),
 		since: values.since,
 		until: values.until,

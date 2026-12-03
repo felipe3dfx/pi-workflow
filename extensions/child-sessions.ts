@@ -11,6 +11,7 @@ import type {
 	ExtensionContext,
 	SessionEntry,
 	ToolDefinition,
+	UsageRecord,
 } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
@@ -33,6 +34,8 @@ import type { createChildLauncher } from "./child-launcher.ts";
 import { answerCard } from "./child-result-card.ts";
 import { hidden, outputText } from "./compact-tools.ts";
 import { type Schedule, scheduleTimer } from "./clock.ts";
+import { createChildUsage } from "./child-usage.ts";
+import { createWatch } from "./child-watch.ts";
 import { seated } from "./shell.ts";
 import { errorMessage } from "./error-message.ts";
 import { type ParentProject, webAccessTools } from "./web-access.ts";
@@ -149,6 +152,7 @@ interface Child {
 	running?: Promise<string>;
 	watch: ReturnType<typeof createWatch>;
 	capture: ChildCapture;
+	usage: ReturnType<typeof createChildUsage>;
 	conversation?: Conversation;
 	entries?: SessionEntry[];
 	streaming?: AssistantMessage;
@@ -178,41 +182,6 @@ export interface ChildTrace {
 
 const runningLimit = 5;
 const launchLimit = 10;
-const stallMs = 4 * 60_000;
-const toolStallMs = 30 * 60_000;
-
-function createWatch(schedule: Schedule, onStall: (reason: string) => void) {
-	const tools = new Map<string, string>();
-	let cancel: (() => void) | undefined;
-	function arm() {
-		cancel?.();
-		const tool: string | undefined = tools.values().next().value;
-		const ms = tool === undefined ? stallMs : toolStallMs;
-		const reason =
-			tool === undefined
-				? `no activity for ${ms / 60_000} minutes.`
-				: `the tool ${tool} ran for ${ms / 60_000} minutes without finishing.`;
-		cancel = schedule(() => {
-			cancel = undefined;
-			onStall(reason);
-		}, ms);
-	}
-	return {
-		start: arm,
-		event(event: AgentSessionEvent) {
-			if (event.type === "tool_execution_start") {
-				tools.set(event.toolCallId, event.toolName);
-			} else if (event.type === "tool_execution_end") {
-				tools.delete(event.toolCallId);
-			}
-			if (cancel) arm();
-		},
-		stop() {
-			cancel?.();
-			cancel = undefined;
-		},
-	};
-}
 
 function describeTool(name: string, args: unknown) {
 	const detail = Object.values(args ?? {}).find(
@@ -382,6 +351,7 @@ export function createChildSessions(options: {
 	schedule?: Schedule;
 	todo?: TodoLink;
 	audit: ChildAudit;
+	usage?: (record: UsageRecord) => void;
 }) {
 	const create =
 		options.create ?? createRpcChildSession({ schedule: options.schedule });
@@ -395,13 +365,21 @@ export function createChildSessions(options: {
 	let generation = 0;
 	let detached = false;
 	let reserved = 0;
-	const disposing = new Set<Promise<void>>();
+	const disposing = new Map<Promise<void>, (() => void) | undefined>();
 	const claims = createWriteClaims();
 
 	function warn(message: string) {
 		try {
 			options.report(message);
 		} catch {}
+	}
+
+	function recordUsage(record: UsageRecord) {
+		try {
+			options.usage?.(record);
+		} catch (error) {
+			warn(errorMessage(error));
+		}
 	}
 
 	// ADR 0008: an operational explorer or verifier is read-only even with bash; a contextual child has no such contract.
@@ -415,17 +393,27 @@ export function createChildSessions(options: {
 		return tools.some((tool) => writing.includes(tool));
 	}
 
-	function shutDown(handle: ChildHandle, id?: string, capture?: ChildCapture) {
+	function shutDown(
+		handle: ChildHandle,
+		details?: { id: string; capture: ChildCapture; usage?: Child["usage"] },
+	) {
+		const usage = details?.usage;
+		const finalizeUsage = usage && (() => usage.settle(recordUsage));
 		const done = handle
 			.dispose()
 			.catch((error: unknown) =>
-				warn(id ? `Child ${id}: ${errorMessage(error)}` : errorMessage(error)),
+				warn(
+					details
+						? `Child ${details.id}: ${errorMessage(error)}`
+						: errorMessage(error),
+				),
 			)
 			.finally(() => {
-				capture?.disposed();
+				finalizeUsage?.();
+				details?.capture.disposed();
 				disposing.delete(done);
 			});
-		disposing.add(done);
+		disposing.set(done, finalizeUsage);
 		return done;
 	}
 
@@ -613,7 +601,11 @@ export function createChildSessions(options: {
 		} catch (error) {
 			warn(`Child ${record.id}: ${errorMessage(error)}`);
 		}
-		void shutDown(child.handle, record.id, child.capture);
+		void shutDown(child.handle, {
+			id: record.id,
+			capture: child.capture,
+			usage: child.usage,
+		});
 		pump();
 		changed();
 		if (!deliver || consumed.has(record.id)) return;
@@ -715,6 +707,7 @@ export function createChildSessions(options: {
 		port.event = (event) => {
 			child.capture.event(event);
 			child.watch.event(event);
+			child.usage.event(event);
 			track(child, event);
 		};
 		port.ask = (question, signal, consultation) =>
@@ -791,6 +784,7 @@ export function createChildSessions(options: {
 		if (launch.signal?.aborted) return abortedBeforeLaunch;
 		let stall = (_reason: string) => {};
 		const watch = createWatch(schedule, (reason) => stall(reason));
+		const usage = createChildUsage(plan.role, plan.model);
 		const port: Port = {
 			event: (event) => watch.event(event),
 			ask: () => Promise.reject<string>(new Error("The child is not running.")),
@@ -880,6 +874,7 @@ export function createChildSessions(options: {
 			port.event = (event) => {
 				capture.event(event);
 				watch.event(event);
+				usage.event(event);
 			};
 			port.ask = () =>
 				Promise.reject<string>(
@@ -936,7 +931,7 @@ export function createChildSessions(options: {
 			} finally {
 				watch.stop();
 				launch.signal?.removeEventListener("abort", abort);
-				void shutDown(handle, id, capture);
+				void shutDown(handle, { id, capture, usage });
 			}
 		}
 		const child: Child = {
@@ -958,6 +953,7 @@ export function createChildSessions(options: {
 			port,
 			watch,
 			capture,
+			usage,
 			tools: new Map(),
 			writes: new Map(),
 			changed: new Set(),
@@ -1219,13 +1215,15 @@ export function createChildSessions(options: {
 			answer(child, new Error("The session ended."));
 		}
 		changed();
-		const finishing = Promise.all(disposing);
+		const finishing = Promise.all(disposing.keys());
 		await Promise.all(
-			working.map((child) =>
-				shutDown(child.handle, child.record.id, child.capture),
+			working.map(({ handle, record, capture, usage }) =>
+				shutDown(handle, { id: record.id, capture, usage }),
 			),
 		);
 		await within(finishing);
+		// The host may exit once shutdown returns, so spend a child reports after this is not counted.
+		for (const finalizeUsage of disposing.values()) finalizeUsage?.();
 		await Promise.all(
 			ended.map(({ handle, record }) =>
 				handle
@@ -1259,7 +1257,7 @@ export function createChildSessions(options: {
 		queue.length = 0;
 		pending = [];
 		changed();
-		await within(Promise.all(disposing));
+		await within(Promise.all(disposing.keys()));
 		return resident;
 	}
 
@@ -1268,7 +1266,7 @@ export function createChildSessions(options: {
 			resident.children.map(async ({ child: { handle, record, capture } }) => {
 				if (isWorking(record.state)) {
 					options.audit.execution(record.id, "failed");
-					await shutDown(handle, record.id, capture);
+					await shutDown(handle, { id: record.id, capture });
 				}
 				await handle
 					.removeSession()
