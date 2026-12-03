@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 import { readdirSync, readFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import process from "node:process";
 import { parseArgs } from "node:util";
@@ -26,10 +27,12 @@ const metricLabels = {
 const usage = `Usage: node scripts/flow-metrics.mjs [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--json] [--sessions DIR] [--audit DIR]
 
 Reports flow metrics for delegating parent sessions. --since and --until are inclusive
-and compare against the UTC date of each session's start.
+and compare against the UTC date of each session's start. Without --sessions, sessions are read
+from PI_CODING_AGENT_SESSION_DIR, then the sessionDir setting in the agent's settings.json,
+then <agent dir>/sessions.
 `;
 
-function jsonlFiles(root, name) {
+function jsonlFiles(root, name, { flat = false } = {}) {
 	let directories;
 	try {
 		directories = readdirSync(root, { withFileTypes: true });
@@ -38,7 +41,9 @@ function jsonlFiles(root, name) {
 			throw new Error(`${name} directory not found: ${root}`);
 		throw error;
 	}
-	const files = [];
+	const files = directories
+		.filter((entry) => flat && entry.isFile() && entry.name.endsWith(".jsonl"))
+		.map((entry) => ({ group: undefined, path: join(root, entry.name) }));
 	let unreadable = 0;
 	for (const entry of directories.filter((entry) => entry.isDirectory())) {
 		try {
@@ -212,7 +217,7 @@ function summarizeWithTotal(values) {
 }
 
 function measure({ sessions: sessionRoot, audit, since, until }) {
-	const sessionFiles = jsonlFiles(sessionRoot, "Sessions");
+	const sessionFiles = jsonlFiles(sessionRoot, "Sessions", { flat: true });
 	const { launches, unparseableFiles: unparseableAuditFiles } =
 		readLaunches(audit);
 	let unparseableSessionFiles = sessionFiles.unreadable;
@@ -314,6 +319,24 @@ function isRealDate(value) {
 	);
 }
 
+function expandHome(path) {
+	if (path === "~") return homedir();
+	return path.startsWith("~/") ? join(homedir(), path.slice(2)) : path;
+}
+
+function sessionDirSetting(agentDirectory) {
+	try {
+		const { sessionDir } = JSON.parse(
+			readFileSync(join(agentDirectory, "settings.json"), "utf8"),
+		);
+		return typeof sessionDir === "string" && sessionDir
+			? sessionDir
+			: undefined;
+	} catch {
+		return undefined;
+	}
+}
+
 function main() {
 	const { values } = parseArgs({
 		options: {
@@ -339,7 +362,14 @@ function main() {
 	}
 	const agentDirectory = resolveAgentDirectory();
 	const report = measure({
-		sessions: resolve(values.sessions ?? join(agentDirectory, "sessions")),
+		sessions: resolve(
+			values.sessions ??
+				expandHome(
+					process.env.PI_CODING_AGENT_SESSION_DIR ||
+						sessionDirSetting(agentDirectory) ||
+						join(agentDirectory, "sessions"),
+				),
+		),
 		audit: resolve(values.audit ?? join(agentDirectory, "pi-workflow-audit")),
 		since: values.since,
 		until: values.until,
