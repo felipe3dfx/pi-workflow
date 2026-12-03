@@ -326,10 +326,11 @@ function sessionDirectory(agentDirectory) {
 		: SettingsManager.create(process.cwd(), agentDirectory, {
 				projectTrusted: false,
 			});
+	const fallback = join(agentDirectory, "sessions");
 	try {
-		return settings.getSessionDir() || join(agentDirectory, "sessions");
+		return settings.getSessionDir() || fallback;
 	} catch {
-		return join(agentDirectory, "sessions");
+		return fallback;
 	}
 }
 
