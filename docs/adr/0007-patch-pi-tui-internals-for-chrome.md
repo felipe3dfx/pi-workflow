@@ -6,6 +6,8 @@ Acceptance: approval and merge of the introducing PR.
 
 Amended by the deep harness modules feature (`docs/specs/deep-harness-modules.md`) to state when the patches are restored.
 
+Superseded by [ADR 0032](0032-chrome-copied-pi-logic-in-its-own-module.md) for where the source notes live only: each module with copied Pi logic carries its own note. The rest stays in force.
+
 ## Context
 
 Pi exposes no extension hooks for styling messages, menus, or the input editor. The harness wants the Grok Build-style chrome: restyled user and assistant messages, thinking lines, select lists, settings lists, Pi's selectors, and a rounded editor.
