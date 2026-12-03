@@ -34,6 +34,7 @@ import type { createChildLauncher } from "./child-launcher.ts";
 import { answerCard } from "./child-result-card.ts";
 import { hidden, outputText } from "./compact-tools.ts";
 import { type Schedule, scheduleTimer } from "./clock.ts";
+import { createChildUsage } from "./child-usage.ts";
 import { createWatch } from "./child-watch.ts";
 import { seated } from "./shell.ts";
 import { errorMessage } from "./error-message.ts";
@@ -151,6 +152,7 @@ interface Child {
 	running?: Promise<string>;
 	watch: ReturnType<typeof createWatch>;
 	capture: ChildCapture;
+	usage: ReturnType<typeof createChildUsage>;
 	conversation?: Conversation;
 	entries?: SessionEntry[];
 	streaming?: AssistantMessage;
@@ -372,6 +374,14 @@ export function createChildSessions(options: {
 		} catch {}
 	}
 
+	function recordUsage(record: UsageRecord) {
+		try {
+			options.usage?.(record);
+		} catch (error) {
+			warn(errorMessage(error));
+		}
+	}
+
 	// ADR 0008: an operational explorer or verifier is read-only even with bash; a contextual child has no such contract.
 	function writes(plan: Plan) {
 		const [tools, writing] = options.authorization
@@ -470,15 +480,6 @@ export function createChildSessions(options: {
 			if (event.message.role === "assistant") child.streaming = event.message;
 		} else if (event.type === "message_end") {
 			child.streaming = undefined;
-			const { message } = event;
-			if (message.role === "assistant")
-				options.usage?.({
-					kind: "subagent",
-					provider: message.provider,
-					model: message.responseModel ?? message.model,
-					usage: message.usage,
-					note: child.plan.role,
-				});
 		}
 		let step: string | undefined | null = null;
 		if (event.type === "tool_execution_start") {
@@ -559,6 +560,7 @@ export function createChildSessions(options: {
 		if (queued >= 0) queue.splice(queued, 1);
 		claims.release(record.id);
 		child.watch.stop();
+		child.usage.settle(recordUsage);
 		record.state = state;
 		record.text = text;
 		record.endedAt = Date.now();
@@ -692,6 +694,7 @@ export function createChildSessions(options: {
 		port.event = (event) => {
 			child.capture.event(event);
 			child.watch.event(event);
+			child.usage.event(event);
 			track(child, event);
 		};
 		port.ask = (question, signal, consultation) =>
@@ -768,6 +771,7 @@ export function createChildSessions(options: {
 		if (launch.signal?.aborted) return abortedBeforeLaunch;
 		let stall = (_reason: string) => {};
 		const watch = createWatch(schedule, (reason) => stall(reason));
+		const usage = createChildUsage(plan.role, plan.model);
 		const port: Port = {
 			event: (event) => watch.event(event),
 			ask: () => Promise.reject<string>(new Error("The child is not running.")),
@@ -857,6 +861,7 @@ export function createChildSessions(options: {
 			port.event = (event) => {
 				capture.event(event);
 				watch.event(event);
+				usage.event(event);
 			};
 			port.ask = () =>
 				Promise.reject<string>(
@@ -912,6 +917,7 @@ export function createChildSessions(options: {
 				);
 			} finally {
 				watch.stop();
+				usage.settle(recordUsage);
 				launch.signal?.removeEventListener("abort", abort);
 				void shutDown(handle, id, capture);
 			}
@@ -935,6 +941,7 @@ export function createChildSessions(options: {
 			port,
 			watch,
 			capture,
+			usage,
 			tools: new Map(),
 			writes: new Map(),
 			changed: new Set(),

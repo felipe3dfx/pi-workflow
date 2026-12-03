@@ -1,24 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai";
+import { fauxAssistantMessage } from "@earendil-works/pi-ai";
 
 import { withAgentDirectory } from "./support/agent-directory.mjs";
 import { eventually } from "./support/eventually.mjs";
-import { realParent, seat } from "./support/workflow-parent.mjs";
-
-const spawnThenWait = () => [
-	fauxAssistantMessage(
-		fauxToolCall(
-			"spawn_child",
-			{ role: "explore", task: "Read README.md and report what it installs." },
-			{ id: "spawn" },
-		),
-		{ stopReason: "toolUse" },
-	),
-	fauxAssistantMessage("Waiting for the child."),
-	fauxAssistantMessage("It installs the harness."),
-];
+import { runtimeChild } from "./support/runtime-child.mjs";
+import { realParent, seat, spawnThenWait } from "./support/workflow-parent.mjs";
 
 function spend(input, output, total) {
 	return {
@@ -37,30 +25,47 @@ function finish(child, message) {
 }
 
 const assistant = (provider, model, usage, extra = {}) => ({
-	role: "assistant",
-	content: [{ type: "text", text: "Reading." }],
+	...fauxAssistantMessage("Reading."),
 	provider,
 	model,
 	usage,
-	stopReason: "stop",
-	timestamp: 0,
 	...extra,
 });
 
+const usageEntries = (entries) =>
+	entries.filter(({ type }) => type === "usage");
+
 const recorded = (session) =>
-	session.sessionManager
-		.getEntries()
-		.filter((entry) => entry.type === "usage")
-		.map(({ kind, provider, model, usage, note }) => ({
+	usageEntries(session.sessionManager.getEntries()).map(
+		({ kind, provider, model, usage, note }) => ({
 			kind,
 			provider,
 			model,
 			usage,
 			note,
-		}));
+		}),
+	);
 
-const woken = ({ session, requests }) =>
-	eventually(() => requests.length === 3 && !session.isStreaming, Boolean);
+const subagent = (provider, model, usage) => ({
+	kind: "subagent",
+	provider,
+	model,
+	usage,
+	note: "explore",
+});
+
+const resultDelivered = ({ session }, id) =>
+	eventually(
+		() =>
+			session.messages.some(
+				(message) =>
+					message.customType === "pi-workflow-child-result" &&
+					message.details?.id === id,
+			),
+		Boolean,
+	);
+
+const tick = () => new Promise((resolve) => setImmediate(resolve));
 
 async function launchedChild(t) {
 	const dir = withAgentDirectory(t);
@@ -68,12 +73,20 @@ async function launchedChild(t) {
 	const parent = await realParent(t, dir, spawnThenWait());
 	await parent.session.prompt("Read README.md and tell me what it installs");
 	assert.equal(parent.children.created.length, 1);
-	return { ...parent, child: parent.children.created[0] };
+	const spawned = parent.session.messages.find(
+		(message) =>
+			message.role === "toolResult" && message.toolName === "spawn_child",
+	);
+	return {
+		...parent,
+		child: parent.children.created[0],
+		id: spawned.details.id,
+	};
 }
 
-test("each assistant message a child finishes is recorded once in the parent session as subagent usage of its model and role", async (t) => {
+test("a background child's spend is recorded in the parent once its run settles, one entry per model combining its responses", async (t) => {
 	const parent = await launchedChild(t);
-	const { session, child } = parent;
+	const { session, child, id } = parent;
 	finish(child, {
 		role: "user",
 		content: [{ type: "text", text: "Read README.md" }],
@@ -87,36 +100,58 @@ test("each assistant message a child finishes is recorded once in the parent ses
 		isError: false,
 		timestamp: 0,
 	});
+	finish(child, assistant("anthropic", "claude-a", spend(30, 5, 0.25)));
 	finish(
 		child,
 		assistant("openai", "gpt-alias", spend(300, 40, 1.25), {
 			responseModel: "gpt-dated",
 		}),
 	);
+	await tick();
+	assert.deepEqual(recorded(session), []);
+
 	child.result.resolve("README.md installs the harness.");
-	await woken(parent);
+	await resultDelivered(parent, id);
 
 	assert.deepEqual(recorded(session), [
-		{
-			kind: "subagent",
-			provider: "anthropic",
-			model: "claude-a",
-			usage: spend(100, 20, 0.5),
-			note: "explore",
-		},
-		{
-			kind: "subagent",
-			provider: "openai",
-			model: "gpt-dated",
-			usage: spend(300, 40, 1.25),
-			note: "explore",
-		},
+		subagent("anthropic", "claude-a", spend(130, 25, 0.75)),
+		subagent("openai", "gpt-dated", spend(300, 40, 1.25)),
 	]);
 });
 
-test("a child that fails after spending keeps the usage of the messages it finished", async (t) => {
+test("a child's successful compaction spend is recorded once under the child's model and role", async (t) => {
 	const parent = await launchedChild(t);
-	const { session, child } = parent;
+	const { session, child, id } = parent;
+	child.spec.onEvent({
+		type: "compaction_end",
+		reason: "threshold",
+		result: {
+			summary: "Earlier work.",
+			firstKeptEntryId: "entry-0",
+			tokensBefore: 900,
+			usage: spend(70, 10, 0.3),
+		},
+		aborted: false,
+		willRetry: false,
+	});
+	child.spec.onEvent({
+		type: "compaction_end",
+		reason: "threshold",
+		result: undefined,
+		aborted: true,
+		willRetry: false,
+	});
+	child.result.resolve("README.md installs the harness.");
+	await resultDelivered(parent, id);
+
+	assert.deepEqual(recorded(session), [
+		subagent("faux", "parent", spend(70, 10, 0.3)),
+	]);
+});
+
+test("a child that fails after spending keeps the spend of the responses it finished", async (t) => {
+	const parent = await launchedChild(t);
+	const { session, child, id } = parent;
 	finish(
 		child,
 		assistant("anthropic", "claude-a", spend(50, 0, 0.1), {
@@ -124,14 +159,82 @@ test("a child that fails after spending keeps the usage of the messages it finis
 		}),
 	);
 	child.result.reject(new Error("The child process exited."));
-	await woken(parent);
+	await resultDelivered(parent, id);
 
 	assert.deepEqual(recorded(session), [
+		subagent("anthropic", "claude-a", spend(50, 0, 0.1)),
+	]);
+});
+
+test("a foreground child's spend reaches the parent exactly once, after its run settles", async (t) => {
+	const dir = withAgentDirectory(t);
+	seat();
+	const [spawn] = spawnThenWait();
+	const parent = await realParent(
+		t,
+		dir,
+		[spawn, fauxAssistantMessage("It installs the harness.")],
+		{ mode: "print" },
+	);
+	const prompted = parent.session.prompt(
+		"Read README.md and tell me what it installs",
+	);
+	const child = await eventually(
+		() => parent.children.created[0],
+		(created) => created !== undefined,
+	);
+	finish(child, assistant("anthropic", "claude-a", spend(35, 0, 0.2)));
+	await tick();
+	assert.deepEqual(recorded(parent.session), []);
+
+	child.result.resolve("README.md installs the harness.");
+	await prompted;
+
+	assert.deepEqual(recorded(parent.session), [
+		subagent("anthropic", "claude-a", spend(35, 0, 0.2)),
+	]);
+});
+
+test("a real Pi child keeps its billed response without a usage entry, and the parent records that spend once", async (t) => {
+	const dir = withAgentDirectory(t);
+	seat();
+	const [spawn] = spawnThenWait();
+	const handles = [];
+	const parent = await realParent(
+		t,
+		dir,
+		[
+			spawn,
+			fauxAssistantMessage("README.md installs the harness."),
+			fauxAssistantMessage("It installs the harness."),
+		],
+		{
+			mode: "print",
+			create: (runtime) => async (spec) => {
+				const handle = await runtimeChild(runtime)(spec);
+				handles.push(handle);
+				return handle;
+			},
+		},
+	);
+	await parent.session.prompt("Read README.md and tell me what it installs");
+
+	assert.equal(handles.length, 1);
+	const entries = handles[0].entries();
+	assert.deepEqual(usageEntries(entries), []);
+	const billed = entries
+		.filter(
+			({ type, message }) => type === "message" && message.role === "assistant",
+		)
+		.map(({ message }) => message);
+	assert.equal(billed.length, 1);
+	assert.ok(billed[0].usage.totalTokens > 0);
+	assert.deepEqual(recorded(parent.session), [
 		{
 			kind: "subagent",
-			provider: "anthropic",
-			model: "claude-a",
-			usage: spend(50, 0, 0.1),
+			provider: "faux",
+			model: "parent",
+			usage: billed[0].usage,
 			note: "explore",
 		},
 	]);

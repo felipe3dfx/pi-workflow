@@ -2,7 +2,11 @@ import { execFileSync } from "node:child_process";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 
-import { fauxProvider } from "@earendil-works/pi-ai";
+import {
+	fauxAssistantMessage,
+	fauxProvider,
+	fauxToolCall,
+} from "@earendil-works/pi-ai";
 import {
 	createAgentSession,
 	DefaultResourceLoader,
@@ -101,11 +105,30 @@ export async function gitRepository(dir) {
 	return worktree;
 }
 
+export const spawnThenWait = () => [
+	fauxAssistantMessage(
+		fauxToolCall(
+			"spawn_child",
+			{ role: "explore", task: "Read README.md and report what it installs." },
+			{ id: "spawn" },
+		),
+		{ stopReason: "toolUse" },
+	),
+	fauxAssistantMessage("Waiting for the child."),
+	fauxAssistantMessage("It installs the harness."),
+];
+
 export async function realParent(
 	t,
 	dir,
 	responses,
-	{ extensionFactories = [], models = false, settings, mode = "rpc" } = {},
+	{
+		extensionFactories = [],
+		models = false,
+		settings,
+		mode = "rpc",
+		create,
+	} = {},
 ) {
 	const worktree = await gitRepository(dir);
 	const runtime = await ModelRuntime.create({
@@ -141,7 +164,7 @@ export async function realParent(
 				piWorkflowExtension(pi, {
 					agentDirectory: dir,
 					catalog: { resolveInstalledVersion: () => ({}) },
-					childSessions: { create: children.create },
+					childSessions: { create: create?.(runtime) ?? children.create },
 				}),
 			...extensionFactories,
 		],
@@ -159,5 +182,5 @@ export async function realParent(
 	});
 	t.after(() => session.dispose());
 	await session.bindExtensions({ mode });
-	return { session, requests, children, worktree };
+	return { session, requests, children, worktree, runtime };
 }
