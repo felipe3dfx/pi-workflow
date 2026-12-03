@@ -6,7 +6,7 @@ Acceptance: approval and merge of the introducing PR.
 
 ## Decision
 
-Logic copied from Pi lives in the module that carries its source note, and that module is not necessarily a patch registration module. Compact Markdown rendering (the replacement for `Markdown.renderList` and the code case of `Markdown.renderToken`) lives in `extensions/chrome-markdown.ts`, with its own source note naming the Pi version it replicates. Registering the Markdown patch targets stays in `extensions/chrome-messages.ts`, in the existing message patch set. Formatting of key hints from Pi's configured keybindings lives in `extensions/chrome-key-hints.ts`; it reads Pi's public keybinding API, copies no Pi logic, and needs no source note.
+Logic copied from Pi lives in the module that carries its source note, and that module is not necessarily a patch registration module. Compact Markdown rendering lives in `extensions/chrome-markdown.ts`, with its own source note naming the Pi version it replicates. Registering the Markdown patch targets stays in `extensions/chrome-messages.ts`, in the existing message patch set. Formatting of key hints from Pi's configured keybindings lives in `extensions/chrome-key-hints.ts`; it reads Pi's public keybinding API, copies no Pi logic, and needs no source note.
 
 Every module that holds copied Pi logic carries a source note beside that logic. As of this decision they are `extensions/chrome-messages.ts`, `extensions/chrome-menus.ts`, and `extensions/chrome-markdown.ts`. The note in each module is the authority for the Pi version and the Pi functions it replicates; this ADR does not copy them. The "Files stay small" standard in `.agents/skills/code-review/references/standards.md` governs why the patch modules do not take new copied logic.
 
