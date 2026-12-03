@@ -1,0 +1,980 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <title>Prototipo: agrupación del transcript</title>
+  <link rel="stylesheet" href="transcript-grouping.css">
+  <script>window.addEventListener("error", (e) => { document.documentElement.dataset.error = e.message; });</script>
+</head>
+<body>
+  <main class="page">
+    <p class="kicker">Prototipo estático · datos simulados · sin red</p>
+    <h1>Agrupar herramientas y pensamiento entre dos textos</h1>
+    <div class="question">
+      <strong>Pregunta.</strong>
+      <p>¿Plegar en una sola línea cada tramo de herramientas y pensamiento que queda entre dos cortes (textos, mensajes, tarjetas y avisos) reduce el ruido del transcript sin ocultar el progreso, los fallos ni los detalles?</p>
+      <p class="note">A reproduce el renderizado actual de pi-workflow (filas compactas, <code>◆ Thought for Ns</code>, grupos <code>◈</code> solo para lecturas y búsquedas, y para tramos de más de 10 filas). B implementa solo el núcleo del contrato v2: pliega cada tramo de trabajo en una línea de tramo <code>+ …</code>; las tarjetas del hijo, del asesor y de los avisos se ven como hoy y cortan el tramo. Es la misma sesión en ambos modos. Regla de B: dentro va el trabajo del agente; fuera va lo que dice el usuario, lo que requiere su acción y lo que cambia el rumbo.</p>
+    </div>
+
+    <div class="layout">
+      <aside>
+        <div class="controls">
+          <div class="control"><span>Modo</span>
+            <button type="button" data-mode="a">A · actual</button>
+            <button type="button" data-mode="b">B · propuesta</button>
+            <button type="button" data-mode="both">A y B lado a lado</button>
+          </div>
+          <div class="control"><span>Ediciones en B (decidido: dentro)</span>
+            <button type="button" data-edits="inside">Dentro del tramo</button>
+            <button type="button" data-edits="outside">Fuera, con diff (solo comparación)</button>
+          </div>
+          <div class="control"><span>Ancho de terminal</span>
+            <button type="button" data-narrow="0">100 columnas</button>
+            <button type="button" data-narrow="1">60 columnas</button>
+          </div>
+          <div class="control"><span>Ejecución en vivo</span>
+            <button type="button" id="live">Simular ejecución</button>
+            <button type="button" id="reset">Reiniciar sesión</button>
+            <button type="button" id="collapse">Reiniciar plegado</button>
+          </div>
+          <div class="control"><span>Atajos nativos de Pi en B (sin cambios)</span>
+            <button type="button" id="ctrlo"><kbd>ctrl+o</kbd> nativo</button>
+            <button type="button" id="ctrlt"><kbd>ctrl+t</kbd> nativo</button>
+          </div>
+          <p class="hint"><kbd>ctrl+o</kbd> y <kbd>ctrl+t</kbd> se comportan como hoy en Pi: <kbd>ctrl+o</kbd> abre o cierra el detalle de todas las filas de herramienta y de las tarjetas (asesor, hijo, avisos, compactación); <kbd>ctrl+t</kbd> muestra u oculta todo el pensamiento. Ninguno abre ni cierra un tramo de trabajo: las filas de un tramo cerrado siguen ocultas tras su línea de tramo <code>+</code> y muestran su estado al abrir el tramo.</p>
+        </div>
+        <h2>Estados de B observados</h2>
+        <ul class="check" id="observed">
+          <li data-obs="collapsed">Una línea de tramo por tramo de trabajo, plegada.</li>
+          <li data-obs="thoughtOnly">Tramo de solo pensamiento como <code>+ 1 thought</code>.</li>
+          <li data-obs="thoughtBlocks">Dos bloques de pensamiento seguidos en un mensaje cuentan como <code>1 thought</code>.</li>
+          <li data-obs="failed">Fallo visible como <code>· 1 failed</code>, sin abrir el tramo.</li>
+          <li data-obs="expanded">Tramo abierto con las filas de hoy y glifo <code>−</code> (clic en la línea <code>+</code>).</li>
+          <li data-obs="detail">Detalle de una fila dentro del tramo (clic en la fila).</li>
+          <li data-obs="running">Tramo en curso: <code>· ⠋ &lt;etiqueta de la fila activa&gt;</code> (por ejemplo <code>· ⠋ Run npm run check</code>), plegado.</li>
+          <li data-obs="childCard">Resultado del hijo: tarjeta de hoy, fuera del tramo y corte del tramo.</li>
+          <li data-obs="childQuestion">Pregunta del hijo fuera del tramo, como hoy.</li>
+          <li data-obs="multiMessage">Tramo que abarca varios mensajes del asistente sin corte: una sola línea.</li>
+          <li data-obs="toolEnd">Turno que termina en una herramienta sin texto final: el tramo se cierra con el siguiente mensaje del usuario.</li>
+          <li data-obs="advisor">Asesor: tarjeta de hoy, fuera del tramo, corte del tramo y sin contar en <code>+ …</code>.</li>
+          <li data-obs="askUser">Pregunta al operador (<code>ask_user_choice</code>) fuera, como hoy.</li>
+          <li data-obs="userBash"><code>!comando</code> del usuario fuera, como hoy.</li>
+          <li data-obs="noticeCard">Avisos de presupuesto y contexto: tarjetas de hoy, fuera del tramo y corte del tramo.</li>
+          <li data-obs="piNotice">Avisos de Pi (compactación, turno abortado) fuera, como hoy.</li>
+          <li data-obs="keyCursor">Teclado: <code>↑</code>/<code>↓</code> o <code>j</code>/<code>k</code> mueven el cursor entre cabeceras.</li>
+          <li data-obs="pointer">El cursor marca la cabecera <code>+</code>/<code>−</code> con <code>▸</code>, como hoy marca <code>◆</code>, <code>◇</code> y <code>◈</code>.</li>
+          <li data-obs="keyDetail">Teclado: el cursor entra en las filas del tramo abierto y Enter abre su detalle.</li>
+          <li data-obs="nativeKeys"><kbd>ctrl+o</kbd>/<kbd>ctrl+t</kbd> nativos: no abren ni cierran tramos; el tramo abierto muestra el estado que dejaron.</li>
+          <li data-obs="truncated">Línea de tramo recortada a 60 columnas con un solo <code>…</code>, sin perder el glifo ni el fallo.</li>
+          <li data-obs="editsOutside">Comparación descartada: edición fuera del tramo con diff.</li>
+        </ul>
+        <p class="note">Clic en cualquier línea con <code>◆</code>, <code>◇</code>, <code>◈</code>, <code>+</code> (tramo plegado), <code>−</code> (tramo abierto) o <code>↳</code> la abre o la cierra. Con el teclado, <code>↑</code>/<code>↓</code> o <code>j</code>/<code>k</code> mueven el cursor del transcript y Enter abre o cierra la línea bajo el cursor; en B el cursor cambia el glifo de la cabecera por <code>▸</code>, como <code>pointAt</code> hoy. En B, <kbd>ctrl+o</kbd> y <kbd>ctrl+t</kbd> simulan el comportamiento nativo de Pi; el navegador puede reservar <kbd>ctrl+t</kbd> (nueva pestaña), así que los botones simulan ambos atajos. A no simula atajos globales. Las métricas de cada panel cuentan líneas visibles de la sesión completa.</p>
+        <p class="note">Parámetros de URL: <code>?mode=a|b|both</code>, <code>&amp;edits=outside</code>, <code>&amp;narrow=1</code>, <code>&amp;open=all</code> (todos los tramos de B abiertos un nivel), <code>&amp;at=N</code> (aplica N pasos de la ejecución en vivo y se detiene).</p>
+      </aside>
+      <section class="panes" id="panes"></section>
+    </div>
+
+    <section class="legend">
+      <h2>Dónde queda cada elemento en B</h2>
+      <table>
+        <thead><tr><th>Elemento</th><th>Hoy (A)</th><th>B</th><th>Sustantivo en <code>+ …</code></th></tr></thead>
+        <tbody>
+          <tr><td>Pensamiento (bloques seguidos de un mensaje = 1)</td><td><code>◆ Thought for Ns</code></td><td class="in">Dentro</td><td><code>thought</code></td></tr>
+          <tr><td><code>bash</code> correcto o fallido</td><td>Fila <code>◆ Run</code></td><td class="in">Dentro</td><td><code>command</code>, fallo como <code>· N failed</code></td></tr>
+          <tr><td><code>read</code> (<code>SKILL.md</code>)</td><td>Fila, grupo <code>◈</code></td><td class="in">Dentro</td><td><code>read</code> (<code>skill</code>)</td></tr>
+          <tr><td><code>grep</code> / <code>find</code></td><td>Fila, grupo <code>◈</code></td><td class="in">Dentro</td><td><code>search</code></td></tr>
+          <tr><td><code>ls</code></td><td>Fila, grupo <code>◈</code></td><td class="in">Dentro</td><td><code>list</code></td></tr>
+          <tr><td><code>edit</code> / <code>write</code></td><td>Fila, diff al abrir</td><td class="in">Dentro</td><td><code>edit</code></td></tr>
+          <tr><td>Llamada MCP</td><td>Fila</td><td class="in">Dentro</td><td><code>MCP call</code></td></tr>
+          <tr><td><code>tool_search</code></td><td>Fila, grupo <code>◈</code></td><td class="in">Dentro</td><td><code>tool search</code></td></tr>
+          <tr><td><code>codemode</code></td><td>Fila <code>◆ Run script</code></td><td class="in">Dentro</td><td><code>script</code></td></tr>
+          <tr><td><code>web_search</code> / <code>web_fetch</code></td><td>Fila</td><td class="in">Dentro</td><td><code>tool</code></td></tr>
+          <tr><td>Memoria (<code>mem_*</code>)</td><td>Fila</td><td class="in">Dentro</td><td><code>tool</code></td></tr>
+          <tr><td><code>todo</code></td><td>Fila</td><td class="in">Dentro</td><td><code>tool</code></td></tr>
+          <tr><td>Lanzamiento <code>spawn_child</code></td><td>Fila, grupo <code>◈</code></td><td class="in">Dentro</td><td><code>subagent</code></td></tr>
+          <tr><td>Otras herramientas</td><td>Fila</td><td class="in">Dentro</td><td><code>tool</code></td></tr>
+          <tr><td>Mensaje del usuario</td><td>Bloque</td><td class="out">Fuera</td><td>—</td></tr>
+          <tr><td>Texto del asistente y <code># Questions</code></td><td>Bloque</td><td class="out">Fuera</td><td>—</td></tr>
+          <tr><td>Resultado del hijo</td><td>Tarjeta <code>◆ Subagent</code></td><td class="out">Fuera, tarjeta de hoy (corte)</td><td>—</td></tr>
+          <tr><td>Pregunta del hijo</td><td>Tarjeta <code>asks · question N</code></td><td class="out">Fuera, como hoy</td><td>—</td></tr>
+          <tr><td>Asesor (llamada y resultado)</td><td>Tarjeta <code>◇ Advisor</code></td><td class="out">Fuera, tarjeta de hoy (corte)</td><td>No cuenta</td></tr>
+          <tr><td><code>ask_user_choice</code> / <code>ask_user_question</code></td><td><code>◆ Asked</code> y <code>↳ respuesta</code></td><td class="out">Fuera, como hoy</td><td>No cuenta</td></tr>
+          <tr><td><code>!comando</code> del usuario</td><td>Bloque <code>$ comando</code></td><td class="out">Fuera, como hoy</td><td>—</td></tr>
+          <tr><td>Avisos <code>Exploration budget</code> / <code>Context</code></td><td>Aviso <code>◆</code> plegable</td><td class="out">Fuera, tarjeta de hoy (corte)</td><td>—</td></tr>
+          <tr><td>Compactación de Pi</td><td><code>[compaction]</code> (aprox.)</td><td class="out">Fuera, como hoy</td><td>—</td></tr>
+          <tr><td>Error o turno abortado</td><td><code>◆ Operation aborted</code></td><td class="out">Fuera, como hoy</td><td>—</td></tr>
+        </tbody>
+      </table>
+    </section>
+  </main>
+
+  <script>
+"use strict";
+// Mode A must stay a verbatim port of extensions/chrome-groups.ts (words, folding,
+// toolKind, step, spans, groupLabel), extensions/compact-tools.ts (toolLabel,
+// toolRow), and ThinkingHeader in extensions/chrome-messages.ts.
+const maxVisible = 10;
+const words = {
+  file: ["Read", "Reading", "file", "files"],
+  skill: ["Read", "Reading", "skill", "skills"],
+  search: ["Searched", "Searching", "pattern", "patterns"],
+  dir: ["Listed", "Listing", "dir", "dirs"],
+  mcpSearch: ["Searched", "Searching", "MCP tool", "MCP tools"],
+  subagent: ["Ran", "Running", "subagent", "subagents"],
+  command: ["Ran", "Running", "command", "commands"],
+  edit: ["Edited", "Editing", "file", "files"],
+  mcp: ["Called", "Calling", "MCP tool", "MCP tools"],
+  question: ["Asked", "Asking", "question", "questions"],
+  script: ["Ran", "Running", "script", "scripts"],
+  tool: ["Ran", "Running", "tool", "tools"],
+};
+const folding = new Set(["file", "skill", "search", "dir", "mcpSearch", "subagent"]);
+
+function toolKind(name, args) {
+  if (name.startsWith("mcp__")) return "mcp";
+  if (name.startsWith("ask_user_")) return "question";
+  switch (name) {
+    case "read": return /(^|\/)SKILL\.md$/.test(args?.path ?? "") ? "skill" : "file";
+    case "grep": case "find": return "search";
+    case "ls": return "dir";
+    case "tool_search": return "mcpSearch";
+    case "spawn_child": case "continue_child": return "subagent";
+    case "bash": return "command";
+    case "codemode": return "script";
+    case "edit": case "write": return "edit";
+    default: return "tool";
+  }
+}
+
+const verbs = { read: "Read", bash: "Run", grep: "Search", find: "Find", ls: "List", edit: "Edit", write: "Write" };
+const pathTools = new Set(["read", "ls", "edit", "write"]);
+function titleCase(value) {
+  return value.split(/[_\-\s]+/).filter(Boolean).map((w) => w[0].toUpperCase() + w.slice(1)).join(" ");
+}
+function toolLabel(name, args) {
+  const fields = args ?? {};
+  if (name.startsWith("mcp__")) {
+    const [server, ...action] = name.slice(5).split("__");
+    return [titleCase(server), titleCase(action.join(" "))];
+  }
+  const verb = verbs[name];
+  const subject = (verb ? [fields.command, fields.pattern, fields.path, fields.file_path] : Object.values(fields))
+    .find((v) => typeof v === "string" && v.trim().length > 0);
+  return [verb ?? titleCase(name), subject ? subject.trim().split("\n")[0] : ""];
+}
+
+const nouns = {
+  file: ["read", "reads"], skill: ["skill", "skills"], search: ["search", "searches"],
+  dir: ["list", "lists"], mcpSearch: ["tool search", "tool searches"], subagent: ["subagent", "subagents"],
+  command: ["command", "commands"], edit: ["edit", "edits"], mcp: ["MCP call", "MCP calls"],
+  question: ["question", "questions"], script: ["script", "scripts"], tool: ["tool", "tools"],
+  thought: ["thought", "thoughts"],
+};
+
+let seq = 0;
+const I = (o) => ({ id: `i${seq++}`, ...o });
+const tool = (name, args, out, status = "ok") => I({ type: "tool", name, args, out, status });
+const bash = (command, out, status = "ok") => tool("bash", { command }, out, status);
+const read = (path, out) => tool("read", { path }, out);
+// One thought is one thinking run: consecutive thinking blocks of one assistant
+// message render as one ThinkingHeader, so `body` may be a list of blocks.
+const thought = (secs, body) => {
+  const blocks = [body].flat();
+  return I({ type: "thought", secs, body: blocks.join("\n\n"), blocks: blocks.length, running: false });
+};
+// B must ignore `msg`; it exists only to prove a run spans assistant messages.
+const inMessage = (msg, items) => items.map((it) => Object.assign(it, { msg }));
+
+const advisor = (secs, out) =>
+  I({ type: "tool", name: "advisor", args: {}, status: "ok", out, secs, model: "claude-opus-5-5", thinking: "high" });
+const adviceStop = [
+  "PIW-212 pide agrupar desde 11 filas: el test describe el contrato y el código está mal.",
+  "- Corrige la condición de `spans`, no la aserción del test.",
+].join("\n");
+const adviceDone = [
+  "La condición coincide con PIW-212 y el caso de 11 filas abiertas la cubre.",
+  "- Deja las capturas como acordaste con el operador.",
+].join("\n");
+const advice = [
+  "El cambio a `> maxVisible` es correcto y coincide con PIW-212.",
+  "- Añade un caso con 11 filas abiertas: no deben agruparse.",
+  "- Corre `npm run check` completo antes de cerrar, no solo el test.",
+  "- No toques las capturas sin confirmarlo con el operador.",
+  "- Riesgo bajo: el cambio no afecta el plegado de lecturas.",
+].join("\n");
+
+function baseSession() {
+  seq = 0;
+  return [
+    I({ type: "user", text: "El test de agrupación del transcript falla desde ayer. ¿Puedes revisarlo y arreglarlo?" }),
+    thought(6, "El usuario reporta un test roto. Primero ubico el test y el módulo que agrupa filas del chat."),
+    I({ type: "text", md: "Voy a ubicar el test que falla y el módulo que renderiza los grupos." }),
+    bash("git status --short", " M extensions/chrome-groups.ts\n?? notes/umbral.md"),
+    tool("find", { pattern: "test/*groups*" }, "test/chrome-groups.test.mjs"),
+    tool("ls", { path: "extensions" }, "advisor-card.ts\nchrome-groups.ts\nchrome-messages.ts\ncompact-tools.ts\n… 64 más"),
+    read("test/chrome-groups.test.mjs", "412 líneas"),
+    read("extensions/chrome-groups.ts", "598 líneas"),
+    tool("grep", { pattern: "maxVisible" }, "extensions/chrome-groups.ts:18: const maxVisible = 10;\nextensions/chrome-groups.ts:341: if (j - i > maxVisible + 1) {"),
+    tool("mem_search", { query: "umbral de agrupación transcript" }, "1 observación · 2026-11-20\nPIW-212 cambia el umbral de agrupación a > maxVisible."),
+    thought(4, "El umbral está en la línea 341. Corro solo este test para ver el fallo exacto."),
+    bash("node --test test/chrome-groups.test.mjs",
+      "✔ folds reads into one label (3.1ms)\n✔ keeps commands outside folding (1.2ms)\n✖ groups eleven closed rows (2.4ms)\n  AssertionError: expected 1 group, got 0\n  at test/chrome-groups.test.mjs:288:10\n\nℹ tests 3  ℹ pass 2  ℹ fail 1\nexit code 1", "fail"),
+    thought(9, "Con 11 filas el test espera un grupo; `spans` exige más de maxVisible + 1. Podría ajustar el test para que espere 0 grupos."),
+    I({ type: "text", md: "El test 3 espera que 11 filas cerradas se agrupen; `spans` solo agrupa desde 12. Pienso ajustar el test a 0 grupos; antes consulto al asesor." }),
+    advisor(9, adviceStop),
+    I({ type: "text", md: "El asesor pide no tocar el test. Reviso el ticket antes de tocar el umbral." }),
+    tool("mcp__linear__get_issue", { id: "PIW-212" }, "PIW-212 · Agrupar desde 11 filas\nEstado: In Progress\nCriterio: con más de maxVisible filas cerradas se muestra un grupo."),
+    tool("web_search", { query: "pi-tui truncateToWidth ellipsis width" }, "3 resultados\n1. pi-tui · truncateToWidth(text, width, ellipsis)\n2. …"),
+    read("docs/specs/transcript-grouping.md", "88 líneas"),
+    Object.assign(tool("codemode", { code: "// @options: {}\nconst issues = await Promise.all(ids.map(get));" }, "PIW-210 · cerrado\nPIW-211 · cerrado\nPIW-212 · 2 comentarios"),
+      { calls: [{ name: "mcp__linear__get_issue" }, { name: "mcp__linear__get_issue" }, { name: "mcp__linear__list_comments" }] }),
+    tool("todo", { action: "write", tasks: "Corregir umbral; Cubrir 11 filas; Correr gate" }, "3 tareas · 0 hechas"),
+    tool("spawn_child", { task: "Verificar el umbral de agrupación en Pi 1.8" }, "worker a1b2 creado · claude-sonnet-5-5 (low)"),
+    thought(3, "Mientras el hijo verifica, no edito nada."),
+    I({ type: "qcard", role: "worker", short: "a1b2", question: 1,
+      body: "¿El umbral cuenta solo las filas cerradas o también las abiertas?" }),
+    I({ type: "text", md: "El hijo pregunta si el umbral cuenta las filas abiertas. Le respondo que solo las cerradas, como dice `participates`." }),
+    thought(2, "Espero el resultado del hijo antes de editar."),
+    I({ type: "card", role: "worker", short: "a1b2", task: "Verificar el umbral de agrupación en Pi 1.8", verdict: "done", time: "1m 12s",
+      out: "Verdict: done\nPi 1.8 no impone el umbral; lo define chrome-groups.ts.\nEl ticket pide `>` maxVisible. El código usa `> maxVisible + 1`." }),
+    I({ type: "text", md: "El hijo confirma que el umbral es nuestro y que el ticket pide `> maxVisible`. Consulto al asesor antes de editar." }),
+    advisor(14, advice),
+    I({ type: "tool", name: "edit", args: { path: "extensions/chrome-groups.ts" }, status: "ok",
+      diff: [["ctx", " 340 \twhile (j < items.length && !claimed.has(j) && participates(items[j])) j++;"],
+             ["del", "-341 \tif (j - i > maxVisible + 1) {"],
+             ["add", "+341 \tif (j - i > maxVisible) {"],
+             ["ctx", " 342 \t\tconst hide = j - i - maxVisible;"]] }),
+    I({ type: "tool", name: "write", args: { path: "test/fixtures/open-rows.json" }, status: "ok",
+      diff: [["add", "+1 \t{ \"rows\": 11, \"open\": 11, \"groups\": 0 }"]] }),
+    bash("node --test test/chrome-groups.test.mjs", "ℹ tests 4  ℹ pass 4  ℹ fail 0"),
+    // Work surrounds both notices so B shows that each notice card breaks the run.
+    I({ type: "notice", title: "Exploration budget", metric: "14 lookups · 182 KB", metricTone: "dim", sep: { metric: "· ", action: " → " },
+      action: "continue discovery in an explore child",
+      out: "Lecturas: 9 · Búsquedas: 3 · Llamadas MCP: 2\nPresupuesto: 14 de 18 consultas (78 %) · 182 KB leídos" }),
+    bash("npx biome check extensions/chrome-groups.ts", "Checked 1 file in 4ms. No fixes applied."),
+    tool("todo", { action: "update", id: "1", state: "done" }, "Corregir umbral · hecho"),
+    I({ type: "notice", title: "Context", metric: "142k / 160k ▰▰▰▰▰▰▰▱", metricTone: "warn", sep: { metric: "", action: " · " },
+      action: "delegate the next bounded unit", status: [[" · advisor ", "dim"], ["✓", "ok"], [" this turn", "dim"]],
+      out: "El contexto superó el umbral de respaldo. Delega la siguiente unidad acotada a un hijo." }),
+    thought(5, "Pasa. Hay dos decisiones que no me tocan: el umbral visible y si actualizo el snapshot de capturas."),
+    I({ type: "text", md: "Las pruebas pasan. Antes de seguir necesito dos respuestas:\n# Questions\n1. ¿El umbral visible queda en 10 filas, como dice PIW-212?\n2. ¿Corro el gate completo ahora o espero tu revisión?" }),
+    I({ type: "user", text: "1: sí, 10. 2: córrelo ahora." }),
+    I({ type: "text", md: "Entendido. Una última confirmación antes del gate." }),
+    tool("ask_user_choice", { question: "¿Actualizo también las capturas de prototype/?" }, "No, déjalas como están"),
+    I({ type: "text", md: "No toco las capturas. Corro el gate completo." }),
+    ...inMessage(1, [
+      // Two consecutive thinking blocks in one message: one thought.
+      thought(2, ["Corro el gate por partes para aislar fallos.", "Primero formato y tipos; las pruebas van en el siguiente mensaje."]),
+      bash("npx biome check .", "Checked 214 files in 120ms. No fixes applied."),
+      bash("npx tsc --noEmit", ""),
+    ]),
+    ...inMessage(2, [
+      thought(2, "Tipos limpios. Siguen las pruebas por archivo."),
+      bash("node --test test/chrome-groups.test.mjs", "ℹ pass 4"),
+      bash("node --test test/compact-tools.test.mjs", "ℹ pass 21"),
+      bash("node --test test/chrome-messages.test.mjs", "ℹ pass 34"),
+      bash("node --test test/child-result-card.test.mjs", "ℹ pass 18"),
+    ]),
+    ...inMessage(3, [
+      thought(3, "Faltan las suites de integración."),
+      bash("node --test test/chrome.test.mjs", "ℹ pass 12"),
+      bash("node --test test/chrome-patch.test.mjs", "ℹ pass 9"),
+      bash("node --test test/runtime-notice-card.test.mjs", "ℹ pass 7"),
+      bash("npm run check", "biome ✔ · tsc ✔ · node --test ✔ (413 pass)"),
+    ]),
+    advisor(11, adviceDone),
+    I({ type: "text", md: "Listo. Cambié la condición a `> maxVisible`, añadí el caso de 11 filas abiertas y `npm run check` queda verde. No toqué las capturas." }),
+    I({ type: "ubash", command: "git log --oneline -3", out: "4f1c2aa fix(groups): fold from maxVisible rows\n9b0e7d1 test(groups): cover open rows\n77ad310 docs: transcript grouping spec" }),
+    thought(2, "El usuario revisó el log. Los dos commits son los esperados."),
+    I({ type: "text", md: "Veo los dos commits del cambio en tu `git log`; el árbol queda limpio." }),
+    I({ type: "compaction", tokens: "148,213", summary: "Se corrigió el umbral de agrupación a `> maxVisible` (PIW-212), se añadió el caso de 11 filas abiertas y el gate quedó verde. Las capturas de prototype/ no se tocan." }),
+    I({ type: "user", text: "¿Queda algo sin commitear?" }),
+    // No assistant text may follow this tool: the next user message must close the run.
+    bash("git status --short", ""),
+    I({ type: "user", text: "Actualiza también la spec con el umbral nuevo." }),
+    read("docs/specs/transcript-grouping.md", "88 líneas"),
+    thought(4, "La spec menciona el umbral en la sección de grupos. Edito ese párrafo."),
+    I({ type: "pinotice", text: "Operation aborted", aborted: true }),
+    I({ type: "user", text: "Espera, mejor lo hago yo. Déjalo así." }),
+  ];
+}
+
+// [delay ms, step]
+let live = [];
+let refs = {};
+let lseq = 0;
+const L = (o) => ({ id: `L${lseq++}`, ...o });
+const push = (ref, o) => { refs[ref] = L(o); live.push(refs[ref]); };
+const liveSteps = [
+  [400, () => live.push(L({ type: "user", text: "Vuelve a correr el gate completo y dime si algo cambió." }))],
+  [700, () => push("t1", { type: "thought", running: true, title: "Planear la verificación", secs: 3, body: "Reviso el diff y corro el gate; si falla, aislo el archivo." })],
+  [1400, () => { refs.t1.running = false; live.push(L({ type: "text", md: "Corro el gate y reviso el diff antes." })); }],
+  [600, () => push("a", { type: "tool", name: "bash", args: { command: "git diff --stat" }, status: "running", out: "" })],
+  [900, () => { Object.assign(refs.a, { status: "ok", out: " extensions/chrome-groups.ts | 2 +-" }); push("b", { type: "tool", name: "read", args: { path: "extensions/chrome-groups.ts" }, status: "running", out: "" }); }],
+  [800, () => { Object.assign(refs.b, { status: "ok", out: "598 líneas" }); push("c", { type: "tool", name: "grep", args: { pattern: "maxVisible" }, status: "running", out: "" }); }],
+  [700, () => { Object.assign(refs.c, { status: "ok", out: "extensions/chrome-groups.ts:341: if (j - i > maxVisible) {" }); push("d", { type: "tool", name: "bash", args: { command: "npm run check" }, status: "running", out: "" }); }],
+  [2600, () => { Object.assign(refs.d, { status: "fail", out: "biome ✖ extensions/chrome-groups.ts:341 format\n  - if (j - i > maxVisible) {\n  + if (j - i > maxVisible) {   // trailing whitespace\nexit code 1" }); push("t2", { type: "thought", running: true, title: "Aislar el fallo de formato", secs: 4, body: "Es solo formato. Aplico biome y repito las pruebas afectadas." }); }],
+  [1500, () => { refs.t2.running = false; push("e", { type: "tool", name: "bash", args: { command: "npx biome format --write extensions/chrome-groups.ts" }, status: "running", out: "" }); }],
+  [900, () => { Object.assign(refs.e, { status: "ok", out: "Formatted 1 file in 3ms." }); push("f", { type: "tool", name: "bash", args: { command: "node --test test/chrome-groups.test.mjs test/compact-tools.test.mjs test/chrome-messages.test.mjs" }, status: "running", out: "" }); }],
+  [2000, () => { Object.assign(refs.f, { status: "ok", out: "ℹ tests 58  ℹ pass 58  ℹ fail 0" }); live.push(L({ type: "text", md: "El gate falló una vez por formato en la línea 341; lo corregí con biome y las 58 pruebas pasan." })); }],
+];
+
+const params = new URLSearchParams(location.search);
+const ui = {
+  mode: ["a", "b", "both"].includes(params.get("mode")) ? params.get("mode") : "b",
+  edits: params.get("edits") === "outside" ? "outside" : "inside",
+  narrow: params.get("narrow") === "1",
+};
+const open = { a: new Set(), b: new Set() };
+// Cursor stops are the `.click` rows of one pane, in DOM order.
+const cursor = { mode: undefined, key: undefined };
+let base = baseSession();
+let timer;
+
+const spinFrames = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
+let spinAt = 0;
+setInterval(() => {
+  spinAt = (spinAt + 1) % spinFrames.length;
+  for (const node of document.querySelectorAll(".spin")) node.textContent = spinFrames[spinAt];
+}, 100);
+
+function observe(name) {
+  document.querySelector(`[data-obs="${name}"]`)?.classList.add("seen");
+}
+
+// A line is a list of [text, classes] segments; width is counted in code points.
+const len = (s) => [...s].length;
+const segsLen = (segs) => segs.reduce((n, [t]) => n + len(t), 0);
+function fit(segs, max) {
+  const total = segsLen(segs);
+  if (total <= max) return { segs, cut: false };
+  const out = [];
+  let room = Math.max(0, max - 1);
+  for (const [t, c] of segs) {
+    const chars = [...t];
+    if (chars.length <= room) { out.push([t, c]); room -= chars.length; continue; }
+    if (room > 0) out.push([chars.slice(0, room).join(""), c]);
+    break;
+  }
+  out.push(["…", "dim"]);
+  return { segs: out, cut: true };
+}
+// Port of visual-language `spread`: the right part is placed only when both fit with two spaces.
+function spread(left, right, room) {
+  const gap = room - segsLen(left) - segsLen(right);
+  return gap >= 2 ? [...left, [" ".repeat(gap), ""], ...right] : left;
+}
+const cols = () => (ui.narrow ? 60 : 100);
+function esc(s) {
+  return String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+}
+function lineNode(segs, { indent = 0, key, mode, raw = false } = {}) {
+  const div = document.createElement("div");
+  div.className = "ln";
+  const cut = raw ? segs : fit(segs, cols() - indent).segs;
+  div.innerHTML = " ".repeat(indent) + cut.map(([t, c]) => (c ? `<span class="${c}">${esc(t)}</span>` : esc(t))).join("");
+  if (key) {
+    div.classList.add("click");
+    div.dataset.key = key;
+    div.dataset.mode = mode;
+  }
+  return div;
+}
+function block(cls, html) {
+  const div = document.createElement("div");
+  div.className = cls;
+  div.innerHTML = html;
+  return div;
+}
+function md(src) {
+  return src.split("\n").map((line) => {
+    let cls = "p";
+    let text = line;
+    if (/^# /.test(text)) { cls = "h1"; text = text.slice(2); }
+    else if (/^(\d+\.|-) /.test(text)) cls = "li";
+    const html = esc(text).replace(/`([^`]+)`/g, '<span class="code">$1</span>');
+    return `<div class="${cls}">${html || "&nbsp;"}</div>`;
+  }).join("");
+}
+const plain = (line) => line.replace(/`([^`]+)`/g, "$1").replace(/^(\d+\.|-) /, "");
+const hintText = (isOpen) => `(ctrl+o to ${isOpen ? "collapse" : "expand"})`;
+
+// Renderers return entries `{ node, compact }`; `compact` drives gap folding in `assemble`.
+function toolGlyph(it) {
+  if (it.status === "fail") return "err";
+  if (it.status === "running") return "cyan";
+  return "olive";
+}
+// Port of compact-tools.ts scriptDetail/callName: codemode renders through
+// scriptRenderers as `Run script <detail>`, not through toolLabel.
+function scriptDetail(code, calls) {
+  if (calls.length > 0) {
+    const names = [...new Set(calls.map((c) => (c.name.startsWith("mcp__") ? titleCase(c.name.slice(5).replace(/__/g, " ")) : c.name)))];
+    const shown = names.slice(0, 2).join(", ") + (names.length > 2 ? ", …" : "");
+    return `${shown} · ${calls.length} tool call${calls.length === 1 ? "" : "s"}`;
+  }
+  if (typeof code !== "string") return "";
+  return code.split("\n").map((l) => l.trim()).find((l) => l && !l.startsWith("// @options")) ?? "";
+}
+// The one shared label function: the segments a compact row shows after its
+// glyph. Tool rows use their own renderer (codemode: `Run script` + scriptDetail);
+// a thought uses only the header's bold label (`Thinking…`, `Thought`, or a custom
+// hiddenThinkingLabel in `it.label`), without title, duration, or hint. The rows
+// below and the run line's running suffix (rowLabel) both read it.
+function labelSegs(it) {
+  if (it.type === "thought") return [[it.label ?? (it.running ? "Thinking…" : "Thought"), "b muted"]];
+  const [label, detail] = it.name === "codemode" ? ["Run script", scriptDetail(it.args?.code, it.calls ?? [])] : toolLabel(it.name, it.args);
+  const segs = [[label, "b muted"]];
+  if (detail) segs.push([` ${detail}`, pathTools.has(it.name) ? "path" : "dim"]);
+  return segs;
+}
+function toolSegs(it) {
+  return [["◆", toolGlyph(it)], [" ", ""], ...labelSegs(it)];
+}
+function thoughtSegs(it, hint) {
+  if (it.running) return [["◆", "dim"], [" ", ""], ...labelSegs(it), [` · ${it.title}`, "dim"]];
+  const segs = [["◆", "dim"], [" ", ""], ...labelSegs(it), [` for ${it.secs}s`, "dim"]];
+  if (hint) segs.push(["  (ctrl+t to expand)", "dim"]);
+  return segs;
+}
+function cardSegs(it) {
+  return [["◆", "olive"], [" ", ""], ["Subagent", "b muted"], [` ${it.role} ${it.short} `, ""], [it.verdict, "ok"], [`  ${it.time}`, "dim"]];
+}
+function bodyHtml(it) {
+  if (it.diff) return `<div class="diff">${it.diff.map(([k, t]) => `<div class="${k}">${esc(t)}</div>`).join("")}</div>`;
+  const call = it.name === "bash" ? `<div class="muted">$ ${esc(it.args.command)}</div>` : "";
+  return `${call}<div class="body">${esc(it.out || "(sin salida)")}</div>`;
+}
+
+// Port of advisor-card.ts, wide layout only.
+function advisorCardA(it, mode, isOpen, indent) {
+  const lines = it.out.split("\n");
+  const more = isOpen || lines.length <= 4 ? 0 : lines.length - 3;
+  const room = cols() - indent;
+  const head = [["◇", "accent"], [" ", ""], ["Advisor", "b muted"], [`  ${it.secs}s · ${it.model} (${it.thinking})`, "dim"]];
+  const wrap = block("", "");
+  const expandable = lines.length > 4;
+  wrap.append(lineNode(expandable ? spread(head, [[hintText(isOpen), "dim"]], room) : head, { indent, key: it.id, mode }));
+  for (const line of more ? lines.slice(0, 3) : lines) wrap.append(lineNode([[(/^- /.test(line) ? "• " : "") + plain(line), ""]], { indent: indent + 2 }));
+  if (more) wrap.append(lineNode([[`… ${more} more lines`, "dim"]], { indent: indent + 2 }));
+  return wrap;
+}
+// Port of ask-user-panel.ts renderResult.
+function askRows(it, indent) {
+  const wrap = block("", "");
+  wrap.append(lineNode([["◆", "olive"], [" ", ""], ["Asked", "b muted"], [` ${it.args.question}`, "dim"]], { indent }));
+  wrap.append(lineNode([[`${ui.narrow ? "" : "  "}↳ ${it.out}`, "dim"]], { indent }));
+  return wrap;
+}
+// Port of the child-result-card.ts question card.
+function questionCard(it, mode, indent) {
+  const wrap = block("", "");
+  const head = [["◆", "warn"], [" ", ""], ["Subagent", "b muted"], [` ${it.role} ${it.short} `, ""], [`asks · question ${it.question}`, "warn"]];
+  wrap.append(lineNode(head, { indent }));
+  wrap.append(block("qbody", esc(it.body)));
+  return wrap;
+}
+// Port of runtime-notice-card.ts.
+function noticeCard(it, mode, isOpen, indent) {
+  const wrap = block("", "");
+  const room = cols() - indent;
+  const label = [["◆", "warn"], [" ", ""], [it.title, "b muted"]];
+  if (ui.narrow) {
+    wrap.append(lineNode(spread([...label, [` ${it.metric}`, it.metricTone]], [["›", "dim"]], room), { indent, key: it.id, mode }));
+    wrap.append(lineNode([[`  → ${it.action}`, "warn"]], { indent }));
+    if (it.status) wrap.append(lineNode([["  ", ""], ...it.status.map(([t, c], k) => [k === 0 ? t.replace(/^ · /, "") : t, c])], { indent }));
+  } else {
+    const line = [...label, [` ${it.sep.metric}${it.metric}`, it.metricTone], [it.sep.action + it.action, "dim"], ...(it.status ?? [])];
+    wrap.append(lineNode(spread(line, [[hintText(isOpen), "dim"]], room), { indent, key: it.id, mode }));
+  }
+  if (isOpen) wrap.append(block("body in2", esc(it.out)));
+  return wrap;
+}
+// Approximates Pi 1.8.0 BashExecutionComponent; not verified against a running Pi.
+function userBash(it) {
+  const wrap = block("", "");
+  const rule = "─".repeat(cols());
+  wrap.append(lineNode([[rule, "warn"]], { raw: true }));
+  wrap.append(lineNode([[`$ ${it.command}`, "b warn"]]));
+  for (const line of it.out.split("\n")) wrap.append(lineNode([[line, "muted"]]));
+  wrap.append(lineNode([[rule, "warn"]], { raw: true }));
+  return wrap;
+}
+// Approximates Pi 1.8.0 CompactionSummaryMessageComponent; not verified against a running Pi.
+function compactionBox(it, mode, isOpen) {
+  const wrap = block("cm", "");
+  const head = lineNode([["[compaction]", "b muted"]], { key: it.id, mode });
+  head.dataset.card = "compaction";
+  wrap.append(head);
+  wrap.append(block("blank", ""));
+  if (isOpen) wrap.append(block("blk0", `<div class="b">Compacted from ${esc(it.tokens)} tokens</div>${md(it.summary)}`));
+  else wrap.append(lineNode([[`Compacted from ${it.tokens} tokens (`, ""], ["ctrl+o", "dim"], [" to expand)", ""]]));
+  return wrap;
+}
+// Port of the chrome-messages.ts `notice`.
+function piNotice(it, indent) {
+  return lineNode([["◆", "err"], [" ", ""], [it.text, "muted"]], { indent: indent + 2 });
+}
+
+function renderItem(it, mode, { indent = 0, hint, inverted = false } = {}) {
+  const key = it.id;
+  const isOpen = inverted ? !open[mode].has(key) : open[mode].has(key);
+  const pad = (node) => { if (indent) node.style.marginLeft = `${indent}ch`; return node; };
+  switch (it.type) {
+    case "user":
+      return [{ node: block("user", esc(it.text)), compact: false }];
+    case "text":
+      return [{ node: block("blk", md(it.md)), compact: false }];
+    case "thought": {
+      const head = lineNode(thoughtSegs(it, hint && hint === it.id), { indent, key: it.running ? undefined : key, mode });
+      if (!isOpen || it.running) return [{ node: head, compact: true }];
+      const wrap = pad(block("bar", ""));
+      wrap.append(lineNode(thoughtSegs(it), { key, mode, indent: 0 }), block("blank", ""), block("body thinking", esc(it.body)));
+      return [{ node: wrap, compact: false }];
+    }
+    case "tool": {
+      if (it.name === "advisor") return [{ node: advisorCardA(it, mode, isOpen, indent), compact: !isOpen }];
+      if (it.name.startsWith("ask_user_")) return [{ node: askRows(it, indent), compact: true }];
+      const clickable = it.status !== "running";
+      if (!isOpen || !clickable) return [{ node: lineNode(toolSegs(it), { indent, key: clickable ? key : undefined, mode }), compact: true }];
+      const wrap = pad(block("bar", ""));
+      wrap.append(lineNode(toolSegs(it), { key, mode }));
+      wrap.insertAdjacentHTML("beforeend", bodyHtml(it));
+      return [{ node: wrap, compact: false }];
+    }
+    case "card": {
+      if (!isOpen) return [{ node: lineNode(cardSegs(it), { indent, key, mode }), compact: true }];
+      const wrap = pad(block("bar", ""));
+      wrap.append(lineNode(cardSegs(it), { key, mode }), block("body", esc(`Task ${it.task}\n${it.out}\nalt+a  open in subagents view`)));
+      return [{ node: wrap, compact: false }];
+    }
+    case "qcard":
+      return [{ node: questionCard(it, mode, indent), compact: false }];
+    case "notice":
+      return [{ node: noticeCard(it, mode, isOpen, indent), compact: false }];
+    case "ubash":
+      return [{ node: userBash(it), compact: false }];
+    case "compaction":
+      return [{ node: compactionBox(it, mode, isOpen), compact: false }];
+    case "pinotice":
+      return [{ node: piNotice(it, indent), compact: false }];
+  }
+  return [];
+}
+
+function latestCollapsedThought(items, mode) {
+  let found;
+  for (const it of items) if (it.type === "thought" && !it.running && !open[mode].has(it.id)) found = it.id;
+  return found;
+}
+
+// As in rowOf: every ToolExecutionComponent is a `tool` segment (advisor and ask_user_*
+// included); only child result cards are `card`; everything else is `block`.
+function segOf(it) {
+  const o = open.a.has(it.id);
+  if (it.type === "tool") return { it, role: "tool", kind: toolKind(it.name, it.args), open: o, running: it.status === "running", failed: it.status === "fail" };
+  if (it.type === "thought") return { it, role: "thought", kind: "tool", open: o, running: !!it.running, failed: false };
+  if (it.type === "card") return { it, role: "card", kind: "subagent", open: o, running: false, failed: false };
+  return { it, role: "block", kind: "tool", open: false, running: false, failed: false };
+}
+function step(seg) {
+  if (seg.role === "tool" && folding.has(seg.kind)) return seg.open ? "transparent" : "member";
+  if (seg.role === "thought") return seg.open || seg.running ? "transparent" : "thought";
+  return "break";
+}
+const participates = (seg) => (seg.role === "tool" && !seg.open) || (seg.role === "thought" && !seg.open && !seg.running);
+function spans(items) {
+  const found = [];
+  const claimed = new Set();
+  let i = 0;
+  while (i < items.length) {
+    if (step(items[i]) === "break") { i++; continue; }
+    const run = new Set();
+    let members = 0;
+    let j = i;
+    for (; j < items.length; j++) {
+      const s = step(items[j]);
+      if (s === "break") break;
+      if (s === "member") members++;
+      if (s !== "transparent") run.add(j);
+    }
+    if (members > 0) {
+      found.push({ start: i, claimed: run, members: Array.from({ length: j - i }, (_, k) => i + k) });
+      for (const k of run) claimed.add(k);
+    }
+    i = Math.max(j, i + 1);
+  }
+  i = 0;
+  while (i < items.length) {
+    if (claimed.has(i) || !participates(items[i])) { i++; continue; }
+    let j = i;
+    while (j < items.length && !claimed.has(j) && participates(items[j])) j++;
+    if (j - i > maxVisible + 1) {
+      const hide = j - i - maxVisible;
+      const members = new Set();
+      for (let k = i; k < i + hide; k++) members.add(k);
+      found.push({ start: i, claimed: members, members: [...members] });
+    }
+    i = j;
+  }
+  i = 0;
+  while (i < items.length) {
+    let j = i;
+    while (j < items.length && items[j].role === "card") j++;
+    const run = Array.from({ length: j - i }, (_, k) => i + k);
+    const closed = run.filter((k) => !items[k].open);
+    if (run.length > 1 && closed.length > 0) found.push({ start: i, claimed: new Set(closed), members: run });
+    i = Math.max(j, i + 1);
+  }
+  return found;
+}
+function groupLabelA(members) {
+  const buckets = [];
+  let failed = 0;
+  for (const seg of members) {
+    if (seg.role !== "tool" && seg.role !== "card") continue;
+    const bucket = buckets.find((b) => b.kind === seg.kind);
+    if (bucket) { bucket.count++; bucket.running ||= seg.running; }
+    else buckets.push({ kind: seg.kind, count: 1, running: seg.running });
+    if (seg.failed) failed++;
+  }
+  const label = buckets.map(({ kind, count, running }) => {
+    const [past, present, one, many] = words[kind];
+    return `${running ? present : past} ${count} ${count === 1 ? one : many}`;
+  }).join(", ") || `${members.length} more`;
+  const segs = [["◈", "dim"], [" ", ""], [label, "b muted"]];
+  if (failed > 0) segs.push([` · ${failed} failed`, "err"]);
+  return segs;
+}
+function renderA(items) {
+  const segs = items.map(segOf);
+  const hidden = new Set();
+  const headers = new Map();
+  for (const span of spans(segs)) {
+    const first = segs[span.start];
+    const key = `g:${first.it.id}`;
+    headers.set(span.start, { key, members: span.members.map((k) => segs[k]) });
+    if (!open.a.has(key)) for (const k of span.claimed) hidden.add(k);
+  }
+  const hint = latestCollapsedThought(items, "a");
+  const entries = [];
+  segs.forEach((seg, k) => {
+    const header = headers.get(k);
+    if (header) entries.push({ node: lineNode(groupLabelA(header.members), { key: header.key, mode: "a" }), compact: true });
+    if (!hidden.has(k)) entries.push(...renderItem(seg.it, "a", { hint }));
+  });
+  return entries;
+}
+
+const outsideTypes = new Set(["user", "text", "card", "qcard", "notice", "ubash", "compaction", "pinotice"]);
+function isEdit(it) { return it.type === "tool" && toolKind(it.name, it.args) === "edit"; }
+const isAdvisor = (it) => it.type === "tool" && it.name === "advisor";
+const isAsk = (it) => it.type === "tool" && it.name.startsWith("ask_user_");
+function breaksB(it) {
+  return outsideTypes.has(it.type) || isAdvisor(it) || isAsk(it) || (ui.edits === "outside" && isEdit(it));
+}
+function kindB(it) {
+  if (it.type === "thought") return "thought";
+  return toolKind(it.name, it.args);
+}
+// Running suffix: the active member's label from the shared labelSegs,
+// untruncated, so the run line's single cut is the only `…` (`Run npm run check`,
+// `Run script …`; a running thought shows its header's bold label, `Thinking…`).
+function rowLabel(it) {
+  return labelSegs(it).map(([t]) => t).join("");
+}
+// Truncation: one cut with a single `…`; pinned segments (the glyph and
+// ` · N failed`) are never cut. When even `…` does not fit, only the pinned ones stay.
+function fitPinned(segs, room) {
+  if (segsLen(segs) <= room) return { segs, cut: false };
+  let budget = room - segsLen(segs.filter((s) => s[2])) - 1;
+  const out = [];
+  let ellipsis = budget < 0;
+  for (const [t, c, pin] of segs) {
+    if (pin) { out.push([t, c]); continue; }
+    if (ellipsis) continue;
+    const chars = [...t];
+    if (chars.length <= budget) { out.push([t, c]); budget -= chars.length; continue; }
+    if (budget > 0) out.push([chars.slice(0, budget).join(""), c]);
+    out.push(["…", "dim"]);
+    ellipsis = true;
+  }
+  return { segs: out, cut: true };
+}
+function groupSegsB(run, isOpen, room) {
+  const buckets = [];
+  let failed = 0;
+  let active;
+  for (const it of run) {
+    const kind = kindB(it);
+    const bucket = buckets.find((b) => b.kind === kind);
+    if (bucket) bucket.count++;
+    else buckets.push({ kind, count: 1 });
+    if (it.status === "fail") failed++;
+    if (it.status === "running" || it.running) active = it;
+  }
+  const list = buckets.map(({ kind, count }) => `${count} ${count === 1 ? nouns[kind][0] : nouns[kind][1]}`).join(", ");
+  const segs = [[isOpen ? "− " : "+ ", "dim", true], [list, "b muted"]];
+  if (failed) segs.push([` · ${failed} failed`, "err", true]);
+  // ` · N failed` first, then ` · <spinner> <label>`.
+  if (active) segs.push([" · ", "dim"], [spinFrames[spinAt], "spin cyan"], [` ${rowLabel(active)}`, "cyan"]);
+  const last = fitPinned(segs, room);
+  const thoughts = buckets.find((b) => b.kind === "thought")?.count ?? 0;
+  return { segs: last.segs, cut: last.cut, failed, active, activeLabel: active ? rowLabel(active) : "", thoughts, thoughtOnly: buckets.length === 1 && thoughts > 0 };
+}
+function markMember(node) {
+  if (node.classList.contains("click")) node.dataset.member = "1";
+  for (const row of node.querySelectorAll(".click")) row.dataset.member = "1";
+}
+// The `(ctrl+t to expand)` hint goes only on the latest collapsed thought that is
+// visible: a thought inside a closed run is not a candidate.
+function latestVisibleThought(items) {
+  let found;
+  let run = [];
+  const close = () => {
+    if (run.length && open.b.has(`g:${run[0].id}`))
+      for (const it of run) if (it.type === "thought" && !it.running && !open.b.has(it.id)) found = it.id;
+    run = [];
+  };
+  for (const it of items) { if (breaksB(it)) close(); else run.push(it); }
+  close();
+  return found;
+}
+function renderB(items) {
+  const entries = [];
+  const hint = latestVisibleThought(items);
+  let run = [];
+  const flush = (breaker) => {
+    if (!run.length) return;
+    const key = `g:${run[0].id}`;
+    const isOpen = open.b.has(key);
+    const { segs, cut, failed, active, activeLabel, thoughts, thoughtOnly } = groupSegsB(run, isOpen, cols());
+    const head = lineNode(segs, { key, mode: "b", raw: true });
+    if (active) head.dataset.active = activeLabel;
+    const msgs = new Set(run.map((it) => it.msg).filter(Boolean));
+    const blocks = run.reduce((n, it) => n + (it.type === "thought" ? it.blocks ?? 1 : 0), 0);
+    head.dataset.msgs = String(msgs.size);
+    head.dataset.open = isOpen ? "1" : "0";
+    head.dataset.thoughts = String(thoughts);
+    head.dataset.blocks = String(blocks);
+    entries.push({ node: head, compact: true });
+    if (!isOpen) observe("collapsed");
+    if (thoughtOnly && !isOpen) observe("thoughtOnly");
+    if (blocks > thoughts) observe("thoughtBlocks");
+    if (failed) observe("failed");
+    if (active) observe("running");
+    if (cut && ui.narrow && failed) observe("truncated");
+    if (msgs.size > 1) observe("multiMessage");
+    if (breaker?.type === "user" && run.at(-1).type === "tool" && !active) observe("toolEnd");
+    if (isOpen) {
+      observe("expanded");
+      for (const it of run) {
+        const rows = renderItem(it, "b", { indent: 2, hint });
+        for (const row of rows) markMember(row.node);
+        entries.push(...rows);
+        if (open.b.has(it.id)) observe("detail");
+      }
+    }
+    run = [];
+  };
+  for (const it of items) {
+    if (!breaksB(it)) { run.push(it); continue; }
+    flush(it);
+    if (isEdit(it)) {
+      entries.push(...renderItem(it, "b", { inverted: true }));
+      observe("editsOutside");
+      continue;
+    }
+    entries.push(...renderItem(it, "b", { hint }));
+    if (it.type === "card") observe("childCard");
+    if (isAdvisor(it)) observe("advisor");
+    if (it.type === "notice") observe("noticeCard");
+    if (isAsk(it)) observe("askUser");
+    if (it.type === "qcard") observe("childQuestion");
+    if (it.type === "ubash") observe("userBash");
+    if (it.type === "compaction" || it.type === "pinotice") observe("piNotice");
+  }
+  flush();
+  return entries;
+}
+
+// Today's gap folding: no blank line between two compact rows.
+function assemble(entries, term) {
+  let prev;
+  let rows = 0;
+  for (const entry of entries) {
+    if (prev && !(prev.compact && entry.compact)) term.append(block("blank", ""));
+    term.append(entry.node);
+    if (entry.compact) rows++;
+    prev = entry;
+  }
+  return rows;
+}
+
+function pane(mode, title, entries) {
+  const wrap = document.createElement("div");
+  wrap.className = "pane";
+  wrap.innerHTML = `<div class="pane-head"><strong>${title}</strong><span class="metric"></span></div>`;
+  const term = document.createElement("div");
+  term.className = `term${ui.narrow ? " narrow" : ""}`;
+  term.dataset.pane = mode;
+  wrap.append(term);
+  const rows = assemble(entries, term);
+  wrap.dataset.rows = rows;
+  return wrap;
+}
+
+function stops(mode) {
+  return [...document.querySelectorAll(`.term[data-pane="${mode}"] .click`)];
+}
+// Port of pointAt for pane B: the first glyph of the head becomes `▸`. Today's set is
+// `◆◇◈`; v2 adds the leading `+`/`−` only for run-line heads. The head kind
+// (here the `g:` key; Head["kind"] "group" in chrome-groups.ts) selects the set.
+function pointAt(node) {
+  const glyphs = node.dataset.key.startsWith("g:") ? /[+−◆◇◈]/ : /[◆◇◈]/;
+  const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+  for (let text = walker.nextNode(); text; text = walker.nextNode()) {
+    const at = text.data.search(glyphs);
+    if (at < 0) continue;
+    node.dataset.glyph = text.data[at];
+    const mark = document.createElement("span");
+    mark.className = "accent pointer";
+    mark.textContent = "▸";
+    const rest = text.splitText(at);
+    rest.data = rest.data.slice(1);
+    text.parentNode.insertBefore(mark, rest);
+    return true;
+  }
+  return false;
+}
+function unpoint(node) {
+  const mark = node.querySelector(".pointer");
+  if (mark) mark.replaceWith(node.dataset.glyph);
+  delete node.dataset.glyph;
+}
+function paintCursor(scroll = false) {
+  for (const node of document.querySelectorAll(".cursor")) { node.classList.remove("cursor"); unpoint(node); }
+  if (!cursor.mode) return;
+  const node = stops(cursor.mode).find((n) => n.dataset.key === cursor.key);
+  if (!node) { cursor.key = undefined; return; }
+  node.classList.add("cursor");
+  if (cursor.mode === "b" && pointAt(node) && node.dataset.key.startsWith("g:")) observe("pointer");
+  if (scroll) node.scrollIntoView({ block: "nearest" });
+}
+
+function render() {
+  const items = base.concat(live);
+  const panes = document.querySelector("#panes");
+  panes.replaceChildren();
+  if (ui.mode !== "b") panes.append(pane("a", "A · comportamiento actual", renderA(items)));
+  if (ui.mode !== "a") panes.append(pane("b", "B · propuesta", renderB(items)));
+  for (const p of panes.querySelectorAll(".pane")) {
+    const term = p.querySelector(".term");
+    const lh = parseFloat(getComputedStyle(term).lineHeight) || 19;
+    const inner = term.clientHeight - parseFloat(getComputedStyle(term).paddingTop) - parseFloat(getComputedStyle(term).paddingBottom);
+    p.dataset.lines = Math.round(inner / lh);
+    p.querySelector(".metric").textContent = `${p.dataset.lines} líneas · ${p.dataset.rows} filas compactas`;
+  }
+  paintCursor();
+  for (const b of document.querySelectorAll("[data-mode]")) if (b.tagName === "BUTTON") b.setAttribute("aria-pressed", String(b.dataset.mode === ui.mode));
+  for (const b of document.querySelectorAll("[data-edits]")) b.setAttribute("aria-pressed", String(b.dataset.edits === ui.edits));
+  for (const b of document.querySelectorAll("[data-narrow]")) b.setAttribute("aria-pressed", String((b.dataset.narrow === "1") === ui.narrow));
+}
+
+function toggleNode(row, viaKeyboard = false) {
+  const set = open[row.dataset.mode];
+  const key = row.dataset.key;
+  if (set.has(key)) set.delete(key);
+  else set.add(key);
+  cursor.mode = row.dataset.mode;
+  cursor.key = key;
+  if (viaKeyboard && row.dataset.mode === "b" && row.dataset.member === "1" && set.has(key)) observe("keyDetail");
+  render();
+}
+document.querySelector("#panes").addEventListener("click", (e) => {
+  const row = e.target.closest(".click");
+  if (row) toggleNode(row);
+});
+// Pane B only. Pi's native toggles, unchanged: ctrl+o sets every tool row and card
+// (advisor, child, notice, compaction) to one global expanded state, ctrl+t every
+// thought. Neither touches a group head; members of a closed group stay hidden.
+const native = { expanded: false, thinking: false };
+const nativeExpandable = (it) => ["tool", "card", "notice", "compaction"].includes(it.type);
+function nativeToggle(flag, pick) {
+  if (ui.mode === "a") return;
+  native[flag] = !native[flag];
+  for (const it of base.concat(live)) {
+    if (!pick(it)) continue;
+    if (native[flag]) open.b.add(it.id);
+    else open.b.delete(it.id);
+  }
+  render();
+  observe("nativeKeys");
+}
+const ctrlO = () => nativeToggle("expanded", nativeExpandable);
+const ctrlT = () => nativeToggle("thinking", (it) => it.type === "thought");
+document.addEventListener("keydown", (e) => {
+  if (e.ctrlKey && !e.altKey && !e.metaKey && (e.key === "o" || e.key === "t")) {
+    e.preventDefault();
+    if (e.key === "o") ctrlO(); else ctrlT();
+    return;
+  }
+  if (e.target.closest?.("button, input, textarea, select")) return;
+  const mode = cursor.mode && document.querySelector(`.term[data-pane="${cursor.mode}"]`) ? cursor.mode : ui.mode === "a" ? "a" : "b";
+  const list = stops(mode);
+  if (!list.length) return;
+  const at = list.findIndex((n) => n.dataset.key === cursor.key && mode === cursor.mode);
+  if (e.key === "ArrowDown" || e.key === "j" || e.key === "ArrowUp" || e.key === "k") {
+    e.preventDefault();
+    const down = e.key === "ArrowDown" || e.key === "j";
+    const next = at < 0 ? (down ? 0 : list.length - 1) : Math.min(list.length - 1, Math.max(0, at + (down ? 1 : -1)));
+    cursor.mode = mode;
+    cursor.key = list[next].dataset.key;
+    if (mode === "b") observe("keyCursor");
+    paintCursor(true);
+  } else if (e.key === "Enter" && at >= 0) {
+    e.preventDefault();
+    toggleNode(list[at], true);
+  }
+});
+for (const b of document.querySelectorAll("button[data-mode]")) b.onclick = () => { ui.mode = b.dataset.mode; render(); };
+for (const b of document.querySelectorAll("button[data-edits]")) b.onclick = () => { ui.edits = b.dataset.edits; render(); };
+for (const b of document.querySelectorAll("button[data-narrow]")) b.onclick = () => { ui.narrow = b.dataset.narrow === "1"; render(); };
+document.querySelector("#collapse").onclick = () => { open.a.clear(); open.b.clear(); native.expanded = native.thinking = false; render(); };
+document.querySelector("#ctrlo").onclick = ctrlO;
+document.querySelector("#ctrlt").onclick = ctrlT;
+
+function resetLive() {
+  clearTimeout(timer);
+  live = [];
+  refs = {};
+  lseq = 0;
+  document.querySelector("#live").disabled = false;
+}
+document.querySelector("#reset").onclick = () => { resetLive(); base = baseSession(); open.a.clear(); open.b.clear(); native.expanded = native.thinking = false; render(); };
+document.querySelector("#live").onclick = () => {
+  resetLive();
+  const btn = document.querySelector("#live");
+  btn.disabled = true;
+  let at = 0;
+  const next = () => {
+    if (at >= liveSteps.length) { btn.disabled = false; return; }
+    const [delay, fn] = liveSteps[at++];
+    timer = setTimeout(() => { fn(); render(); next(); }, delay);
+  };
+  render();
+  next();
+};
+
+const at = Number(params.get("at") ?? 0);
+for (let k = 0; k < Math.min(at, liveSteps.length); k++) liveSteps[k][1]();
+render();
+// `open=all` opens every B group one level; row details and cards stay as they are.
+if (params.get("open") === "all") {
+  for (const node of document.querySelectorAll('.click[data-mode="b"][data-key^="g:"]')) open.b.add(node.dataset.key);
+  render();
+}
+document.body.dataset.ready = "1";
+  </script>
+</body>
+</html>
