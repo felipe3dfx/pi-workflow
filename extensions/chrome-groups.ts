@@ -1,4 +1,4 @@
-// Relies on Pi 1.6.0 chat container internals (InteractiveMode.chatContainer, ToolExecutionComponent fields).
+// Relies on Pi 1.8.0 chat container internals (InteractiveMode.chatContainer, ToolExecutionComponent fields).
 import {
 	AssistantMessageComponent,
 	CustomMessageComponent,

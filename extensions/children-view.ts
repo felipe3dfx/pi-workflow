@@ -59,9 +59,9 @@ import {
 	type Segment,
 } from "./chrome.ts";
 import { marginFor } from "./chrome-editor.ts";
+import { displayKey } from "./chrome-key-hints.ts";
 import { toolLabel } from "./compact-tools.ts";
 import {
-	displayKey,
 	fit,
 	type Hint,
 	type HintSpan,

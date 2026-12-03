@@ -1,10 +1,6 @@
 import { stripVTControlCharacters } from "node:util";
 
-import {
-	KeybindingsManager,
-	TUI_KEYBINDINGS,
-	TuiAltScreen,
-} from "@earendil-works/pi-tui";
+import { getKeybindings, TuiAltScreen } from "@earendil-works/pi-tui";
 
 import { setDensityTerminal } from "../../extensions/visual-language.ts";
 
@@ -43,16 +39,11 @@ export function piScreen(t, columns, { rows = 40, theme } = {}) {
 	const custom = (factory, options) =>
 		new Promise((resolve) => {
 			const entry = { options, closed: false };
-			entry.panel = factory(
-				tui,
-				theme,
-				new KeybindingsManager(TUI_KEYBINDINGS),
-				(value) => {
-					entry.closed = true;
-					entry.handle?.hide();
-					resolve(value);
-				},
-			);
+			entry.panel = factory(tui, theme, getKeybindings(), (value) => {
+				entry.closed = true;
+				entry.handle?.hide();
+				resolve(value);
+			});
 			if (options?.overlay && !entry.closed) {
 				entry.handle = tui.showOverlay(entry.panel, options.overlayOptions);
 				options.onHandle?.(entry.handle);

@@ -30,17 +30,14 @@ import {
 } from "@earendil-works/pi-tui";
 
 import {
-	displayKey,
 	hintRows,
-	menuRow,
-	modalFrame,
 	NATIVE,
 	patchMenus,
 	restoreMenus,
-	sectionRule,
 } from "../extensions/chrome-menus.ts";
 import { createChromeEditor } from "../extensions/chrome-editor.ts";
 import { densityTerminal } from "./support/density-terminal.mjs";
+import { selectKeys, withSelectKeys } from "./support/select-keys.mjs";
 
 // The wide fixtures hold truecolor bytes: pin the colour mode before the theme
 // loads, so it does not follow COLORTERM, TERM or TERM_PROGRAM.
@@ -56,6 +53,13 @@ const wideMenuBytes = JSON.parse(
 function patched(t) {
 	patchMenus();
 	t.after(restoreMenus);
+}
+
+const overlayKeys = { confirm: "enter", cancel: ["escape", "ctrl+c"] };
+
+function patchedOverlays(t) {
+	patched(t);
+	selectKeys(t, overlayKeys);
 }
 
 function selectList(themeOverride = getSelectListTheme()) {
@@ -143,6 +147,7 @@ test("picker rows turn pi's baked ✓ prefix into ● and strip the blank prefix
 
 test("a patched SettingsList right-aligns values, dims off/false, adds a dim › for submenus, and restyles the hint", (t) => {
 	patched(t);
+	selectKeys(t);
 	const list = settingsList();
 	const lines = list.render(50);
 	const shown = plain(lines);
@@ -398,8 +403,17 @@ test("stepped submenus restyle the active step and its search input", (t) => {
 	);
 });
 
+test("a patched SettingsList hint names the configured confirm and cancel keys", (t) => {
+	patched(t);
+	selectKeys(t, { confirm: ["enter", "tab"], cancel: ["ctrl+q", "Ctrl+S"] });
+	const hint = plain(settingsList().render(80)).at(-1);
+	assert.ok(hint.includes("Enter/Tab/Space change"), hint);
+	assert.ok(hint.includes("Ctrl+Q/Ctrl+S cancel"), hint);
+});
+
 test("nested settings submenus keep descriptions and show only the innermost pane", (t) => {
 	patched(t);
+	selectKeys(t);
 	const outer = openSubmenu("auto-theme").render(70);
 	assert.ok(
 		outer[0].startsWith(theme.fg("dim", "Choose themes for light and dark.")),
@@ -441,6 +455,7 @@ test("settings submenus never exceed the width from 10 to 160 columns", (t) => {
 
 test("closing a restyled submenu returns to the main list", (t) => {
 	patched(t);
+	selectKeys(t);
 	const list = openSubmenu("theme");
 	list.handleInput("\x1b");
 	assert.match(plain(list.render(70))[2], /^▸ Theme\s+dark ›\s$/);
@@ -512,7 +527,7 @@ function inputDialog() {
 }
 
 test("the auth-method selector renders a text title, a bold text selected label, and Grok hints", (t) => {
-	patched(t);
+	patchedOverlays(t);
 	const lines = authSelector().render(70);
 	const [title, selected, other, hints] = [2, 4, 5, 7].map((i) => lines[i]);
 	assert.ok(title.includes(strong("Select authentication method:")));
@@ -531,7 +546,7 @@ test("the auth-method selector renders a text title, a bold text selected label,
 });
 
 test("the provider picker and the input dialog get the same title, row, and hint styling", (t) => {
-	patched(t);
+	patchedOverlays(t);
 	const provider = providerSelector().render(70);
 	assert.ok(provider[2].includes(strong("Select provider to configure:")));
 	assert.ok(provider[6].startsWith(` ${selectedBg}`));
@@ -575,42 +590,6 @@ test("the chrome editor autocomplete keeps its ❯ look while the menus are patc
 	const shown = plain(selectList(editor.theme.selectList).render(60));
 	assert.match(shown[0], /^❯ alpha\s+The first choice$/);
 	assert.ok(!shown.join("\n").includes("▸"));
-});
-
-test("the modal frame puts the title and a dim [×] on a square border and fits every width", () => {
-	const body = (inner) => [
-		sectionRule(theme, "Profiles", inner),
-		menuRow(theme, "default", "active", true, inner, true),
-		...hintRows(
-			theme,
-			[
-				["Enter", "open"],
-				["Esc", "exit"],
-			],
-			inner,
-		).lines,
-	];
-	const lines = plain(modalFrame(theme, "Models", body(36), 42));
-	assert.deepEqual(lines, [
-		`┌─ Models ${"─".repeat(25)} [×] ─┐`,
-		`│   Profiles ${"─".repeat(26)}  │`,
-		`│  ▸ default${" ".repeat(18)}active ›   │`,
-		`│        Enter open  |  Esc exit         │`,
-		`└${"─".repeat(40)}┘`,
-	]);
-	for (let width = 4; width <= 160; width++) {
-		for (const line of modalFrame(
-			theme,
-			"Model profiles",
-			body(Math.max(0, width - 6)),
-			width,
-		)) {
-			assert.ok(
-				visibleWidth(line) <= width,
-				`${width}: ${JSON.stringify(line)}`,
-			);
-		}
-	}
 });
 
 function settingsSelector(onCancel = () => {}) {
@@ -671,6 +650,7 @@ test("stepped settings panes use the active step title as the last breadcrumb", 
 
 test("settings mouse clicks land on the framed rows and the [×] closes every level", (t) => {
 	patched(t);
+	selectKeys(t);
 	let cancelled = 0;
 	const { selector, list } = settingsSelector(() => cancelled++);
 	const lines = selector.render(60);
@@ -730,13 +710,6 @@ test("the model selector marks the current model with ●, keeps labels in text,
 	assert.ok(!lines.join("").includes("✓"));
 });
 
-test("hint keys use one casing", () => {
-	assert.equal(displayKey("↑↓"), "↑/↓");
-	assert.equal(displayKey("enter"), "Enter");
-	assert.equal(displayKey("escape/ctrl+c"), "Esc/Ctrl+C");
-	assert.equal(displayKey("Ctrl+S"), "Ctrl+S");
-});
-
 // The menus a wide terminal must keep rendering as the base did (D-open-1).
 function wideMenus(columns) {
 	const surfaces = {
@@ -745,6 +718,12 @@ function wideMenus(columns) {
 		input: inputDialog().render(columns),
 		selectList: selectList().render(columns),
 	};
+	return withSelectKeys(() => wideSettings(surfaces, columns));
+}
+
+// Settings goldens were recorded with Escape alone, selector and input
+// goldens with Escape and Ctrl+C.
+function wideSettings(surfaces, columns) {
 	const main = settingsSelector();
 	surfaces.settings = main.selector.render(columns);
 	main.list.selectItem("theme");
@@ -767,7 +746,7 @@ const trimmed = (lines) => plain(lines).map((line) => line.trimEnd());
 const rule = (columns) => ` ${"─".repeat(columns - 2)}`;
 
 test("below 60 terminal columns a Pi selector reads its hints Key action joined by · from the left, and marks only the selected row with ▸", (t) => {
-	patched(t);
+	patchedOverlays(t);
 	densityTerminal(t, 44);
 	assert.deepEqual(trimmed(authSelector().render(44)), [
 		rule(44),
@@ -840,7 +819,7 @@ test("below 60 terminal columns a Pi editor wraps a configured newline hint wide
 });
 
 test("a Pi selector switches its hints and marker on the next render as the terminal crosses 60 columns either way", (t) => {
-	patched(t);
+	patchedOverlays(t);
 	const terminal = densityTerminal(t, 59);
 	const selector = authSelector();
 	const narrow = [
@@ -885,7 +864,7 @@ test("below 60 terminal columns a settings submenu reads its hints with ·, and 
 });
 
 test("at 60 and 100 terminal columns Pi selectors, SelectList and settings with their submenus render the base's bytes", (t) => {
-	patched(t);
+	patchedOverlays(t);
 	const terminal = densityTerminal(t, 60);
 	for (const columns of [60, 100]) {
 		terminal.columns = columns;

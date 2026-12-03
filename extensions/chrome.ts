@@ -16,7 +16,8 @@ import {
 
 import { createChromeEditor, marginFor } from "./chrome-editor.ts";
 import { transcriptCursor } from "./chrome-groups.ts";
-import { displayKey, patchMenus, restoreMenus } from "./chrome-menus.ts";
+import { displayKey } from "./chrome-key-hints.ts";
+import { patchMenus, restoreMenus } from "./chrome-menus.ts";
 import {
 	patchMessages,
 	registerMessages,

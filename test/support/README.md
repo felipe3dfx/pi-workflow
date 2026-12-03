@@ -4,6 +4,7 @@
 | --- | --- | --- |
 | `advisor-model.mjs` | `writeAdvisorModel` | Write the advisor model file into an agent directory: an object becomes a well-formed file with `schemaVersion: 1` (default `fake/echo`, thinking `off`), a string is written as is. |
 | `agent-directory.mjs` | `withAgentDirectory` | Per-test agent directory, removed after the test. |
+| `ansi-theme.mjs` | `ansiTheme`, `paletteIndex`, `plainMarkdown` | A fake Pi theme painting each color name as its own 256-color palette index (`paletteIndex(name)`, assigned in first-use order from 16), passed as the SGR parameter after `38;5;` or `48;5;`, and a Markdown theme that leaves every element unstyled. |
 | `bridge-parent.mjs` | `createBridgeParentSession` | Real parent session loading the Claude Bridge extension. |
 | `child-parent.mjs` | none (subprocess) | Parent process holding one RPC child; argv is the JSON launch (`command`, `sessionRoot`, `cwd`, `model`, `ending`); prints the child's answer, then waits or, with `ending: "shutdown"`, disposes it within `shutdownDeadline` and exits. |
 | `child-session.mjs` | `workerTools`, `spawnedTools`, `installedPackagePath` | The tool lists a child receives and the installed path of a Pi package. |
@@ -23,6 +24,7 @@
 | `process-tree.mjs` | `alive`, `descendants`, `parent`, `gone` | Read the fake Pi's descendant pids, start `child-parent.mjs`, and wait until pids are gone. |
 | `reload-command.mjs` | none (Pi extension) | Registers `/test-reload`, which reloads the real Pi parent that loads it. |
 | `runtime-child.mjs` | `runtimeChild`, `runtimeChildSession` | Child session factory that installs the child runtime extension on an in-test agent session with a given model runtime, answering its channel requests from the spec and starting a continued child from the factory's session its `parentSession` names; for registry and authorization tests that need a real agent loop without a Pi binary. |
+| `select-keys.mjs` | `selectKeys`, `withSelectKeys` | Bind the select confirm and cancel keys (default `enter` and `escape`) for one test, or `enter` and `escape` for one `run` call, then restore the previous keybindings, so key hints do not follow a Pi version's defaults. |
 | `selection.mjs` | `selectionWith` | Build a stored selection. |
 | `sentence.mjs` | `assertSentence` | Assert that one sentence of a text matches every given pattern. |
 | `signed-checkpoint.mjs` | `withCheckpoint`, `repository` | Temporary signed repositories/worktrees with isolated HOME/XDG and ephemeral SSH fixture key. |

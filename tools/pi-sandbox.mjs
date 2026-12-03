@@ -78,7 +78,6 @@ export function createSandboxPlan({
 			PI_AGENT_HOME: join(sandboxRoot, "agent"),
 			PI_OFFLINE: "1",
 			PI_SKIP_VERSION_CHECK: "1",
-			PI_TELEMETRY: "0",
 		},
 	};
 }
@@ -99,9 +98,9 @@ async function assertPinnedLocalPi(root, executable) {
 			"utf8",
 		),
 	).version;
-	if (expected !== "1.6.0" || installed !== expected)
+	if (!expected || installed !== expected)
 		throw new Error(
-			`Disposable Pi requires the project-local pinned version 1.6.0; package=${expected ?? "missing"}, installed=${installed ?? "missing"}.`,
+			`Disposable Pi requires the project-local pinned version ${expected ?? "missing"}; installed=${installed ?? "missing"}.`,
 		);
 	await access(executable);
 }
@@ -154,7 +153,7 @@ export async function main(arguments_ = process.argv.slice(2)) {
 		await assertPinnedLocalPi(repositoryRoot, plan.executable);
 		if (parsed.dryRun) {
 			process.stdout.write(
-				`${JSON.stringify({ sandboxRoot, executable: plan.executable, arguments: plan.arguments, cwd: plan.cwd, isolation: { HOME: plan.environment.HOME, PI_CODING_AGENT_DIR: plan.environment.PI_CODING_AGENT_DIR, PI_CODING_AGENT_SESSION_DIR: plan.environment.PI_CODING_AGENT_SESSION_DIR, PI_AGENT_HOME: plan.environment.PI_AGENT_HOME, PI_OFFLINE: plan.environment.PI_OFFLINE, PI_TELEMETRY: plan.environment.PI_TELEMETRY } })}\n`,
+				`${JSON.stringify({ sandboxRoot, executable: plan.executable, arguments: plan.arguments, cwd: plan.cwd, isolation: { HOME: plan.environment.HOME, PI_CODING_AGENT_DIR: plan.environment.PI_CODING_AGENT_DIR, PI_CODING_AGENT_SESSION_DIR: plan.environment.PI_CODING_AGENT_SESSION_DIR, PI_AGENT_HOME: plan.environment.PI_AGENT_HOME, PI_OFFLINE: plan.environment.PI_OFFLINE } })}\n`,
 			);
 			return 0;
 		}

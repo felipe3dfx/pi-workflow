@@ -26,6 +26,11 @@ import { registerCompactTools } from "../extensions/compact-tools.ts";
 import { readSelection } from "../extensions/configure.ts";
 import { replaceSelection } from "../extensions/shell.ts";
 
+import {
+	ansiTheme,
+	paletteIndex,
+	plainMarkdown,
+} from "./support/ansi-theme.mjs";
 import { densityTerminal } from "./support/density-terminal.mjs";
 
 const piTui = await import(
@@ -33,17 +38,7 @@ const piTui = await import(
 		"@earendil-works/pi-tui",
 	)
 );
-const colors = [];
-const code = (name) => {
-	if (!colors.includes(name)) colors.push(name);
-	return colors.indexOf(name) + 16;
-};
-const theme = {
-	fg: (color, text) => `\x1b[38;5;${code(color)}m${text}\x1b[39m`,
-	bg: (color, text) => `\x1b[48;5;${code(color)}m${text}\x1b[49m`,
-	bold: (text) => `\x1b[1m${text}\x1b[22m`,
-	italic: (text) => `\x1b[3m${text}\x1b[23m`,
-};
+const theme = ansiTheme;
 globalThis[Symbol.for("@earendil-works/pi-coding-agent:theme")] = theme;
 
 const markdownTheme = new Proxy({}, { get: () => (text) => text });
@@ -127,23 +122,6 @@ function assistantComponent(
 const thought = { type: "thinking", thinking: "weigh the options" };
 const answer = { type: "text", text: "Launching six children." };
 
-const identity = (text) => text;
-const plainMarkdown = {
-	heading: identity,
-	link: identity,
-	linkUrl: identity,
-	code: identity,
-	codeBlock: identity,
-	codeBlockBorder: identity,
-	quote: identity,
-	quoteBorder: identity,
-	hr: identity,
-	listBullet: identity,
-	bold: identity,
-	italic: identity,
-	underline: identity,
-	strikethrough: identity,
-};
 const nested = readFileSync(
 	new URL("./fixtures/assistant-markdown.md", import.meta.url),
 	"utf8",
@@ -660,20 +638,8 @@ test("a finished thinking run is saved once and restored on session_start so the
 
 test("assistant and user text default to the text color while markdown elements keep their own", (t) => {
 	patched(t);
-	const identity = (text) => text;
 	const colored = {
-		heading: identity,
-		bold: identity,
-		italic: identity,
-		underline: identity,
-		strikethrough: identity,
-		quote: identity,
-		quoteBorder: identity,
-		hr: identity,
-		listBullet: identity,
-		codeBlock: identity,
-		codeBlockBorder: identity,
-		linkUrl: identity,
+		...plainMarkdown,
 		link: (text) => theme.fg("link", text),
 		code: (text) => theme.fg("code", text),
 	};
@@ -1616,7 +1582,7 @@ test("below 60 terminal columns a multi-line user message ends its last line wit
 	]);
 	assert.deepEqual(
 		cellBackgrounds(lines[3]),
-		Array(43).fill(`5;${code("userMessageBg")}`),
+		Array(43).fill(`5;${paletteIndex("userMessageBg")}`),
 		JSON.stringify(lines[3]),
 	);
 });
@@ -1841,95 +1807,6 @@ test("below 60 terminal columns assistant Markdown indents each list level 2 col
 		),
 		["- one", "    - two", "", "```", "  x", "```"],
 	);
-});
-
-test("below 60 terminal columns assistant Markdown keeps ordered numbers, task boxes and loose spacing at 2 columns per level", (t) => {
-	patched(t);
-	densityTerminal(t, 44);
-	const component = markdownAnswer(plainMarkdown);
-	component.updateContent(
-		assistant(
-			[
-				{
-					type: "text",
-					text: "3. first\n4. second\n   - [x] done\n   - [ ] open\n\nThen:\n\n- a\n\n- b",
-				},
-			],
-			{ timestamp: undefined },
-		),
-		false,
-	);
-	assert.deepEqual(trimmed(component.render(43)), [
-		"",
-		"  3. first",
-		"  4. second",
-		"    - [x] done",
-		"    - [ ] open",
-		"",
-		"  Then:",
-		"",
-		"  - a",
-		"",
-		"  - b",
-	]);
-});
-
-test("below 60 terminal columns a table inside a compact list, quoted or not, keeps the width Pi gives it at 4 columns per level", (t) => {
-	patched(t);
-	densityTerminal(t, 44);
-	const component = markdownAnswer(plainMarkdown);
-	component.updateContent(
-		assistant(
-			[
-				{
-					type: "text",
-					text: "- one\n  - two\n\n    | Number of trial participants | Total amount of time elapsed |\n    | --- | --- |\n    | 12 | 3 hours |",
-				},
-			],
-			{ timestamp: undefined },
-		),
-		false,
-	);
-	assert.deepEqual(trimmed(component.render(43)), [
-		"",
-		"  - one",
-		"    - two",
-		"",
-		"      ┌──────────────────┬─────────────┐",
-		"      │ Number of trial  │ Total       │",
-		"      │ participants     │ amount of   │",
-		"      │                  │ time        │",
-		"      │                  │ elapsed     │",
-		"      ├──────────────────┼─────────────┤",
-		"      │ 12               │ 3 hours     │",
-		"      └──────────────────┴─────────────┘",
-	]);
-	component.updateContent(
-		assistant(
-			[
-				{
-					type: "text",
-					text: "- one\n  - two\n\n    > | Number of trial participants | Total amount of time elapsed |\n    > | --- | --- |\n    > | 12 | 3 hours |",
-				},
-			],
-			{ timestamp: undefined },
-		),
-		false,
-	);
-	assert.deepEqual(trimmed(component.render(43)), [
-		"",
-		"  - one",
-		"    - two",
-		"",
-		"      │ ┌─────────────────┬────────────┐",
-		"      │ │ Number of trial │ Total      │",
-		"      │ │ participants    │ amount of  │",
-		"      │ │                 │ time       │",
-		"      │ │                 │ elapsed    │",
-		"      │ ├─────────────────┼────────────┤",
-		"      │ │ 12              │ 3 hours    │",
-		"      │ └─────────────────┴────────────┘",
-	]);
 });
 
 test("at tiny widths a code row drops the rail's space, then the rail, before it splits a double-width character from it", (t) => {

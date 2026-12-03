@@ -1,4 +1,4 @@
-// Replicates the logic of Pi 1.6.0 (SelectList.renderItem, SettingsList.renderMainList).
+// Replicates the logic of Pi 1.8.0 (SelectList.renderItem, SettingsList.renderMainList).
 import {
 	ExtensionEditorComponent,
 	ExtensionInputComponent,
@@ -31,6 +31,7 @@ import {
 	wrapTextWithAnsi,
 } from "@earendil-works/pi-tui";
 import { marginFor } from "./chrome-editor.ts";
+import { displayKey, settingsKeyHints } from "./chrome-key-hints.ts";
 import {
 	createPatchSet,
 	type PatchMethod,
@@ -482,10 +483,11 @@ function unswap(swaps: Swap[]) {
 }
 
 function settingsHints(state: SettingsListState, width: number) {
+	const { change, cancel } = settingsKeyHints();
 	const hints: Hint[] = [
 		...(state.searchEnabled ? [["Type", "search"] as Hint] : []),
-		["Enter/Space", "change"],
-		["Esc", "cancel"],
+		[change, "change"],
+		[cancel, "cancel"],
 	];
 	const { lines } = hintRows(theme(), hints, Math.max(1, width - 2), {
 		center: false,
@@ -729,23 +731,6 @@ function piHints(t: MenuTheme, text: string): Hint[] | undefined {
 	return hints.length > 0 && end === text.length ? hints : undefined;
 }
 
-export function displayKey(key: string) {
-	if (key === "↑↓") return "↑/↓";
-	return key
-		.split("/")
-		.map((alternative) =>
-			alternative
-				.split("+")
-				.map((part) =>
-					/^escape$/i.test(part)
-						? "Esc"
-						: part.charAt(0).toUpperCase() + part.slice(1),
-				)
-				.join("+"),
-		)
-		.join("/");
-}
-
 // Pi's hints in `text` as this menu's hint rows, keeping the text's indent.
 function ownHints(t: MenuTheme, text: string, width: number, narrow: boolean) {
 	const body = text.trim();
@@ -875,7 +860,7 @@ function crumbs(list: SettingsListState): string[] {
 	return [label, ...(nested ? crumbs(nested) : [])].filter(Boolean);
 }
 
-// Relies on pi-tui 1.6.0 internals, as fixed-header.ts does: TuiAltScreen's
+// Relies on pi-tui 1.8.0 internals, as fixed-header.ts does: TuiAltScreen's
 // `mode` and private `layoutRoot`, and the layout-node symbol. Pi renders a
 // docked component without telling it its height, so the settings modal adds
 // up what the rest of the fullscreen layout takes at its width.
