@@ -26,6 +26,7 @@ export type HerdrAgentOptions = {
 	agentDirectory: string;
 	env?: NodeJS.ProcessEnv;
 	platform?: NodeJS.Platform;
+	writeStatus?: (state: "working" | "done") => void;
 };
 
 function herdrEndpoint(
@@ -98,10 +99,41 @@ export function registerHerdrAgent(
 		agentDirectory,
 		env = process.env,
 		platform = process.platform,
+		writeStatus = (state) =>
+			process.stdout.write(`\x1b]7501;state=${state}:app=pi\x1b\\`),
 	}: HerdrAgentOptions,
 ) {
+	if (insideChildTree(env)) return;
+	if (env.HC_TERMINAL_ID && env.PI_PROGRAM_STATUS !== "0") {
+		let context: ExtensionContext | undefined;
+		let working = false;
+		pi.events?.on(childrenEvent, (data) => {
+			const count = (data as { working?: number } | undefined)?.working;
+			if (typeof count !== "number" || !Number.isFinite(count)) return;
+			const previous = working;
+			working = count > 0;
+			if (context && working !== previous) {
+				if (working) writeStatus("working");
+				else if (context.isIdle()) writeStatus("done");
+			}
+		});
+		pi.on("session_start", (_event, ctx) => {
+			context = ctx.mode === "tui" ? ctx : undefined;
+			if (context && working) writeStatus("working");
+		});
+		pi.on("agent_settled", () => {
+			// Pi publishes its own terminal status when the parent turn settles.
+			setImmediate(() => {
+				if (context && working) writeStatus("working");
+			});
+		});
+		pi.on("session_shutdown", () => {
+			context = undefined;
+			working = false;
+		});
+	}
 	const endpoint = herdrEndpoint(env, platform);
-	if (!endpoint || insideChildTree(env)) return;
+	if (!endpoint) return;
 	const { socket, pane } = endpoint;
 
 	let seq = Date.now() * 1000;
