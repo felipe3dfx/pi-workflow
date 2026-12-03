@@ -422,7 +422,14 @@ export function createChildSessions(options: {
 		await Promise.race([
 			work,
 			new Promise<void>((resolve) => {
-				cancel = schedule(resolve, shutdownDeadline);
+				// Unlike a background watchdog, this deadline must keep Node alive:
+				// quit still owes the parent a final usage record.
+				if (options.schedule)
+					cancel = options.schedule(resolve, shutdownDeadline);
+				else {
+					const timer = setTimeout(resolve, shutdownDeadline);
+					cancel = () => clearTimeout(timer);
+				}
 			}),
 		]);
 		cancel();
