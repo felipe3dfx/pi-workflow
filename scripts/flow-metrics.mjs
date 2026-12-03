@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 
 import { readdirSync, readFileSync } from "node:fs";
-import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import process from "node:process";
 import { parseArgs } from "node:util";
+import { SettingsManager } from "@earendil-works/pi-coding-agent";
 import { resolveAgentDirectory } from "../extensions/agent-directory.ts";
 
 const largeResultBytes = 20 * 1024;
@@ -319,21 +319,17 @@ function isRealDate(value) {
 	);
 }
 
-function expandHome(path) {
-	if (path === "~") return homedir();
-	return path.startsWith("~/") ? join(homedir(), path.slice(2)) : path;
-}
-
-function sessionDirSetting(agentDirectory) {
+function sessionDirectory(agentDirectory) {
+	const fromEnvironment = process.env.PI_CODING_AGENT_SESSION_DIR;
+	const settings = fromEnvironment
+		? SettingsManager.inMemory({ sessionDir: fromEnvironment })
+		: SettingsManager.create(process.cwd(), agentDirectory, {
+				projectTrusted: false,
+			});
 	try {
-		const { sessionDir } = JSON.parse(
-			readFileSync(join(agentDirectory, "settings.json"), "utf8"),
-		);
-		return typeof sessionDir === "string" && sessionDir
-			? sessionDir
-			: undefined;
+		return settings.getSessionDir() || join(agentDirectory, "sessions");
 	} catch {
-		return undefined;
+		return join(agentDirectory, "sessions");
 	}
 }
 
@@ -362,14 +358,7 @@ function main() {
 	}
 	const agentDirectory = resolveAgentDirectory();
 	const report = measure({
-		sessions: resolve(
-			values.sessions ??
-				expandHome(
-					process.env.PI_CODING_AGENT_SESSION_DIR ||
-						sessionDirSetting(agentDirectory) ||
-						join(agentDirectory, "sessions"),
-				),
-		),
+		sessions: resolve(values.sessions ?? sessionDirectory(agentDirectory)),
 		audit: resolve(values.audit ?? join(agentDirectory, "pi-workflow-audit")),
 		since: values.since,
 		until: values.until,
