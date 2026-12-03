@@ -236,6 +236,8 @@ export default function piWorkflowExtension(
 		},
 		todo,
 		audit,
+		// Pi before 1.8.0, still within the peer range, has no appendUsage.
+		usage: (record) => pi.appendUsage?.(record),
 	});
 	const childrenSignal = insideChildTree()
 		? undefined

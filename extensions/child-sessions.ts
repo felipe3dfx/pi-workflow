@@ -11,6 +11,7 @@ import type {
 	ExtensionContext,
 	SessionEntry,
 	ToolDefinition,
+	UsageRecord,
 } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
@@ -33,6 +34,7 @@ import type { createChildLauncher } from "./child-launcher.ts";
 import { answerCard } from "./child-result-card.ts";
 import { hidden, outputText } from "./compact-tools.ts";
 import { type Schedule, scheduleTimer } from "./clock.ts";
+import { createWatch } from "./child-watch.ts";
 import { seated } from "./shell.ts";
 import { errorMessage } from "./error-message.ts";
 import { type ParentProject, webAccessTools } from "./web-access.ts";
@@ -178,41 +180,6 @@ export interface ChildTrace {
 
 const runningLimit = 5;
 const launchLimit = 10;
-const stallMs = 4 * 60_000;
-const toolStallMs = 30 * 60_000;
-
-function createWatch(schedule: Schedule, onStall: (reason: string) => void) {
-	const tools = new Map<string, string>();
-	let cancel: (() => void) | undefined;
-	function arm() {
-		cancel?.();
-		const tool: string | undefined = tools.values().next().value;
-		const ms = tool === undefined ? stallMs : toolStallMs;
-		const reason =
-			tool === undefined
-				? `no activity for ${ms / 60_000} minutes.`
-				: `the tool ${tool} ran for ${ms / 60_000} minutes without finishing.`;
-		cancel = schedule(() => {
-			cancel = undefined;
-			onStall(reason);
-		}, ms);
-	}
-	return {
-		start: arm,
-		event(event: AgentSessionEvent) {
-			if (event.type === "tool_execution_start") {
-				tools.set(event.toolCallId, event.toolName);
-			} else if (event.type === "tool_execution_end") {
-				tools.delete(event.toolCallId);
-			}
-			if (cancel) arm();
-		},
-		stop() {
-			cancel?.();
-			cancel = undefined;
-		},
-	};
-}
 
 function describeTool(name: string, args: unknown) {
 	const detail = Object.values(args ?? {}).find(
@@ -382,6 +349,7 @@ export function createChildSessions(options: {
 	schedule?: Schedule;
 	todo?: TodoLink;
 	audit: ChildAudit;
+	usage?: (record: UsageRecord) => void;
 }) {
 	const create =
 		options.create ?? createRpcChildSession({ schedule: options.schedule });
@@ -502,6 +470,15 @@ export function createChildSessions(options: {
 			if (event.message.role === "assistant") child.streaming = event.message;
 		} else if (event.type === "message_end") {
 			child.streaming = undefined;
+			const { message } = event;
+			if (message.role === "assistant")
+				options.usage?.({
+					kind: "subagent",
+					provider: message.provider,
+					model: message.responseModel ?? message.model,
+					usage: message.usage,
+					note: child.plan.role,
+				});
 		}
 		let step: string | undefined | null = null;
 		if (event.type === "tool_execution_start") {
