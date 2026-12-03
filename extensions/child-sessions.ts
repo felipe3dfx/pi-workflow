@@ -393,13 +393,19 @@ export function createChildSessions(options: {
 		return tools.some((tool) => writing.includes(tool));
 	}
 
-	function shutDown(handle: ChildHandle, id?: string, capture?: ChildCapture) {
+	function shutDown(
+		handle: ChildHandle,
+		id?: string,
+		capture?: ChildCapture,
+		usage?: Child["usage"],
+	) {
 		const done = handle
 			.dispose()
 			.catch((error: unknown) =>
 				warn(id ? `Child ${id}: ${errorMessage(error)}` : errorMessage(error)),
 			)
 			.finally(() => {
+				usage?.settle(recordUsage);
 				capture?.disposed();
 				disposing.delete(done);
 			});
@@ -560,7 +566,6 @@ export function createChildSessions(options: {
 		if (queued >= 0) queue.splice(queued, 1);
 		claims.release(record.id);
 		child.watch.stop();
-		child.usage.settle(recordUsage);
 		record.state = state;
 		record.text = text;
 		record.endedAt = Date.now();
@@ -592,7 +597,7 @@ export function createChildSessions(options: {
 		} catch (error) {
 			warn(`Child ${record.id}: ${errorMessage(error)}`);
 		}
-		void shutDown(child.handle, record.id, child.capture);
+		void shutDown(child.handle, record.id, child.capture, child.usage);
 		pump();
 		changed();
 		if (!deliver || consumed.has(record.id)) return;
@@ -917,9 +922,8 @@ export function createChildSessions(options: {
 				);
 			} finally {
 				watch.stop();
-				usage.settle(recordUsage);
 				launch.signal?.removeEventListener("abort", abort);
-				void shutDown(handle, id, capture);
+				void shutDown(handle, id, capture, usage);
 			}
 		}
 		const child: Child = {
@@ -1206,7 +1210,7 @@ export function createChildSessions(options: {
 		const finishing = Promise.all(disposing);
 		await Promise.all(
 			working.map((child) =>
-				shutDown(child.handle, child.record.id, child.capture),
+				shutDown(child.handle, child.record.id, child.capture, child.usage),
 			),
 		);
 		await within(finishing);

@@ -1,10 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { fauxAssistantMessage } from "@earendil-works/pi-ai";
+import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai";
 
 import { withAgentDirectory } from "./support/agent-directory.mjs";
 import { eventually } from "./support/eventually.mjs";
+import { fakeChildren } from "./support/fake-children.mjs";
 import { runtimeChild } from "./support/runtime-child.mjs";
 import { realParent, seat, spawnThenWait } from "./support/workflow-parent.mjs";
 
@@ -67,6 +68,43 @@ const resultDelivered = ({ session }, id) =>
 
 const tick = () => new Promise((resolve) => setImmediate(resolve));
 
+function heldDisposal() {
+	const gate = Promise.withResolvers();
+	const stopping = Promise.withResolvers();
+	const children = fakeChildren({
+		dispose: async (child) => {
+			stopping.resolve(child);
+			await gate.promise;
+		},
+	});
+	return {
+		children,
+		create: () => children.create,
+		stopping: stopping.promise,
+		release: () => gate.resolve(),
+	};
+}
+
+async function spendWhileStopping(session, held) {
+	const child = await held.stopping;
+	finish(child, assistant("anthropic", "claude-a", spend(7, 0, 0.25)));
+	await tick();
+	assert.deepEqual(recorded(session), []);
+	held.release();
+}
+
+async function recordedOnce(session, record) {
+	await eventually(
+		() => recorded(session),
+		(records) => records.length > 0,
+	);
+	await tick();
+	assert.deepEqual(recorded(session), [record]);
+}
+
+const stoppedOnce = (session) =>
+	recordedOnce(session, subagent("anthropic", "claude-a", spend(18, 0, 0.75)));
+
 async function launchedChild(t) {
 	const dir = withAgentDirectory(t);
 	seat();
@@ -91,7 +129,25 @@ test("a background child's spend is recorded in the parent once its run settles,
 		role: "user",
 		content: [{ type: "text", text: "Read README.md" }],
 	});
-	finish(child, assistant("anthropic", "claude-a", spend(100, 20, 0.5)));
+	finish(
+		child,
+		assistant("anthropic", "claude-a", {
+			input: 100,
+			output: 20,
+			cacheRead: 40,
+			cacheWrite: 10,
+			cacheWrite1h: 4,
+			reasoning: 6,
+			totalTokens: 170,
+			cost: {
+				input: 0.25,
+				output: 0.5,
+				cacheRead: 0.125,
+				cacheWrite: 0.0625,
+				total: 0.9375,
+			},
+		}),
+	);
 	finish(child, {
 		role: "toolResult",
 		toolCallId: "read-1",
@@ -100,7 +156,24 @@ test("a background child's spend is recorded in the parent once its run settles,
 		isError: false,
 		timestamp: 0,
 	});
-	finish(child, assistant("anthropic", "claude-a", spend(30, 5, 0.25)));
+	finish(
+		child,
+		assistant("anthropic", "claude-a", {
+			input: 30,
+			output: 5,
+			cacheRead: 8,
+			cacheWrite: 2,
+			imageOutput: 1,
+			totalTokens: 45,
+			cost: {
+				input: 0.5,
+				output: 0.25,
+				cacheRead: 0.25,
+				cacheWrite: 0.125,
+				total: 1.125,
+			},
+		}),
+	);
 	finish(
 		child,
 		assistant("openai", "gpt-alias", spend(300, 40, 1.25), {
@@ -113,10 +186,36 @@ test("a background child's spend is recorded in the parent once its run settles,
 	child.result.resolve("README.md installs the harness.");
 	await resultDelivered(parent, id);
 
-	assert.deepEqual(recorded(session), [
-		subagent("anthropic", "claude-a", spend(130, 25, 0.75)),
+	const entries = recorded(session);
+	const entry = (provider, model) =>
+		entries.find(
+			(record) => record.provider === provider && record.model === model,
+		);
+	assert.equal(entries.length, 2);
+	assert.deepEqual(
+		entry("anthropic", "claude-a"),
+		subagent("anthropic", "claude-a", {
+			input: 130,
+			output: 25,
+			cacheRead: 48,
+			cacheWrite: 12,
+			cacheWrite1h: 4,
+			reasoning: 6,
+			imageOutput: 1,
+			totalTokens: 215,
+			cost: {
+				input: 0.75,
+				output: 0.75,
+				cacheRead: 0.375,
+				cacheWrite: 0.1875,
+				total: 2.0625,
+			},
+		}),
+	);
+	assert.deepEqual(
+		entry("openai", "gpt-dated"),
 		subagent("openai", "gpt-dated", spend(300, 40, 1.25)),
-	]);
+	);
 });
 
 test("a child's successful compaction spend is recorded once under the child's model and role", async (t) => {
@@ -190,9 +289,10 @@ test("a foreground child's spend reaches the parent exactly once, after its run 
 	child.result.resolve("README.md installs the harness.");
 	await prompted;
 
-	assert.deepEqual(recorded(parent.session), [
+	await recordedOnce(
+		parent.session,
 		subagent("anthropic", "claude-a", spend(35, 0, 0.2)),
-	]);
+	);
 });
 
 test("a real Pi child keeps its billed response without a usage entry, and the parent records that spend once", async (t) => {
@@ -229,13 +329,96 @@ test("a real Pi child keeps its billed response without a usage entry, and the p
 		.map(({ message }) => message);
 	assert.equal(billed.length, 1);
 	assert.ok(billed[0].usage.totalTokens > 0);
+	await recordedOnce(
+		parent.session,
+		subagent("faux", "parent", billed[0].usage),
+	);
+});
+
+test("cancel_child records a child's spend, including what it reports while stopping, once after it stops", async (t) => {
+	const dir = withAgentDirectory(t);
+	seat();
+	const held = heldDisposal();
+	const [spawn] = spawnThenWait();
+	const parent = await realParent(
+		t,
+		dir,
+		[
+			spawn,
+			(context) => {
+				const spawned = context.messages.find(
+					(message) =>
+						message.role === "toolResult" && message.toolName === "spawn_child",
+				);
+				finish(
+					held.children.created[0],
+					assistant("anthropic", "claude-a", spend(11, 0, 0.5)),
+				);
+				return fauxAssistantMessage(
+					fauxToolCall(
+						"cancel_child",
+						{ id: spawned.details.id },
+						{ id: "cancel" },
+					),
+					{ stopReason: "toolUse" },
+				);
+			},
+			fauxAssistantMessage("The child was cancelled."),
+		],
+		{ create: held.create },
+	);
+	await parent.session.prompt("Read README.md and tell me what it installs");
+
+	await spendWhileStopping(parent.session, held);
+	await stoppedOnce(parent.session);
+});
+
+test("aborting the parent records its foreground child's spend, including what it reports while stopping, once after it stops", async (t) => {
+	const dir = withAgentDirectory(t);
+	seat();
+	const held = heldDisposal();
+	const [spawn] = spawnThenWait();
+	const parent = await realParent(
+		t,
+		dir,
+		[spawn, fauxAssistantMessage("Stopped.")],
+		{ mode: "print", create: held.create },
+	);
+	const prompted = parent.session.prompt(
+		"Read README.md and tell me what it installs",
+	);
+	const child = await eventually(
+		() => held.children.created[0],
+		(created) => created?.tasks.length === 1,
+	);
+	finish(child, assistant("anthropic", "claude-a", spend(11, 0, 0.5)));
+	await parent.session.abort();
+	await prompted;
+
+	await spendWhileStopping(parent.session, held);
+	await stoppedOnce(parent.session);
+});
+
+test("quitting the parent records a working child's spend, including what it reports while stopping, once before shutdown ends", async (t) => {
+	const dir = withAgentDirectory(t);
+	seat();
+	const held = heldDisposal();
+	const parent = await realParent(t, dir, spawnThenWait(), {
+		create: held.create,
+	});
+	await parent.session.prompt("Read README.md and tell me what it installs");
+	finish(
+		held.children.created[0],
+		assistant("anthropic", "claude-a", spend(11, 0, 0.5)),
+	);
+	const shutdown = parent.session.extensionRunner.emit({
+		type: "session_shutdown",
+		reason: "quit",
+	});
+
+	await spendWhileStopping(parent.session, held);
+	await shutdown;
 	assert.deepEqual(recorded(parent.session), [
-		{
-			kind: "subagent",
-			provider: "faux",
-			model: "parent",
-			usage: billed[0].usage,
-			note: "explore",
-		},
+		subagent("anthropic", "claude-a", spend(18, 0, 0.75)),
 	]);
 });

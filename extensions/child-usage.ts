@@ -40,13 +40,6 @@ export function createChildUsage(role: string, model: string) {
 		model: model.slice(slash + 1),
 	};
 	const totals = new Map<string, UsageRecord>();
-	let sink: Sink | undefined;
-	let settled = false;
-	function flush() {
-		const records = [...totals.values()];
-		totals.clear();
-		for (const record of records) sink?.(record);
-	}
 	function add(provider: string, model: string, usage: Usage | undefined) {
 		if (!usage) return;
 		const key = JSON.stringify([provider, model]);
@@ -58,8 +51,6 @@ export function createChildUsage(role: string, model: string) {
 			usage: total ? sum(total.usage, usage) : usage,
 			note: role,
 		});
-		// Spend reported after settlement, such as an aborted response, is still owed once.
-		if (settled) flush();
 	}
 	return {
 		event(event: AgentSessionEvent) {
@@ -78,10 +69,10 @@ export function createChildUsage(role: string, model: string) {
 				add(runModel.provider, runModel.model, event.result.usage);
 			}
 		},
-		settle(to: Sink | undefined) {
-			sink = to;
-			settled = true;
-			flush();
+		settle(to: Sink) {
+			const records = [...totals.values()];
+			totals.clear();
+			for (const record of records) to(record);
 		},
 	};
 }
