@@ -182,5 +182,5 @@ export async function realParent(
 	});
 	t.after(() => session.dispose());
 	await session.bindExtensions({ mode });
-	return { session, requests, children, worktree, runtime };
+	return { session, requests, children, worktree };
 }
