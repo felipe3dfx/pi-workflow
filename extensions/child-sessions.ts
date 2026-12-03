@@ -395,18 +395,20 @@ export function createChildSessions(options: {
 
 	function shutDown(
 		handle: ChildHandle,
-		id?: string,
-		capture?: ChildCapture,
-		usage?: Child["usage"],
+		details?: { id: string; capture: ChildCapture; usage?: Child["usage"] },
 	) {
 		const done = handle
 			.dispose()
 			.catch((error: unknown) =>
-				warn(id ? `Child ${id}: ${errorMessage(error)}` : errorMessage(error)),
+				warn(
+					details
+						? `Child ${details.id}: ${errorMessage(error)}`
+						: errorMessage(error),
+				),
 			)
 			.finally(() => {
-				usage?.settle(recordUsage);
-				capture?.disposed();
+				details?.usage?.settle(recordUsage);
+				details?.capture.disposed();
 				disposing.delete(done);
 			});
 		disposing.add(done);
@@ -597,7 +599,11 @@ export function createChildSessions(options: {
 		} catch (error) {
 			warn(`Child ${record.id}: ${errorMessage(error)}`);
 		}
-		void shutDown(child.handle, record.id, child.capture, child.usage);
+		void shutDown(child.handle, {
+			id: record.id,
+			capture: child.capture,
+			usage: child.usage,
+		});
 		pump();
 		changed();
 		if (!deliver || consumed.has(record.id)) return;
@@ -923,7 +929,7 @@ export function createChildSessions(options: {
 			} finally {
 				watch.stop();
 				launch.signal?.removeEventListener("abort", abort);
-				void shutDown(handle, id, capture, usage);
+				void shutDown(handle, { id, capture, usage });
 			}
 		}
 		const child: Child = {
@@ -1209,8 +1215,8 @@ export function createChildSessions(options: {
 		changed();
 		const finishing = Promise.all(disposing);
 		await Promise.all(
-			working.map((child) =>
-				shutDown(child.handle, child.record.id, child.capture, child.usage),
+			working.map(({ handle, record, capture, usage }) =>
+				shutDown(handle, { id: record.id, capture, usage }),
 			),
 		);
 		await within(finishing);
@@ -1256,7 +1262,7 @@ export function createChildSessions(options: {
 			resident.children.map(async ({ child: { handle, record, capture } }) => {
 				if (isWorking(record.state)) {
 					options.audit.execution(record.id, "failed");
-					await shutDown(handle, record.id, capture);
+					await shutDown(handle, { id: record.id, capture });
 				}
 				await handle
 					.removeSession()
