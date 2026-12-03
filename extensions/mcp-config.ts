@@ -231,8 +231,8 @@ export function planMcpConfiguration(
 		changed: additions.length > 0 || replacements.length > 0,
 		path,
 		mergedConfig: {
-			$schema: mcpSchema,
 			...existingRoot,
+			$schema: mcpSchema,
 			mcpServers: {
 				...currentServers,
 				...Object.fromEntries(

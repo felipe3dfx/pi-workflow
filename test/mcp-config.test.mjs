@@ -234,7 +234,7 @@ test("applyMcpConfiguration writes the merged configuration atomically on the ha
 	});
 });
 
-test("applyMcpConfiguration declares Pi's MCP schema in a new mcp.json and keeps a schema the user already declared", async () => {
+test("applyMcpConfiguration declares Pi's MCP schema in the mcp.json it writes, replacing another schema, and the written file plans no change", async () => {
 	await withAgentDirectory(async ({ agentDirectory }) => {
 		const configPath = join(agentDirectory, "mcp.json");
 		const created = applyMcpConfiguration(
@@ -247,8 +247,16 @@ test("applyMcpConfiguration declares Pi's MCP schema in a new mcp.json and keeps
 			$schema: "https://pi.dev/schemas/mcp.schema.json",
 			mcpServers: catalog.mcpServers,
 		});
+		const replanned = planMcpConfiguration(catalog, agentDirectory);
+		assert.equal(replanned.changed, false);
+		assert.deepEqual(replanned.additions, []);
+		assert.deepEqual(replanned.replacements, []);
 
-		const own = { $schema: "./my-mcp.schema.json", mcpServers: {} };
+		const own = {
+			$schema: "./my-mcp.schema.json",
+			keep: true,
+			mcpServers: {},
+		};
 		await writeFile(configPath, JSON.stringify(own), "utf8");
 		applyMcpConfiguration(
 			planMcpConfiguration(catalog, agentDirectory),
@@ -256,7 +264,8 @@ test("applyMcpConfiguration declares Pi's MCP schema in a new mcp.json and keeps
 			agentDirectory,
 		);
 		assert.deepEqual(JSON.parse(await readFile(configPath, "utf8")), {
-			$schema: "./my-mcp.schema.json",
+			$schema: "https://pi.dev/schemas/mcp.schema.json",
+			keep: true,
 			mcpServers: catalog.mcpServers,
 		});
 	});
