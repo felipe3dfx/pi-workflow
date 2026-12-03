@@ -14,6 +14,7 @@ import {
 } from "@earendil-works/pi-coding-agent";
 import {
 	type Component,
+	getKeybindings,
 	Input,
 	type OverlayOptions,
 	type SelectItem,
@@ -482,10 +483,12 @@ function unswap(swaps: Swap[]) {
 }
 
 function settingsHints(state: SettingsListState, width: number) {
+	const keys = getKeybindings();
+	const confirm = [...keys.getKeys("tui.select.confirm"), "space"].join("/");
 	const hints: Hint[] = [
 		...(state.searchEnabled ? [["Type", "search"] as Hint] : []),
-		["Enter/Space", "change"],
-		["Esc", "cancel"],
+		[displayKey(confirm), "change"],
+		[displayKey(keys.getKeys("tui.select.cancel").join("/")), "cancel"],
 	];
 	const { lines } = hintRows(theme(), hints, Math.max(1, width - 2), {
 		center: false,

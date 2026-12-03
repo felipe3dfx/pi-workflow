@@ -12,12 +12,8 @@ import {
 } from "@earendil-works/pi-coding-agent";
 import {
 	Container,
-	getKeybindings,
-	KeybindingsManager,
 	SettingsList,
 	setCapabilityOverrides,
-	setKeybindings,
-	TUI_KEYBINDINGS,
 } from "@earendil-works/pi-tui";
 import { createChatViewport } from "../node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/chat-viewport.js";
 
@@ -38,6 +34,7 @@ import { densityTerminal } from "./support/density-terminal.mjs";
 import { eventually } from "./support/eventually.mjs";
 import { catalog } from "./support/model-picker.mjs";
 import { piScreen } from "./support/pi-screen.mjs";
+import { selectKeys } from "./support/select-keys.mjs";
 
 // The wide fixtures hold truecolor bytes: pin the colour mode before the theme
 // loads, so it does not follow COLORTERM, TERM or TERM_PROGRAM.
@@ -254,6 +251,7 @@ function shown(opened) {
 test("at 60 and 100 terminal columns the overlays and docked lists open at the base's widths and render the base's bytes", async (t) => {
 	patchMenus();
 	t.after(restoreMenus);
+	selectKeys(t);
 	for (const columns of [60, 100]) {
 		const screen = piScreen(t, columns, { theme });
 		const guide = await openGuide(t, screen);
@@ -528,6 +526,7 @@ const settingsHints = [
 ];
 
 function scrollsAroundSelection(t) {
+	selectKeys(t);
 	const terminal = densityTerminal(t, 44);
 	terminal.rows = 12;
 	const { selector, list } = settingsSelector({
@@ -639,17 +638,6 @@ const themes = [
 ];
 
 // Pi's own Settings, with its Theme submenu offering `themes`.
-function selectOnEnterCancelOnEscape(t) {
-	const previous = getKeybindings();
-	setKeybindings(
-		new KeybindingsManager(TUI_KEYBINDINGS, {
-			"tui.select.confirm": "enter",
-			"tui.select.cancel": "escape",
-		}),
-	);
-	t.after(() => setKeybindings(previous));
-}
-
 function piSettings(previews) {
 	const callbacks = new Proxy(
 		{},
@@ -680,6 +668,7 @@ function piSettings(previews) {
 test("in a narrow fullscreen dock with a fixed header and a footer, tall settings keep their hints and bottom border in view", async (t) => {
 	patchMenus();
 	t.after(restoreMenus);
+	selectKeys(t);
 	const screen = piScreen(t, 44, { rows: 12, theme });
 	const { selector, list } = settingsSelector({
 		description: longDescription,
@@ -707,7 +696,7 @@ test("in a narrow fullscreen dock with a fixed header and a footer, tall setting
 test("in a narrow fullscreen dock, the Settings Theme submenu keeps the theme chosen with the keyboard and its hint in view", async (t) => {
 	patchMenus();
 	t.after(restoreMenus);
-	selectOnEnterCancelOnEscape(t);
+	selectKeys(t);
 	const screen = piScreen(t, 44, { rows: 12, theme });
 	const previews = [];
 	const selector = piSettings(previews);
@@ -738,7 +727,7 @@ test("in a narrow fullscreen dock, the Settings Theme submenu keeps the theme ch
 test("in a narrow fullscreen dock crowded by running children and a Todo, the automatic Theme's Light theme submenu keeps the theme chosen with the keyboard and its hint in view", async (t) => {
 	patchMenus();
 	t.after(restoreMenus);
-	selectOnEnterCancelOnEscape(t);
+	selectKeys(t);
 	freezeClock(t);
 	const screen = piScreen(t, 44, { rows: 12, theme });
 	const previews = [];
@@ -833,6 +822,7 @@ async function statusWidget(t, screen) {
 test("in a narrow fullscreen dock crowded by running children and a Todo, tall settings keep their frame, selected row and hints in view while Pi shrinks the widgets", async (t) => {
 	patchMenus();
 	t.after(restoreMenus);
+	selectKeys(t);
 	freezeClock(t);
 	for (const children of [3, 4]) {
 		const screen = piScreen(t, 44, { rows: 12, theme });
@@ -866,6 +856,7 @@ const framed = (row, inner = 40) => `│ ${row.padEnd(inner)} │`;
 test("below 60 terminal columns settings read their hints Key action joined by · from the left, and only the selected row carries ▸", (t) => {
 	patchMenus();
 	t.after(restoreMenus);
+	selectKeys(t);
 	densityTerminal(t, 44);
 	const lines = plain(settingsSelector().selector.render(44));
 	assert.deepEqual(lines.slice(3, 6), [

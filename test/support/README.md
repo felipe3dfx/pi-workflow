@@ -23,6 +23,7 @@
 | `process-tree.mjs` | `alive`, `descendants`, `parent`, `gone` | Read the fake Pi's descendant pids, start `child-parent.mjs`, and wait until pids are gone. |
 | `reload-command.mjs` | none (Pi extension) | Registers `/test-reload`, which reloads the real Pi parent that loads it. |
 | `runtime-child.mjs` | `runtimeChild`, `runtimeChildSession` | Child session factory that installs the child runtime extension on an in-test agent session with a given model runtime, answering its channel requests from the spec and starting a continued child from the factory's session its `parentSession` names; for registry and authorization tests that need a real agent loop without a Pi binary. |
+| `select-keys.mjs` | `selectKeys`, `withSelectKeys` | Bind the select confirm and cancel keys (default `enter` and `escape`) for one test, or for one `run` call, then restore the previous keybindings, so key hints do not follow a Pi version's defaults. |
 | `selection.mjs` | `selectionWith` | Build a stored selection. |
 | `sentence.mjs` | `assertSentence` | Assert that one sentence of a text matches every given pattern. |
 | `signed-checkpoint.mjs` | `withCheckpoint`, `repository` | Temporary signed repositories/worktrees with isolated HOME/XDG and ephemeral SSH fixture key. |

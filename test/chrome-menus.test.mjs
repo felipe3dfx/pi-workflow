@@ -41,6 +41,7 @@ import {
 } from "../extensions/chrome-menus.ts";
 import { createChromeEditor } from "../extensions/chrome-editor.ts";
 import { densityTerminal } from "./support/density-terminal.mjs";
+import { selectKeys, withSelectKeys } from "./support/select-keys.mjs";
 
 // The wide fixtures hold truecolor bytes: pin the colour mode before the theme
 // loads, so it does not follow COLORTERM, TERM or TERM_PROGRAM.
@@ -143,6 +144,7 @@ test("picker rows turn pi's baked ✓ prefix into ● and strip the blank prefix
 
 test("a patched SettingsList right-aligns values, dims off/false, adds a dim › for submenus, and restyles the hint", (t) => {
 	patched(t);
+	selectKeys(t);
 	const list = settingsList();
 	const lines = list.render(50);
 	const shown = plain(lines);
@@ -398,8 +400,18 @@ test("stepped submenus restyle the active step and its search input", (t) => {
 	);
 });
 
+test("a patched SettingsList hint names the configured confirm and cancel keys", (t) => {
+	patched(t);
+	selectKeys(t, { confirm: ["enter", "tab"], cancel: ["ctrl+q"] });
+	assert.equal(
+		plain(settingsList().render(80)).at(-1),
+		"  Type search  |  Enter/Tab/Space change  |  Ctrl+Q cancel",
+	);
+});
+
 test("nested settings submenus keep descriptions and show only the innermost pane", (t) => {
 	patched(t);
+	selectKeys(t);
 	const outer = openSubmenu("auto-theme").render(70);
 	assert.ok(
 		outer[0].startsWith(theme.fg("dim", "Choose themes for light and dark.")),
@@ -745,6 +757,11 @@ function wideMenus(columns) {
 		input: inputDialog().render(columns),
 		selectList: selectList().render(columns),
 	};
+	return withSelectKeys(() => wideSettings(surfaces, columns));
+}
+
+// The base drew the settings hints with Enter and Esc alone.
+function wideSettings(surfaces, columns) {
 	const main = settingsSelector();
 	surfaces.settings = main.selector.render(columns);
 	main.list.selectItem("theme");
