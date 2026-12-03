@@ -398,7 +398,7 @@ export function createChildSessions(options: {
 		details?: { id: string; capture: ChildCapture; usage?: Child["usage"] },
 	) {
 		const usage = details?.usage;
-		const settle = usage && (() => usage.settle(recordUsage));
+		const finalizeUsage = usage && (() => usage.settle(recordUsage));
 		const done = handle
 			.dispose()
 			.catch((error: unknown) =>
@@ -409,11 +409,11 @@ export function createChildSessions(options: {
 				),
 			)
 			.finally(() => {
-				settle?.();
+				finalizeUsage?.();
 				details?.capture.disposed();
 				disposing.delete(done);
 			});
-		disposing.set(done, settle);
+		disposing.set(done, finalizeUsage);
 		return done;
 	}
 
@@ -1223,7 +1223,7 @@ export function createChildSessions(options: {
 		);
 		await within(finishing);
 		// The host may exit once shutdown returns, so spend a child reports after this is not counted.
-		for (const settle of disposing.values()) settle?.();
+		for (const finalizeUsage of disposing.values()) finalizeUsage?.();
 		await Promise.all(
 			ended.map(({ handle, record }) =>
 				handle
