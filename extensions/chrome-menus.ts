@@ -14,7 +14,6 @@ import {
 } from "@earendil-works/pi-coding-agent";
 import {
 	type Component,
-	getKeybindings,
 	Input,
 	type OverlayOptions,
 	type SelectItem,
@@ -32,6 +31,7 @@ import {
 	wrapTextWithAnsi,
 } from "@earendil-works/pi-tui";
 import { marginFor } from "./chrome-editor.ts";
+import { displayKey, selectKeyHints } from "./chrome-key-hints.ts";
 import {
 	createPatchSet,
 	type PatchMethod,
@@ -47,6 +47,8 @@ export type HintSpan = {
 	start: number;
 	end: number;
 };
+
+export { displayKey };
 
 export const NATIVE: unique symbol = Symbol.for(
 	"pi-workflow:chrome-menus:native",
@@ -483,12 +485,11 @@ function unswap(swaps: Swap[]) {
 }
 
 function settingsHints(state: SettingsListState, width: number) {
-	const keys = getKeybindings();
-	const confirm = [...keys.getKeys("tui.select.confirm"), "space"].join("/");
+	const { change, cancel } = selectKeyHints();
 	const hints: Hint[] = [
 		...(state.searchEnabled ? [["Type", "search"] as Hint] : []),
-		[displayKey(confirm), "change"],
-		[displayKey(keys.getKeys("tui.select.cancel").join("/")), "cancel"],
+		[change, "change"],
+		[cancel, "cancel"],
 	];
 	const { lines } = hintRows(theme(), hints, Math.max(1, width - 2), {
 		center: false,
@@ -730,23 +731,6 @@ function piHints(t: MenuTheme, text: string): Hint[] | undefined {
 		end = pair.lastIndex;
 	}
 	return hints.length > 0 && end === text.length ? hints : undefined;
-}
-
-export function displayKey(key: string) {
-	if (key === "↑↓") return "↑/↓";
-	return key
-		.split("/")
-		.map((alternative) =>
-			alternative
-				.split("+")
-				.map((part) =>
-					/^escape$/i.test(part)
-						? "Esc"
-						: part.charAt(0).toUpperCase() + part.slice(1),
-				)
-				.join("+"),
-		)
-		.join("/");
 }
 
 // Pi's hints in `text` as this menu's hint rows, keeping the text's indent.
