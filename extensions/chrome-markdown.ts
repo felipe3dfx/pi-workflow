@@ -113,8 +113,8 @@ function compactList(
 	width: number,
 	styleContext?: { stylePrefix?: string },
 ) {
-	// Only the assistant Markdown built here compacts, and it never asks Pi to
-	// preserve the source list markers.
+	// Only marked assistant Markdown uses compact lists; those instances do not
+	// request source list markers.
 	const lines: string[] = [];
 	const mark = compactMark(this) as CompactMark;
 	const outerShrink = mark.tableShrink ?? 0;

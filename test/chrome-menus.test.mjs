@@ -405,10 +405,10 @@ test("stepped submenus restyle the active step and its search input", (t) => {
 
 test("a patched SettingsList hint names the configured confirm and cancel keys", (t) => {
 	patched(t);
-	selectKeys(t, { confirm: ["enter", "tab"], cancel: ["ctrl+q"] });
+	selectKeys(t, { confirm: ["enter", "tab"], cancel: ["ctrl+q", "Ctrl+S"] });
 	const hint = plain(settingsList().render(80)).at(-1);
 	assert.ok(hint.includes("Enter/Tab/Space change"), hint);
-	assert.ok(hint.includes("Ctrl+Q cancel"), hint);
+	assert.ok(hint.includes("Ctrl+Q/Ctrl+S cancel"), hint);
 });
 
 test("nested settings submenus keep descriptions and show only the innermost pane", (t) => {

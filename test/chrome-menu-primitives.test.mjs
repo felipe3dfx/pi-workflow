@@ -4,7 +4,6 @@ import assert from "node:assert/strict";
 import { initTheme } from "@earendil-works/pi-coding-agent";
 import { stripTerminalSequences, visibleWidth } from "@earendil-works/pi-tui";
 
-import { displayKey } from "../extensions/chrome-key-hints.ts";
 import {
 	hintRows,
 	menuRow,
@@ -50,11 +49,4 @@ test("the modal frame puts the title and a dim [×] on a square border and fits 
 			);
 		}
 	}
-});
-
-test("hint keys use one casing", () => {
-	assert.equal(displayKey("↑↓"), "↑/↓");
-	assert.equal(displayKey("enter"), "Enter");
-	assert.equal(displayKey("escape/ctrl+c"), "Esc/Ctrl+C");
-	assert.equal(displayKey("Ctrl+S"), "Ctrl+S");
 });

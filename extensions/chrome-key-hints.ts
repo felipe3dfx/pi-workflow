@@ -17,7 +17,7 @@ export function displayKey(key: string) {
 		.join("/");
 }
 
-export function selectKeyHints() {
+export function settingsKeyHints() {
 	const keys = getKeybindings();
 	return {
 		change: displayKey(

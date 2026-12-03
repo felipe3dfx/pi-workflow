@@ -31,7 +31,7 @@ import {
 	wrapTextWithAnsi,
 } from "@earendil-works/pi-tui";
 import { marginFor } from "./chrome-editor.ts";
-import { displayKey, selectKeyHints } from "./chrome-key-hints.ts";
+import { displayKey, settingsKeyHints } from "./chrome-key-hints.ts";
 import {
 	createPatchSet,
 	type PatchMethod,
@@ -47,8 +47,6 @@ export type HintSpan = {
 	start: number;
 	end: number;
 };
-
-export { displayKey };
 
 export const NATIVE: unique symbol = Symbol.for(
 	"pi-workflow:chrome-menus:native",
@@ -485,7 +483,7 @@ function unswap(swaps: Swap[]) {
 }
 
 function settingsHints(state: SettingsListState, width: number) {
-	const { change, cancel } = selectKeyHints();
+	const { change, cancel } = settingsKeyHints();
 	const hints: Hint[] = [
 		...(state.searchEnabled ? [["Type", "search"] as Hint] : []),
 		[change, "change"],
