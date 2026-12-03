@@ -20,8 +20,8 @@ export function selectKeys(t, keys = {}) {
 	t.after(bind(keys));
 }
 
-export function withSelectKeys(run, keys = {}) {
-	const restore = bind(keys);
+export function withSelectKeys(run) {
+	const restore = bind({});
 	try {
 		return run();
 	} finally {

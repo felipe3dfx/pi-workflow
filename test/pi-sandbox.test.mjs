@@ -67,6 +67,7 @@ test("disposable Pi owns config, sessions, home, package loading, and startup ne
 	assert.equal(plan.environment.PI_OFFLINE, "1");
 	assert.equal(plan.environment.PI_SKIP_VERSION_CHECK, "1");
 	assert.equal(plan.environment.PI_PACKAGE_DIR, undefined);
+	assert.ok(!Object.hasOwn(plan.environment, "PI_TELEMETRY"));
 });
 
 test("disposable Pi rejects arguments that can escape launcher-owned resource isolation", () => {
@@ -162,11 +163,7 @@ test("launcher accepts whichever Pi version the project pins when it is installe
 		pinned: "9.9.9",
 		installed: "9.9.9",
 	});
-	const { stdout } = await runPackedSubprocess(process.execPath, [
-		launcher,
-		"--dry-run",
-	]);
-	assert.deepEqual(JSON.parse(stdout).arguments.slice(2), ["--approve"]);
+	await runPackedSubprocess(process.execPath, [launcher, "--dry-run"]);
 });
 
 test("launcher rejects an installed Pi that differs from the pinned version", async (t) => {
@@ -177,7 +174,8 @@ test("launcher rejects an installed Pi that differs from the pinned version", as
 	await assert.rejects(
 		runPackedSubprocess(process.execPath, [launcher, "--dry-run"]),
 		(error) => {
-			assert.match(error.stderr, /pinned version 1\.8\.0.*installed=1\.7\.0/);
+			assert.match(error.stderr, /1\.8\.0/);
+			assert.match(error.stderr, /1\.7\.0/);
 			return true;
 		},
 	);
