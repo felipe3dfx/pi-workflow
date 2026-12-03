@@ -793,21 +793,12 @@ test("an authoritative final replaces its streamed partials once, while the part
 	const { id, child } = await launch();
 	const emit = (event) => child.spec.onEvent(event);
 	const streaming = { role: "assistant", content: [] };
-	const usage = {
-		input: 10,
-		output: 4,
-		cacheRead: 0,
-		cacheWrite: 0,
-		totalTokens: 14,
-		cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
-	};
 	const final = {
 		role: "assistant",
 		content: [
 			{ type: "thinking", thinking: "plan" },
 			{ type: "text", text: "\u{1F44D} ok" },
 		],
-		usage,
 		stopReason: "stop",
 	};
 	emit({ type: "message_start", message: streaming });
@@ -828,7 +819,6 @@ test("an authoritative final replaces its streamed partials once, while the part
 				{ type: "thinking", thinking: "plan" },
 				{ type: "text", text: "\u{1F44D} ok" },
 			],
-			usage,
 			stopReason: "stop",
 			final: true,
 		},
