@@ -365,7 +365,7 @@ export function createChildSessions(options: {
 	let generation = 0;
 	let detached = false;
 	let reserved = 0;
-	const disposing = new Set<Promise<void>>();
+	const disposing = new Map<Promise<void>, (() => void) | undefined>();
 	const claims = createWriteClaims();
 
 	function warn(message: string) {
@@ -397,6 +397,8 @@ export function createChildSessions(options: {
 		handle: ChildHandle,
 		details?: { id: string; capture: ChildCapture; usage?: Child["usage"] },
 	) {
+		const usage = details?.usage;
+		const settle = usage && (() => usage.settle(recordUsage));
 		const done = handle
 			.dispose()
 			.catch((error: unknown) =>
@@ -407,11 +409,11 @@ export function createChildSessions(options: {
 				),
 			)
 			.finally(() => {
-				details?.usage?.settle(recordUsage);
+				settle?.();
 				details?.capture.disposed();
 				disposing.delete(done);
 			});
-		disposing.add(done);
+		disposing.set(done, settle);
 		return done;
 	}
 
@@ -1213,13 +1215,15 @@ export function createChildSessions(options: {
 			answer(child, new Error("The session ended."));
 		}
 		changed();
-		const finishing = Promise.all(disposing);
+		const finishing = Promise.all(disposing.keys());
 		await Promise.all(
 			working.map(({ handle, record, capture, usage }) =>
 				shutDown(handle, { id: record.id, capture, usage }),
 			),
 		);
 		await within(finishing);
+		// The host may exit once shutdown returns, so spend a child reports after this is not counted.
+		for (const settle of disposing.values()) settle?.();
 		await Promise.all(
 			ended.map(({ handle, record }) =>
 				handle
@@ -1253,7 +1257,7 @@ export function createChildSessions(options: {
 		queue.length = 0;
 		pending = [];
 		changed();
-		await within(Promise.all(disposing));
+		await within(Promise.all(disposing.keys()));
 		return resident;
 	}
 

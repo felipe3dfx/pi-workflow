@@ -105,6 +105,45 @@ async function recordedOnce(session, record) {
 const recordedStopSpendOnce = (session) =>
 	recordedOnce(session, subagent("anthropic", "claude-a", spend(18, 0, 0.75)));
 
+const quit = (session) =>
+	session.extensionRunner.emit({ type: "session_shutdown", reason: "quit" });
+
+async function cancelledChild(t) {
+	const dir = withAgentDirectory(t);
+	seat();
+	const held = heldDisposal();
+	const [spawn] = spawnThenWait();
+	const parent = await realParent(
+		t,
+		dir,
+		[
+			spawn,
+			(context) => {
+				const spawned = context.messages.find(
+					(message) =>
+						message.role === "toolResult" && message.toolName === "spawn_child",
+				);
+				finish(
+					held.children.created[0],
+					assistant("anthropic", "claude-a", spend(11, 0, 0.5)),
+				);
+				return fauxAssistantMessage(
+					fauxToolCall(
+						"cancel_child",
+						{ id: spawned.details.id },
+						{ id: "cancel" },
+					),
+					{ stopReason: "toolUse" },
+				);
+			},
+			fauxAssistantMessage("The child was cancelled."),
+		],
+		{ create: held.create },
+	);
+	await parent.session.prompt("Read README.md and tell me what it installs");
+	return { session: parent.session, held };
+}
+
 async function launchedChild(t) {
 	const dir = withAgentDirectory(t);
 	seat();
@@ -336,41 +375,35 @@ test("a real Pi child keeps its billed response without a usage entry, and the p
 });
 
 test("cancel_child records a child's spend, including what it reports while stopping, once after it stops", async (t) => {
-	const dir = withAgentDirectory(t);
-	seat();
-	const held = heldDisposal();
-	const [spawn] = spawnThenWait();
-	const parent = await realParent(
-		t,
-		dir,
-		[
-			spawn,
-			(context) => {
-				const spawned = context.messages.find(
-					(message) =>
-						message.role === "toolResult" && message.toolName === "spawn_child",
-				);
-				finish(
-					held.children.created[0],
-					assistant("anthropic", "claude-a", spend(11, 0, 0.5)),
-				);
-				return fauxAssistantMessage(
-					fauxToolCall(
-						"cancel_child",
-						{ id: spawned.details.id },
-						{ id: "cancel" },
-					),
-					{ stopReason: "toolUse" },
-				);
-			},
-			fauxAssistantMessage("The child was cancelled."),
-		],
-		{ create: held.create },
-	);
-	await parent.session.prompt("Read README.md and tell me what it installs");
+	const { session, held } = await cancelledChild(t);
 
-	await spendWhileStopping(parent.session, held);
-	await recordedStopSpendOnce(parent.session);
+	await spendWhileStopping(session, held);
+	await recordedStopSpendOnce(session);
+});
+
+test("quitting the parent while a cancelled child is still stopping records its spend, including what it reports while stopping, once before shutdown ends", async (t) => {
+	const { session, held } = await cancelledChild(t);
+	const shutdown = quit(session);
+
+	await spendWhileStopping(session, held);
+	await shutdown;
+	assert.deepEqual(recorded(session), [
+		subagent("anthropic", "claude-a", spend(18, 0, 0.75)),
+	]);
+});
+
+test("quitting the parent while a cancelled child stops past the shutdown deadline records the spend reported so far before shutdown ends, and nothing after", async (t) => {
+	const { session, held } = await cancelledChild(t);
+	const child = await held.stopping;
+	const reported = subagent("anthropic", "claude-a", spend(11, 0, 0.5));
+
+	await quit(session);
+	assert.deepEqual(recorded(session), [reported]);
+
+	finish(child, assistant("anthropic", "claude-a", spend(7, 0, 0.25)));
+	held.release();
+	await tick();
+	assert.deepEqual(recorded(session), [reported]);
 });
 
 test("aborting the parent records its foreground child's spend, including what it reports while stopping, once after it stops", async (t) => {
@@ -411,10 +444,7 @@ test("quitting the parent records a working child's spend, including what it rep
 		held.children.created[0],
 		assistant("anthropic", "claude-a", spend(11, 0, 0.5)),
 	);
-	const shutdown = parent.session.extensionRunner.emit({
-		type: "session_shutdown",
-		reason: "quit",
-	});
+	const shutdown = quit(parent.session);
 
 	await spendWhileStopping(parent.session, held);
 	await shutdown;

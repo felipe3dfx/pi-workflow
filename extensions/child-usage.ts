@@ -40,8 +40,9 @@ export function createChildUsage(role: string, model: string) {
 		model: model.slice(slash + 1),
 	};
 	const totals = new Map<string, UsageRecord>();
+	let settled = false;
 	function add(provider: string, model: string, usage: Usage | undefined) {
-		if (!usage) return;
+		if (!usage || settled) return;
 		const key = JSON.stringify([provider, model]);
 		const total = totals.get(key);
 		totals.set(key, {
@@ -70,9 +71,9 @@ export function createChildUsage(role: string, model: string) {
 			}
 		},
 		settle(to: Sink) {
-			const records = [...totals.values()];
-			totals.clear();
-			for (const record of records) to(record);
+			if (settled) return;
+			settled = true;
+			for (const record of totals.values()) to(record);
 		},
 	};
 }
