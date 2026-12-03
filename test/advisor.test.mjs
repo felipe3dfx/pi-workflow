@@ -601,6 +601,26 @@ test("a consultation sends the fixed instructions, the parent's request-time pro
 	assert.deepEqual(result.details, { model: "fake/echo", thinking: "off" });
 	assert.equal(result.usage.input, 11);
 	assert.equal(result.usage.output, 4);
+	const assistantOnly = parent.session.messages
+		.filter((message) => message.role === "assistant")
+		.reduce(
+			(sum, { usage }) => ({
+				input: sum.input + usage.input,
+				output: sum.output + usage.output,
+			}),
+			{ input: 0, output: 0 },
+		);
+	const { tokens } = parent.session.getSessionStats();
+	assert.deepEqual(
+		{ input: tokens.input, output: tokens.output },
+		{ input: assistantOnly.input + 11, output: assistantOnly.output + 4 },
+	);
+	assert.deepEqual(
+		parent.session.sessionManager
+			.getEntries()
+			.filter((entry) => entry.type === "usage"),
+		[],
+	);
 	assert.deepEqual(updates[0].details, { model: "fake/echo", thinking: "off" });
 	assert.deepEqual(log.slice(0, 2), ["update", "request"]);
 });
