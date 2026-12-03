@@ -402,7 +402,7 @@ test("applyMcpConfiguration is a no-op that leaves the file untouched when the p
 		const configPath = join(agentDirectory, "mcp.json");
 		await writeFile(
 			configPath,
-			`${JSON.stringify({ mcpServers: catalog.mcpServers }, null, 2)}\n`,
+			`${JSON.stringify({ $schema: "./my-mcp.schema.json", mcpServers: catalog.mcpServers }, null, 2)}\n`,
 			"utf8",
 		);
 
