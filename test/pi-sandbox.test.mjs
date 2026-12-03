@@ -8,7 +8,7 @@ import {
 	writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import test from "node:test";
 import { withAgentDirectory } from "./support/agent-directory.mjs";
 import { runPackedSubprocess } from "./support/packed-subprocess.mjs";
@@ -149,31 +149,25 @@ async function launcherWithPi(t, { pinned, installed }) {
 				devDependencies: { "@earendil-works/pi-coding-agent": pinned },
 			}),
 		),
-		writeFile(
-			join(piPackage, "package.json"),
-			JSON.stringify({ version: installed }),
-		),
 		writeFile(join(fixture, "node_modules", ".bin", "pi"), ""),
 	]);
-	return join(fixture, "tools", "pi-sandbox.mjs");
+	const manifest = join(piPackage, "package.json");
+	const setInstalledVersion = (version) =>
+		writeFile(manifest, JSON.stringify({ version }));
+	await setInstalledVersion(installed);
+	return {
+		launcher: join(fixture, "tools", "pi-sandbox.mjs"),
+		setInstalledVersion,
+	};
 }
 
 test("launcher accepts the pinned Pi installed and rejects it once only the installed version differs", async (t) => {
-	const launcher = await launcherWithPi(t, {
+	const { launcher, setInstalledVersion } = await launcherWithPi(t, {
 		pinned: "9.9.9",
 		installed: "9.9.9",
 	});
 	await runPackedSubprocess(process.execPath, [launcher, "--dry-run"]);
-	await writeFile(
-		join(
-			dirname(dirname(launcher)),
-			"node_modules",
-			"@earendil-works",
-			"pi-coding-agent",
-			"package.json",
-		),
-		JSON.stringify({ version: "9.9.8" }),
-	);
+	await setInstalledVersion("9.9.8");
 	await assert.rejects(
 		runPackedSubprocess(process.execPath, [launcher, "--dry-run"]),
 		(error) => {
