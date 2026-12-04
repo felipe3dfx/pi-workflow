@@ -98,6 +98,20 @@ test("a finished card that carries a model shows its model and thinking only whe
 	const open = plain(modelless);
 	assert.equal(open[2], "     Risks");
 	assert.ok(!open.some((line) => /more lines/.test(line)), open);
+
+	densityTerminal(t, 44);
+	for (const steps of [
+		failed("no-model", "No advisor model is set.", { failure: "no-model" }),
+		failed("aborted", "Advisor consultation stopped by the operator.", {
+			failure: "aborted",
+		}),
+		failed("refused", "Advisor is disabled. Enable it in /workflow:config.", {
+			failure: "refused",
+		}),
+		{ final: { text: "- one\n- two", details: {}, durationMs: 12_000 } },
+	]) {
+		assert.doesNotMatch(plain(card(steps), 43)[1], /›/);
+	}
 });
 
 test("at wide widths the expand hint sits only on the … N more lines row, never in the head, and an expanded or whole card shows none", async (t) => {
