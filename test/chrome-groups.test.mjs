@@ -144,6 +144,22 @@ function chat(t, { hideThinking = true } = {}) {
 const thought = (text = "think") => ({ type: "thinking", thinking: text });
 const said = (text) => ({ type: "text", text });
 
+test("a selected run preserves the pinned failure at the pinned-only fallback", (t) => {
+	densityTerminal(t, 12);
+	const { tool, render } = chat(t);
+	t.after(() => transcriptCursor.leave());
+	tool("bash", { command: "false" }, { isError: true });
+	assert.equal(
+		render(11).find((line) => line.startsWith("+")),
+		"+ · 1 failed",
+	);
+	assert.ok(transcriptCursor.move(-1));
+	assert.equal(
+		render(11).find((line) => line.startsWith("▸")),
+		"▸ · 1 failed",
+	);
+});
+
 test("a tool with an existing custom rendering uses its actual active label", (t) => {
 	const { mode, render } = chat(t);
 	const call = new ToolExecutionComponent(

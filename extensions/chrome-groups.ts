@@ -1,4 +1,4 @@
-// Pi 1.8 internals: InteractiveMode.chatContainer; AssistantMessageComponent.contentContainer;
+// Pi 1.8.0 internals: InteractiveMode.chatContainer; AssistantMessageComponent.contentContainer;
 // Container.childLines; CustomMessageComponent.customComponent; ToolExecutionComponent's
 // toolName, args, expanded, isPartial, result, callRendererComponent and rendererState.calls.
 import {
@@ -791,7 +791,6 @@ export function patchChat(
 						pointAt(line, chat.heads.get(i)?.kind ?? "row"),
 						chat.heads.get(i)?.kind === "group" &&
 							/failed/.test(line) &&
-							visibleWidth(line) <= width &&
 							visibleWidth(line) > paint
 							? visibleWidth(line)
 							: paint,
