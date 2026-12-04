@@ -493,12 +493,7 @@ test("a consultation sends the fixed instructions, the parent's request-time pro
 	assert.match(instructions, /concise/i);
 	assert.match(instructions, /sound/i);
 	assert.match(instructions, /Markdown/i);
-	assert.match(instructions, /first line/i);
 	assert.ok(instructions.includes("Verdict: <tone> — <short verdict>"));
-	assert.match(instructions, /proceed/);
-	assert.match(instructions, /conditions/);
-	assert.match(instructions, /stop/);
-	assert.match(instructions, /short/i);
 
 	const material = request.messages[1].content;
 	const parentPrompt = getSystemMessageText(parent.requests.at(-2).messages[0]);
@@ -546,8 +541,15 @@ test("the advisor's request requires the verdict line as the first line of its a
 		"the exact line format",
 	);
 	assert.match(instructions, /first line of (every|your) (answer|response)/i);
-	for (const tone of ["proceed", "conditions", "stop"])
-		assert.match(instructions, new RegExp(`\\b${tone}\\b`));
+	for (const [tone, meaning] of [
+		["proceed", "go ahead"],
+		["conditions", "go ahead with conditions"],
+		["stop", "do not proceed"],
+	])
+		assert.match(
+			instructions,
+			new RegExp(`\\b${tone}\\b[^,]*\\b${meaning}\\b`, "i"),
+		);
 });
 
 test("the parent receives the advisor's whole answer, verdict line included", async (t) => {
