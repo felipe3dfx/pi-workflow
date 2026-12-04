@@ -59,6 +59,7 @@ const instructions = [
 	"When the approach is sound, say so explicitly instead of inventing concerns.",
 	"The parent decides what to adopt; your advice is input, not a command.",
 	"Answer in Markdown.",
+	"Make the first line of every answer `Verdict: <tone> — <short verdict>`, where <tone> is `proceed` (go ahead), `conditions` (go ahead with conditions), or `stop` (do not proceed), and the short verdict is a brief statement of your conclusion in the language you answer in.",
 ].join("\n");
 
 const guidelines = [
@@ -361,7 +362,7 @@ export function createAdvisor(agentDirectory: string) {
 		name: "advisor",
 		label: "Advisor",
 		description:
-			"Ask the advisor model for an independent second opinion on the current situation. It sees your instructions and the whole conversation, has no tools, and answers in Markdown.",
+			"Ask the advisor model for an independent second opinion on the current situation. It sees your instructions and the whole conversation, has no tools, and answers in Markdown. The answer starts with a verdict line that is the advisor's advice for you to weigh, not a Verdict from a Specialist.",
 		promptSnippet:
 			"Ask the advisor model for an independent second opinion on the current situation",
 		promptGuidelines: guidelines,

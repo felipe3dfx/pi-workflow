@@ -493,6 +493,12 @@ test("a consultation sends the fixed instructions, the parent's request-time pro
 	assert.match(instructions, /concise/i);
 	assert.match(instructions, /sound/i);
 	assert.match(instructions, /Markdown/i);
+	assert.match(instructions, /first line/i);
+	assert.ok(instructions.includes("Verdict: <tone> — <short verdict>"));
+	assert.match(instructions, /proceed/);
+	assert.match(instructions, /conditions/);
+	assert.match(instructions, /stop/);
+	assert.match(instructions, /short/i);
 
 	const material = request.messages[1].content;
 	const parentPrompt = getSystemMessageText(parent.requests.at(-2).messages[0]);
@@ -527,6 +533,49 @@ test("a consultation sends the fixed instructions, the parent's request-time pro
 	);
 	assert.deepEqual(updates[0].details, { model: "fake/echo", thinking: "off" });
 	assert.deepEqual(log.slice(0, 2), ["update", "request"]);
+});
+
+const verdictAnswer =
+	"Verdict: conditions — Add the test first\n\nCover the lexer.";
+
+test("the advisor's request requires the verdict line as the first line of its answer", async (t) => {
+	const { endpoint } = await consult(t, { answer: verdictAnswer });
+	const instructions = endpoint.requests[0].messages[0].content;
+	assert.ok(
+		instructions.includes("Verdict: <tone> — <short verdict>"),
+		"the exact line format",
+	);
+	assert.match(instructions, /first line of (every|your) (answer|response)/i);
+	for (const tone of ["proceed", "conditions", "stop"])
+		assert.match(instructions, new RegExp(`\\b${tone}\\b`));
+});
+
+test("the parent receives the advisor's whole answer, verdict line included", async (t) => {
+	const { result } = await consult(t, { answer: verdictAnswer });
+	assert.equal(result.isError, false);
+	assert.equal(resultText(result), verdictAnswer);
+	assert.deepEqual(result.details, { model: "fake/echo", thinking: "off" });
+});
+
+test("an answer that is only the verdict line is a finished consultation, not empty", async (t) => {
+	const only = "Verdict: proceed — Ship it";
+	const { result } = await consult(t, { answer: only });
+	assert.equal(result.isError, false);
+	assert.equal(resultText(result), only);
+	assert.equal(result.details.failure, undefined);
+});
+
+test("the parent's request describes the verdict line as advice to weigh, not a Specialist Verdict", async (t) => {
+	const { parent } = await consult(t, { answer: verdictAnswer });
+	const tool = parent.requests[0].messages[0].toolsAdded.find(
+		({ name }) => name === "advisor",
+	);
+	assert.ok(tool, "the advisor tool is listed");
+	assert.match(tool.description, /second opinion/i);
+	assert.match(tool.description, /verdict line/i);
+	assert.match(tool.description, /advice/i);
+	assert.match(tool.description, /not a (Specialist )?Verdict/i);
+	assert.match(tool.description, /Specialist/);
 });
 
 test("the advisor sees the prompt the parent's latest request carried, not the one it started with", async (t) => {
