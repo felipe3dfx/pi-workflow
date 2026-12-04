@@ -9,6 +9,7 @@
 | `bridge-parent.mjs` | `createBridgeParentSession` | Real parent session loading the Claude Bridge extension. |
 | `child-parent.mjs` | none (subprocess) | Parent process holding one RPC child; argv is the JSON launch (`command`, `sessionRoot`, `cwd`, `model`, `ending`); prints the child's answer, then waits or, with `ending: "shutdown"`, disposes it within `shutdownDeadline` and exits. |
 | `child-session.mjs` | `workerTools`, `spawnedTools`, `installedPackagePath` | The tool lists a child receives and the installed path of a Pi package. |
+| `chrome-groups.mjs` | `chat`, `click`, `mouse`, `openRun`, `result`, `said`, `thought` and shared rendering values | Construct and interact with a patched transcript for the Chrome grouping tests; `chat` restores the message patches after each test. |
 | `config-guide.mjs` | `driveConfig`, `keys`, `press`, `click`, `wheel`, `focusOn`, `rowOf`, `title`, `body`, `plain`, `catalogOf`, themes | Drive and read the `/workflow:config` panel. |
 | `density-terminal.mjs` | `densityTerminal` | Bind a fake terminal of `columns` as the density terminal for one test, unbound after it; returns the live mutable terminal, so setting its `columns` simulates a resize. |
 | `deadline.mjs` | `within` | Await a promise for at most `ms` (default 10000), or fail with an assertion naming `what` never happened; for waits no poll can bound, such as a command awaiting its panel to close. |
