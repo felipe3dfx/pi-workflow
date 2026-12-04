@@ -1,4 +1,6 @@
-// Relies on Pi 1.8.0 chat container internals (InteractiveMode.chatContainer, ToolExecutionComponent fields).
+// Pi 1.8.0 internals: InteractiveMode.chatContainer; AssistantMessageComponent.contentContainer;
+// Container.childLines; CustomMessageComponent.customComponent; ToolExecutionComponent's
+// toolName, args, expanded, isPartial, result, callRendererComponent and rendererState.calls.
 import {
 	AssistantMessageComponent,
 	CustomMessageComponent,
@@ -8,14 +10,21 @@ import {
 	type Component,
 	type Container,
 	Spacer,
+	stripTerminalSequences,
 	type TuiMouseEvent,
 	truncateToWidth,
 	visibleWidth,
 } from "@earendil-works/pi-tui";
 import type { Margin } from "./chrome-messages.ts";
-import { narrowScreen, theme } from "./visual-language.ts";
-
-const maxVisible = 10;
+import { compactToolLabel, isCompactToolView } from "./compact-tools.ts";
+import { terminalSafeLine } from "./terminal-safe-text.ts";
+import {
+	narrowScreen,
+	spinnerMs,
+	theme,
+	themeVar,
+	workingFrames,
+} from "./visual-language.ts";
 
 type Kind =
 	| "file"
@@ -31,29 +40,20 @@ type Kind =
 	| "script"
 	| "tool";
 
-const words: Record<Kind, [string, string, string, string]> = {
-	file: ["Read", "Reading", "file", "files"],
-	skill: ["Read", "Reading", "skill", "skills"],
-	search: ["Searched", "Searching", "pattern", "patterns"],
-	dir: ["Listed", "Listing", "dir", "dirs"],
-	mcpSearch: ["Searched", "Searching", "MCP tool", "MCP tools"],
-	subagent: ["Ran", "Running", "subagent", "subagents"],
-	command: ["Ran", "Running", "command", "commands"],
-	edit: ["Edited", "Editing", "file", "files"],
-	mcp: ["Called", "Calling", "MCP tool", "MCP tools"],
-	question: ["Asked", "Asking", "question", "questions"],
-	script: ["Ran", "Running", "script", "scripts"],
-	tool: ["Ran", "Running", "tool", "tools"],
+const nouns: Record<Kind, [string, string]> = {
+	file: ["read", "reads"],
+	skill: ["skill", "skills"],
+	search: ["search", "searches"],
+	dir: ["list", "lists"],
+	mcpSearch: ["tool search", "tool searches"],
+	subagent: ["subagent", "subagents"],
+	command: ["command", "commands"],
+	edit: ["edit", "edits"],
+	mcp: ["MCP call", "MCP calls"],
+	question: ["question", "questions"],
+	script: ["script", "scripts"],
+	tool: ["tool", "tools"],
 };
-
-const folding = new Set<Kind>([
-	"file",
-	"skill",
-	"search",
-	"dir",
-	"mcpSearch",
-	"subagent",
-]);
 
 type ToolState = {
 	toolName: string;
@@ -61,6 +61,8 @@ type ToolState = {
 	expanded: boolean;
 	isPartial: boolean;
 	result?: { isError?: boolean };
+	rendererState?: { calls?: { name: string }[] };
+	callRendererComponent?: Component;
 };
 
 type Seg = {
@@ -70,17 +72,31 @@ type Seg = {
 	role: "gap" | "tool" | "card" | "thought" | "block";
 	open: boolean;
 	running: boolean;
+	started?: number;
 	failed: boolean;
 	clickable: boolean;
 	kind: Kind;
+	breaker?: boolean;
+	label?: string;
+	thoughtRegion?: Component;
 };
 
 type Span = { start: number; claimed: Set<number>; members: number[] };
 type Shared = {
-	thoughts: WeakMap<object, { open: boolean; running: boolean }>;
+	thoughts: WeakMap<
+		object,
+		{
+			open: boolean;
+			running: boolean;
+			label?: string;
+			setHint?: (visible: boolean) => boolean;
+		}
+	>;
 	cards: WeakMap<object, { open: boolean; failed: boolean }>;
 	toggles: WeakSet<object>;
-	expandedGroups: WeakSet<object>;
+	expandedGroups: WeakMap<object, Set<number>>;
+	startedTools?: WeakMap<object, number>;
+	startSequence?: number;
 };
 
 const SHARED = Symbol.for("pi-workflow:chrome-groups:shared");
@@ -89,10 +105,14 @@ slots[SHARED] ??= {
 	thoughts: new WeakMap(),
 	cards: new WeakMap(),
 	toggles: new WeakSet(),
-	expandedGroups: new WeakSet(),
+	expandedGroups: new WeakMap(),
 };
 slots[SHARED].toggles ??= new WeakSet();
-const { thoughts, cards, toggles, expandedGroups } = slots[SHARED];
+if (!(slots[SHARED].expandedGroups instanceof WeakMap))
+	slots[SHARED].expandedGroups = new WeakMap();
+slots[SHARED].startedTools ??= new WeakMap();
+const shared = slots[SHARED];
+const { thoughts, cards, toggles, expandedGroups } = shared;
 const patched = new Set<Container>();
 const hovered = new WeakMap<Container, number>();
 
@@ -130,13 +150,25 @@ export function toolKind(name: string, args: unknown): Kind {
 
 export function markThought(
 	region: object,
-	state: { open: boolean; running: boolean },
+	state: {
+		open: boolean;
+		running: boolean;
+		label?: string;
+		setHint?: (visible: boolean) => boolean;
+	},
 ) {
 	thoughts.set(region, state);
 }
 
 export function markToggle(component: object) {
 	toggles.add(component);
+}
+
+export function markToolStarted(component: object) {
+	if (!shared.startedTools?.has(component)) {
+		shared.startSequence = (shared.startSequence ?? 0) + 1;
+		shared.startedTools?.set(component, shared.startSequence);
+	}
 }
 
 export function markCard(
@@ -182,16 +214,30 @@ const viewports = new WeakMap<Container, Viewport>();
 let current: Container | undefined;
 const cursorListeners = new Set<() => void>();
 
-function rowOf(child: Component) {
+function rowOf(child: Component, lines: readonly string[]) {
 	if (child instanceof ToolExecutionComponent) {
 		const tool = child as unknown as ToolState;
+		const started = shared.startedTools?.get(child);
 		return {
 			role: "tool" as const,
 			open: tool.expanded,
-			running: tool.isPartial,
+			running: tool.isPartial && started !== undefined,
+			started,
 			failed: tool.result?.isError === true,
 			clickable: tool.result !== undefined,
 			kind: toolKind(tool.toolName, tool.args),
+			breaker:
+				tool.toolName === "advisor" ||
+				toolKind(tool.toolName, tool.args) === "question",
+			label: isCompactToolView(tool.callRendererComponent)
+				? compactToolLabel(tool.toolName, tool.args, tool.rendererState?.calls)
+				: terminalSafeLine(
+						stripTerminalSequences(
+							lines.find((line) => visibleWidth(line) > 0) ?? "",
+						),
+					)
+						.trim()
+						.replace(/^[◆◇◈]\s*/, ""),
 		};
 	}
 	if (child instanceof CustomMessageComponent) {
@@ -221,7 +267,7 @@ function segments(child: Component, lines: readonly string[]): Seg[] {
 	if (lines.length === 0) return [];
 	if (child instanceof Spacer)
 		return [{ ...base, from: 0, to: lines.length, role: "gap" }];
-	const row = rowOf(child);
+	const row = rowOf(child, lines);
 	if (row) {
 		const seg: Seg = { ...base, ...row, from: 0, to: lines.length };
 		if (lines.length > 1 && visibleWidth(lines[0]) === 0)
@@ -254,6 +300,8 @@ function segments(child: Component, lines: readonly string[]): Seg[] {
 								: "block",
 						open: thought?.open ?? false,
 						running: thought?.running ?? false,
+						label: thought?.label,
+						thoughtRegion: thought ? component : undefined,
 						clickable: thought !== undefined,
 					});
 				}
@@ -277,21 +325,10 @@ function segments(child: Component, lines: readonly string[]): Seg[] {
 	];
 }
 
-type Step = "member" | "thought" | "transparent" | "break";
-
-function step(seg: Seg): Step {
-	if (seg.role === "tool" && folding.has(seg.kind))
-		return seg.open ? "transparent" : "member";
-	if (seg.role === "thought")
-		return seg.open || seg.running ? "transparent" : "thought";
-	return "break";
-}
-
-function participates(seg: Seg) {
-	return (
-		(seg.role === "tool" && !seg.open) ||
-		(seg.role === "thought" && !seg.open && !seg.running)
-	);
+function step(seg: Seg) {
+	return seg.role === "thought" || (seg.role === "tool" && !seg.breaker)
+		? "member"
+		: "break";
 }
 
 function compact(seg: Seg) {
@@ -303,96 +340,99 @@ function compact(seg: Seg) {
 
 function spans(items: Seg[]) {
 	const found: Span[] = [];
-	const claimed = new Set<number>();
 	let i = 0;
 	while (i < items.length) {
 		if (step(items[i]) === "break") {
 			i++;
 			continue;
 		}
-		const run = new Set<number>();
-		let members = 0;
 		let j = i;
-		for (; j < items.length; j++) {
-			const s = step(items[j]);
-			if (s === "break") break;
-			if (s === "member") members++;
-			if (s !== "transparent") run.add(j);
-		}
-		if (members > 0) {
-			const all = Array.from({ length: j - i }, (_, k) => i + k);
-			found.push({ start: i, claimed: run, members: all });
-			for (const k of run) claimed.add(k);
-		}
-		i = Math.max(j, i + 1);
-	}
-	i = 0;
-	while (i < items.length) {
-		if (claimed.has(i) || !participates(items[i])) {
-			i++;
-			continue;
-		}
-		let j = i;
-		while (j < items.length && !claimed.has(j) && participates(items[j])) j++;
-		if (j - i > maxVisible + 1) {
-			const hide = j - i - maxVisible;
-			const members = new Set<number>();
-			for (let k = i; k < i + hide; k++) members.add(k);
-			found.push({ start: i, claimed: members, members: [...members] });
-		}
-		i = j;
-	}
-	i = 0;
-	while (i < items.length) {
-		let j = i;
-		while (j < items.length && items[j].role === "card") j++;
-		const run = Array.from({ length: j - i }, (_, k) => i + k);
-		const closed = run.filter((k) => !items[k].open);
-		if (run.length > 1 && closed.length > 0)
-			found.push({ start: i, claimed: new Set(closed), members: run });
+		while (j < items.length && step(items[j]) !== "break") j++;
+		const all = Array.from({ length: j - i }, (_, k) => i + k);
+		found.push({ start: i, claimed: new Set(all), members: all });
 		i = Math.max(j, i + 1);
 	}
 	return found;
 }
 
-function groupLabel(members: Seg[], width: number) {
+function groupLabel(members: Seg[], width: number, open: boolean) {
 	const t = theme();
-	const buckets: { kind: Kind; count: number; running: boolean }[] = [];
+	const buckets: { kind: Kind | "thought"; count: number }[] = [];
 	let failed = 0;
 	for (const seg of members) {
-		if (seg.role !== "tool" && seg.role !== "card") continue;
-		const bucket = buckets.find((b) => b.kind === seg.kind);
+		const kind = seg.role === "thought" ? "thought" : seg.kind;
+		const bucket = buckets.find((b) => b.kind === kind);
 		if (bucket) {
 			bucket.count++;
-			bucket.running ||= seg.running;
-		} else buckets.push({ kind: seg.kind, count: 1, running: seg.running });
+		} else buckets.push({ kind, count: 1 });
 		if (seg.failed) failed++;
 	}
 	const label =
 		buckets
-			.map(({ kind, count, running }) => {
-				const [past, present, one, many] = words[kind];
-				return `${running ? present : past} ${count} ${count === 1 ? one : many}`;
+			.map(({ kind, count }) => {
+				const [one, many] =
+					kind === "thought" ? ["thought", "thoughts"] : nouns[kind];
+				return `${count} ${count === 1 ? one : many}`;
 			})
 			.join(", ") || `${members.length} more`;
-	const suffix = failed > 0 ? t.fg("error", ` · ${failed} failed`) : "";
-	return truncateToWidth(
-		`${t.fg("dim", "◈")} ${t.bold(t.fg("muted", label))}${suffix}`,
-		width,
-	);
+	const failure = failed > 0 ? ` · ${failed} failed` : "";
+	const active = members.reduce<Seg | undefined>((latest, seg) => {
+		if (!seg.running) return latest;
+		if (seg.role === "thought" || !latest || latest.role === "thought")
+			return seg;
+		return (seg.started ?? 0) > (latest.started ?? 0) ? seg : latest;
+	}, undefined);
+	const running = active
+		? ` · ${workingFrames[Math.floor(Date.now() / spinnerMs) % workingFrames.length]} ${active.label ?? "Thinking…"}`
+		: "";
+	const glyph = t.fg("dim", open ? "−" : "+");
+	const full = ` ${label}${failure}${running}`;
+	if (visibleWidth(full) + 1 <= width)
+		return `${glyph} ${t.bold(t.fg("muted", label))}${t.fg("error", failure)}${themeVar("cyan", "accent")(running, t)}`;
+	const room = width - 1 - visibleWidth(failure);
+	if (room < 1) return `${glyph}${t.fg("error", failure)}`;
+	const content = ` ${label}${running}`;
+	const cut = truncateToWidth(content, room, "…");
+	const labelWidth = visibleWidth(` ${label}`);
+	if (visibleWidth(cut) <= labelWidth)
+		return `${glyph}${t.bold(t.fg("muted", cut))}${t.fg("error", failure)}`;
+	const head = ` ${label}`;
+	const tailWidth = Math.max(0, room - labelWidth);
+	let tail = truncateToWidth(running, tailWidth, "…");
+	const priorEllipsis = running.indexOf("…");
+	if (
+		visibleWidth(running) > tailWidth &&
+		priorEllipsis >= 0 &&
+		visibleWidth(running.slice(0, priorEllipsis + 1)) < tailWidth
+	)
+		tail = running.slice(0, priorEllipsis + 1);
+	return `${glyph}${t.bold(t.fg("muted", head))}${t.fg("error", failure)}${themeVar("cyan", "accent")(tail, t)}`;
 }
 
-function header(members: Seg[], key: object, indent: Indent): Component {
+function header(
+	members: Seg[],
+	key: object,
+	ordinal: number,
+	indent: Indent,
+): Component {
+	const isOpen = () => expandedGroups.get(key)?.has(ordinal) ?? false;
 	return {
 		render(width: number) {
 			const { left, width: room } = indent(width);
-			return [`${" ".repeat(left)}${groupLabel(members, Math.max(1, room))}`];
+			return [
+				`${" ".repeat(left)}${groupLabel(members, Math.max(1, room), isOpen())}`,
+			];
 		},
 		invalidate() {},
 		handleMouse(event) {
 			if (event.type !== "click" || event.button !== "left") return undefined;
-			if (expandedGroups.has(key)) expandedGroups.delete(key);
-			else expandedGroups.add(key);
+			let open = expandedGroups.get(key);
+			if (!open) {
+				open = new Set();
+				expandedGroups.set(key, open);
+			}
+			if (open.has(ordinal)) open.delete(ordinal);
+			else open.add(ordinal);
 			return { handled: true };
 		},
 	};
@@ -420,7 +460,16 @@ function renderChat(
 		segs.push(...segments(child, lines));
 	}
 	const items = segs.filter((seg) => seg.role !== "gap");
+	const ordinals = new Map<Seg, number>();
+	const counts = new Map<Component, number>();
+	for (const seg of segs)
+		if (seg.clickable) {
+			const count = counts.get(seg.child) ?? 0;
+			ordinals.set(seg, count);
+			counts.set(seg.child, count + 1);
+		}
 	const hidden = new Set<Seg>();
+	const members = new Set<Seg>();
 	const headers = new Map<Seg, Component>();
 	for (const span of spans(items)) {
 		const first = items[span.start];
@@ -429,11 +478,26 @@ function renderChat(
 			header(
 				span.members.map((k) => items[k]),
 				first.child,
+				ordinals.get(first) ?? 0,
 				indent,
 			),
 		);
-		if (!expandedGroups.has(first.child))
+		if (!expandedGroups.get(first.child)?.has(ordinals.get(first) ?? 0))
 			for (const k of span.claimed) hidden.add(items[k]);
+		else for (const k of span.members) members.add(items[k]);
+	}
+	const latestThought = items.findLast(
+		(seg) => seg.role === "thought" && !seg.open && !hidden.has(seg),
+	);
+	for (const seg of items) {
+		if (!seg.thoughtRegion) continue;
+		const thought = thoughts.get(seg.thoughtRegion);
+		if (!thought?.setHint?.(seg === latestThought) || hidden.has(seg)) continue;
+		const lines = [...(rendered.get(seg.child) ?? [])];
+		const refreshed = seg.thoughtRegion.render(width);
+		if (refreshed.length !== seg.to - seg.from) continue;
+		lines.splice(seg.from, refreshed.length, ...refreshed);
+		rendered.set(seg.child, lines);
 	}
 	const before: (boolean | undefined)[] = [];
 	const after: (boolean | undefined)[] = [];
@@ -466,20 +530,24 @@ function renderChat(
 			ordinal: ordinals.get(seg) ?? 0,
 			kind,
 		});
-	const ordinals = new Map<Seg, number>();
-	const counts = new Map<Component, number>();
-	for (const seg of segs)
-		if (seg.clickable) {
-			const count = counts.get(seg.child) ?? 0;
-			ordinals.set(seg, count);
-			counts.set(seg.child, count + 1);
-		}
 	const bodies = new Set<number>();
 	let carry = "";
 	let last: { child: Component; next: number } | undefined;
 	const emit = (seg: Seg) => {
-		const all = rendered.get(seg.child) ?? [];
-		const part = all.slice(seg.from, seg.to);
+		const nested = members.has(seg);
+		const thoughtLines =
+			nested && seg.thoughtRegion
+				? seg.thoughtRegion.render(Math.max(1, width - 2))
+				: undefined;
+		const all =
+			nested && seg.role === "tool"
+				? seg.child.render(Math.max(1, width - 2))
+				: (rendered.get(seg.child) ?? []);
+		const part = thoughtLines
+			? [...thoughtLines]
+			: nested && seg.role === "tool"
+				? all.slice(seg.from)
+				: all.slice(seg.from, seg.to);
 		part[0] = carry + part[0];
 		carry = "";
 		if (seg.clickable) {
@@ -487,14 +555,41 @@ function renderChat(
 			if (seg.open && seg.role === "tool")
 				for (let i = 1; i < part.length; i++) bodies.add(lines.length + i);
 		}
-		lines.push(...part);
+		lines.push(
+			...part.map((line) =>
+				nested ? truncateToWidth(`  ${line}`, width, "") : line,
+			),
+		);
 		const entry = mouse.at(-1);
-		if (entry && last?.child === seg.child && last.next === seg.from)
+		if (!nested && entry && last?.child === seg.child && last.next === seg.from)
 			entry.height += part.length;
 		else
 			mouse.push({
-				component:
-					seg.from === 0 ? seg.child : shifted(seg.child, seg.from, all.length),
+				component: nested
+					? {
+							render: () => [],
+							invalidate() {},
+							handleMouse: (event) =>
+								seg.thoughtRegion
+									? seg.thoughtRegion.handleMouse?.({
+											...event,
+											x: Math.max(0, event.x - 2),
+											width: Math.max(1, width - 2),
+											height: part.length,
+										})
+									: seg.child.handleMouse?.({
+											...event,
+											x: Math.max(
+												narrowScreen() ? 0 : indent(width).left,
+												event.x - 2,
+											),
+											y: event.y + seg.from,
+											height: all.length,
+										}),
+						}
+					: seg.from === 0
+						? seg.child
+						: shifted(seg.child, seg.from, all.length),
 				height: part.length,
 			});
 		last = { child: seg.child, next: seg.to };
@@ -518,8 +613,8 @@ function renderChat(
 	return { lines, mouse, heads, bodies };
 }
 
-function pointAt(line: string) {
-	const at = line.search(/[◆◇◈]/);
+function pointAt(line: string, kind: Head["kind"]) {
+	const at = line.search(kind === "group" ? /[+−]/ : /[◆◇◈]/);
 	if (at < 0) return line;
 	return `${line.slice(0, at)}${theme().fg("accent", "▸")}${line.slice(at + 1)}`;
 }
@@ -614,19 +709,21 @@ export const transcriptCursor = {
 		if (entering) for (const listener of cursorListeners) listener();
 		return true;
 	},
-	toggle() {
+	toggle(rowsOnly = false) {
 		const view = current && views.get(current);
 		if (!current || !view) return false;
-		const line = view.heads[cursorAt(current)]?.row;
+		const selectedHead = view.heads[cursorAt(current)];
+		if (rowsOnly && selectedHead?.kind === "group") return false;
+		const line = selectedHead?.row;
 		if (line === undefined) return false;
 		const result = view.targets[line]?.component.handleMouse?.({
 			type: "click",
 			button: "left",
-			x: view.margin.left,
+			x: view.margin.left + (selectedHead?.kind === "row" ? 2 : 0),
 			y: 0,
 			width: view.width,
 			height: 1,
-			screenX: view.margin.left,
+			screenX: view.margin.left + (selectedHead?.kind === "row" ? 2 : 0),
 			screenY: 0,
 			shift: false,
 			alt: false,
@@ -689,8 +786,18 @@ export function patchChat(
 			const cursor = heads[cursorAt(container)]?.row;
 			const paint = narrowScreen() ? margin.left + margin.width : width;
 			return chat.lines.map((line, i) => {
-				if (i === cursor) return selected(pointAt(line), paint);
-				return i === point && chat.heads.has(point) ? pointAt(line) : line;
+				if (i === cursor)
+					return selected(
+						pointAt(line, chat.heads.get(i)?.kind ?? "row"),
+						chat.heads.get(i)?.kind === "group" &&
+							/failed/.test(line) &&
+							visibleWidth(line) > paint
+							? visibleWidth(line)
+							: paint,
+					);
+				return i === point && chat.heads.has(point)
+					? pointAt(line, chat.heads.get(i)?.kind ?? "row")
+					: line;
 			});
 		} catch {
 			delete (target as Partial<typeof target>).render;

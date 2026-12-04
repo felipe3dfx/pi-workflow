@@ -146,8 +146,9 @@ class ChromeEditor extends CustomEditor {
 			data === "j"
 		)
 			return transcriptCursor.move(1);
-		if (matchesKey(data, Key.enter) || matchesKey(data, Key.space))
-			return transcriptCursor.toggle() || true;
+		if (matchesKey(data, Key.space))
+			return transcriptCursor.toggle(true) || true;
+		if (matchesKey(data, Key.enter)) return transcriptCursor.toggle() || true;
 		transcriptCursor.leave();
 		return matchesKey(data, Key.escape);
 	}
