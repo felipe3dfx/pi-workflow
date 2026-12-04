@@ -106,7 +106,7 @@ The advisor starts every answer with one verdict line, `Verdict: proceed|conditi
 - Running: no body rows.
 - Done: the body rows are the body's rendered Markdown lines. Collapsed, a body of more than four lines shows its first three lines and, at wide widths, a dim `… N more lines`, where N counts hidden body lines; narrow, the tail under [Expansion and metadata](#expansion-and-metadata-d11-d16-d19) takes that row's place, as today. A body of four lines or fewer shows whole. A verdict-only answer has no body rows while collapsed.
 - Failed, stopped, refused: today's text and tone (reason in `error`; stopped and refused text in `dim`), always visible, under the bar.
-- A fenced code block inside the advice keeps its own `▎` rail inside the bar (`▌ ▎`); this nesting is accepted (D3).
+- A fenced code block inside the advice keeps today's rows (fences and indent) inside the `▌` bar, with no `▎` rail (D3).
 
 ### Expansion and metadata (D11, D16, D19)
 
