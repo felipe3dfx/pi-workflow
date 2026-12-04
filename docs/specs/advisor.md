@@ -23,7 +23,7 @@ Add the `Advisor` harness capability (GLOSSARY "Advisor"; ADR 0030). While it is
 4. As the parent session, I want to consult the advisor without arguments, so that it sees what I see without my summarizing it.
 5. As the parent session, I want guidance with the tool on when to consult, so that I call it at the moments it helps.
 6. As the parent session in `orchestrator`, I want consulting the advisor to remain mine, so that the Delegation mode instruction does not forbid it.
-7. As the operator, I want each consultation shown as a distinct advisor card with its model, elapsed time, and a preview, so that I can read the advice without it looking like a child conversation.
+7. As the operator, I want each consultation shown as a distinct advisor card with its Advisor verdict, elapsed time, and a preview, and the model visible when expanded, so that I can read the advice without it looking like a child conversation.
 8. As the operator, I want every failure shown as a readable failed, stopped, or refused card, so that a consultation never blocks the session.
 9. As the operator, I want the advisor's cost to count toward the session, so that its usage is visible where the rest is.
 
@@ -99,6 +99,7 @@ MANDATORY (D6): the advisor's instructions are fixed and harness-owned; they are
 - When the approach is sound, it says so explicitly instead of inventing concerns.
 - The parent decides what to adopt; the advice is input, not a command.
 - The answer is Markdown.
+- The first line of every answer is `Verdict: <tone> — <short verdict>`, where the tone is `proceed`, `conditions`, or `stop` and the short verdict is brief and in the language the advisor answers in (`docs/specs/advisor-verdict-card.md` SD1). No language rule is added.
 
 ### Tool definition and guidance (intent)
 
@@ -109,7 +110,7 @@ MANDATORY (D6): the advisor's instructions are fixed and harness-owned; they are
 
 SD7 resolves "`execute` always returning details" and SD8 "reconciling UI contract v1 C4 failure kinds with scenario 10".
 
-- SD7, MANDATORY (scenario 9 "the model always shows when `execute` was reached"; contract v1 C4 and R2): once `execute` has read a well-formed advisor model file, every update and result it returns carries `details` with `model` (`provider/id`) and `thinking`. Before the model call, `execute` sends one partial update carrying those details, so the running card appears at once. Carve-out, the only behavior possible: the `no-model` failure has no model to show, so its card has no model. Paths Pi finalizes before `execute` (a blocked or unknown call) show no model either (review FE2-7).
+- SD7, MANDATORY (scenario 9 "the model always shows when `execute` was reached"; contract v1 C4 and R2): once `execute` has read a well-formed advisor model file, every update and result it returns carries `details` with `model` (`provider/id`) and `thinking`. Before the model call, `execute` sends one partial update carrying those details, so the running card appears at once. Carve-out, the only behavior possible: the `no-model` failure has no model to show, so its card has no model. Paths Pi finalizes before `execute` (a blocked or unknown call) show no model either (review FE2-7). Scoped by [`docs/specs/advisor-verdict-card.md`](advisor-verdict-card.md): `details` still carry the model; the rich card shows it only when expanded, in finished states.
 - SD8, MANDATORY (D5, scenario 10, scenario 11; scenario 10 replaces contract v1's overflow line; contract Q2 makes empty advice a failure): each outcome maps to one failure kind, one card state, and one text. Texts pass through the harness's terminal-safe helpers. Every failure is non-blocking.
 
 | Outcome | `details.failure` | Tool error | Card | Text |
@@ -130,13 +131,13 @@ SD7 resolves "`execute` always returning details" and SD8 "reconciling UI contra
 
 MANDATORY (D10, scenario 9): the card's observable behavior follows approved UI contract v1 (header H1–H7, states S0, S1, S3–S5, S7–S10, family F1–F2, hostile input), with these changes recorded by the brief: S6 (done, empty) is replaced by the `empty` failure; the overflow failure text is replaced as in SD8; S9 covers only the scenario 11 refusal; "the model always shows" is scoped by SD7. In summary:
 
-- Header `◇ Advisor[ <state word>]  <elapsed> · <model> (<thinking>)` with the expand hint at the right when it fits. `◇` is cyan while running, accent when done, error when failed, dim when stopped or refused. State words: `consulting…`, none, `failed`, `stopped`, `refused`. Elapsed is absent while running. The model always shows, collapsed too, without its first provider segment. Narrow widths drop the hint, then shorten the model id with a middle `…` (minimum 10 columns, keeping ` (thinking)`), then truncate.
-- Done: the first 3 rendered Markdown lines and a dim `… N more lines`; advice of 4 or fewer rendered lines shows whole with no hint. It expands with Pi's tool expand key, a click on the header, or the transcript cursor; it collapses the same way.
+- Head `◆ Advisor · <slot>` with the elapsed time right-aligned; the slot is the short verdict on a parsed done card, else the state word (`consulting…`, `failed`, `stopped`, `refused`). The glyph and short verdict take the verdict tone's color (`success`, `warning`, `error`; fallback `accent`); other states keep their state colors. Elapsed is absent while running. No model, thinking level, or expand hint in the head; an over-long head is cut by the D20 truncation order. The model shows only in the metadata row of an expanded finished card. Head, colors, truncation, body, hint, and expansion rules: [`docs/specs/advisor-verdict-card.md`](advisor-verdict-card.md).
+- Done: the first 3 rendered Markdown lines and a dim `… N more lines` carrying the `(<key> to expand)` hint; a body of 4 or fewer rendered lines shows whole with no hint. It expands with Pi's tool expand key, a click on the head, or the transcript cursor; it collapses the same way. Body, bar, hint, and expansion rules: [`docs/specs/advisor-verdict-card.md`](advisor-verdict-card.md).
 - Failed: the reason in error color under the header, always visible. Stopped and refused: their dim text.
 - Model, thinking, and advice are made terminal-safe. Every line fits its width.
-- MANDATORY (D10, contract F3): the transcript cursor and hover marker recognize the `◇` glyph (`chrome-groups` `pointAt`), so cursor navigation marks advisor cards as it marks `◆` and `◈` heads.
+- MANDATORY (D10, contract F3): the transcript cursor and hover marker recognize the `◆` and `◈` glyphs (`chrome-groups` `pointAt`); `◇` is no longer recognized or rendered ([`docs/specs/advisor-verdict-card.md`](advisor-verdict-card.md), D17).
 - SD9, MANDATORY (contract P1, D11): the card paints rich only while `advisor` is seated in the message stream; unseated, past cards fall back to plain text with the glyph removed (contract S10). Child cards keep their own `child-session` seat and behavior unchanged.
-- SD10, RECOMMENDATION (brief shared capabilities; review C18, FE2-8): build the card from the child-result card family's frame, body, and fallback helpers, parameterized by seat and by the glyph the plain fallback strips, instead of copying them. Reason: one visual language for the family (ADR 0009, Shell owns visual language) and locality for its fixes. Necessity: today those helpers hard-code the `child-session` seat and the `◆` glyph. Subagent and Parent cards must render byte-identically after the change.
+- SD10, RECOMMENDATION (brief shared capabilities; review C18, FE2-8): build the card from the child-result card family's frame, body, and fallback helpers, parameterized by seat and by the glyph the plain fallback strips, instead of copying them. Reason: one visual language for the family (ADR 0009, Shell owns visual language) and locality for its fixes. Necessity: today those helpers hard-code the `child-session` seat and the `◆` glyph. Subagent and Parent cards must render byte-identically after the change. The advisor's head and `▌` bar diverge from the family by decision; child cards stay byte-identical ([`docs/specs/advisor-verdict-card.md`](advisor-verdict-card.md), D3, critique I2).
 - Not required (review SP2-2): contract S2 (a partial without details) and the missing-details invalid paths (states 18 and 19). SD7 makes this `execute` never produce them; a defensive render is allowed but needs no dedicated test.
 - RECOMMENDATION (contract C0–C4, mechanism, `reference-only`; evidence: the prototype rendered every state with these mechanisms in the real Pi host; reason: they reuse Pi's row expansion, click, and cursor instead of adding card state; necessity: none beyond the observable behavior above): `renderShell: "self"`, a hidden `renderCall`, Pi's per-row tool expansion rather than a card-owned map, elapsed from Pi's `durationMs`, and model and thinking also kept from the partial in render state.
 
@@ -166,7 +167,7 @@ Tests follow `node --test test/*.test.mjs` and the shared helpers in `test/suppo
 - Regression guard, `/workflow:models` (R3): the existing model-profiles editor and command tests pass unchanged.
 - Seam, offer: the fake parent's registered `tools` and their exposure across session start, seating changes, and saves. Cases: seated without a file, not offered; seated with a well-formed file, offered; ill-formed file, not offered; unseated, withdrawn; an outside edit does not change the offer until the next evaluation.
 - Seam, consultation: a real parent session (`realParent`) whose advisor model is served by `modelEndpoint` (or the faux provider), recording each request body. Cases: the advisor request has the fixed instructions as system prompt, carries the parent's request-time system prompt including the `orchestrator` Delegation mode section, and declares no tools; a tool result longer than 2,000 characters appears whole; the compaction summary, earlier tool calls with arguments, and the issuing assistant message's text appear, and the advisor's own call appears without a result; the advice returns as the tool result with `details` model and thinking and with the advisor's `usage`. Failure cases, one per SD8 row: refusal after unseating with `isError` false; file removed by an outside edit; model not available; thinking not supported; provider error; a context-overflow failure carrying the hint and no token counts; empty answer; abort while running. `modelEndpoint` always answers with status 200 today, so it must be extended to script an error and an overflow response (or the faux provider used for them), with its `test/support/README.md` row updated.
-- Seam, card: the tool's result renderer hosted as Pi hosts it, as the child-result card and chrome-groups tests do. Cases: running header with model before any advice; done collapsed preview with `… N more lines`; short advice with no hint; expanded Markdown; failed, stopped, and refused states with their texts; `no-model` failure with no model; narrow-width shortening and every line within width; hostile model id and advice neutralized; the cursor and hover marker on a `◇` head; plain fallback with the glyph removed when `advisor` is unseated; Subagent and Parent cards unchanged.
+- Seam, card: the tool's result renderer hosted as Pi hosts it, as the child-result card and chrome-groups tests do. Cases: see the Testing decisions of [`docs/specs/advisor-verdict-card.md`](advisor-verdict-card.md); plain fallback with the glyph removed when `advisor` is unseated; Subagent and Parent cards unchanged.
 - Seam, Delegation mode: the parent system prompt in `orchestrator` includes the advisor item exactly while the tool is offered.
 - Seam, children: the tool lists a child receives (`workerTools`, `spawnedTools`) never include `advisor`.
 - Seam, contextual host: an `advisor` call is not classified and delivers a `kind: "exempt"` audit decision; a same-name tool with another schema object is not exempt.
@@ -179,7 +180,7 @@ For implementation and ticket slicing:
 
 - `/workflow:models` behaves identically after the picker extraction; the picker holds no profile state (D16, R3).
 - Subagent and Parent cards render identically after the card helpers are parameterized; their seat stays `child-session` (SD9, SD10).
-- `pointAt` keeps marking `◆` and `◈` heads; it only gains `◇` (D10).
+- `pointAt` marks `◆` and `◈` heads; it does not recognize `◇` (D17 of [`docs/specs/advisor-verdict-card.md`](advisor-verdict-card.md)).
 - `readSelection` tolerance covers the advisor alone; every other refusal reason is unchanged (ADR 0030; SP3 rejected).
 - The selection format, `planApply`, seating, setup, MCP alignment, and default settings keep their semantics; the advisor row is one more capability toggle (ADR 0009).
 - The offer depends only on the seat and the file; no catalog, auth, or file watcher is added (D15; review SP3-1).
@@ -249,7 +250,7 @@ Functional decisions from the brief, preserved:
 | D8 | Context is the parent's current context; overflow is an error, never truncation | developer | conversation 2026-11-20 | accepted; refined by D8b |
 | D8b | Context is a text projection without truncation plus the request-time system prompt (scenario 8); overflow is a provider error, not detected ahead of the call | developer | critique FE1 and SP5, 2026-11-20; Claude Code `advisor_20260301` is Anthropic-only with encrypted advice; pi-advisor projects to capped text | accepted |
 | D9 | No bundled skill | developer | conversation 2026-11-20; pi-advisor `skills/pi-advisor-flow` is a configuration help guide; GLOSSARY "Engineering skills" | accepted |
-| D10 | The advisor has its own card in the message stream, per approved UI contract v1, including the `chrome-groups` `pointAt` change for `◇` | developer | conversation 2026-11-20; prototype `93c0b5e` | accepted |
+| D10 | The advisor has its own card in the message stream, per approved UI contract v1, including the `chrome-groups` `pointAt` change for `◇` (`pointAt` no longer recognizes `◇`; superseded by D17 of advisor-verdict-card) | developer | conversation 2026-11-20; prototype `93c0b5e` | accepted |
 | D11 | The capability declares the `overlay` and `message-stream` places | developer | critique FE3, 2026-11-20 | accepted |
 | D12 | No `/workflow:status` line | developer | critique SP4, 2026-11-20 | accepted |
 | D13 | Choosing the thinking level saves at once; no save step or discard prompt | developer | critique SP7, 2026-11-20 | accepted |
@@ -271,7 +272,7 @@ Specification decisions added during synthesis (no functional change; resolver: 
 | SD6 | Parent prompt and projection as delimited review material in one user message | RECOMMENDATION | captured prompt carries the parent's advisor guidance (FE2-10) |
 | SD7 | `details` with model and thinking on every update and result after a well-formed read; one partial before the call; `no-model` carve-out | MANDATORY (scenario 9, contract C4) | `execute` always returning details (FE2-7, SP2-2) |
 | SD8 | Failure kinds, card states, and texts table | MANDATORY (D5, scenarios 10–11) | C4 kinds vs scenario 10 (NC3-3, FE2-9) |
-| SD9 | Card seat `advisor`/`message-stream`; plain fallback strips `◇` | MANDATORY (P1, D11) | fallback seat and `◇` in `plainHead` (FE2-8) |
+| SD9 | Card seat `advisor`/`message-stream`; the plain fallback strips `◆` and keeps today's text | MANDATORY (P1, D11) | fallback seat and `◇` in `plainHead` (FE2-8) |
 | SD10 | Card built from parameterized family helpers | RECOMMENDATION | FE2-8, C18 |
 | SD11 | One deep advisor module behind a small interface | RECOMMENDATION | structure |
 | SD12 | Picker module free of profile and advisor state | RECOMMENDATION | D16, R3 |

@@ -55,7 +55,7 @@ Source of every row: this pi session, 2026-12-03 (prototype contract v2, "Decisi
 | D12 | v1 scope is the core: child result cards, runtime notices, advisor card, `ctrl+o`, `ctrl+t` stay as today | user | confirmed | v1 `↳` child line, notice lines, G5, G7, G8, G9, G10 in v1 |
 | D13 | Deferred features F-A (G8, G9, output contract) and F-B (G1, G5, G7, G10) | user | confirmed | — |
 | D14 | Consecutive thinking blocks in one message count as one thought | feature (derived from today's `ThinkingHeader`) | confirmed; exercised in the mock (C7) | — |
-| D15 | `pointAt` recognizes `+`/`−` on run lines; `◆◇◈` unchanged | feature (critique C2) | confirmed | — |
+| D15 | `pointAt` recognizes `+`/`−` on run lines; `◆◈` unchanged (`◇` removed by `advisor-verdict-card`, D17) | feature (critique C2) | confirmed | — |
 | D16 | The open state of a work run is independent of native `ctrl+o`/`ctrl+t`; neither opens or closes a work run; members of a closed work run stay hidden | user (derived by the parent from D1 and D6, then confirmed) | user-confirmed | `transparent` step; tests `:241`, `:305` |
 | D17 | Truncation cuts the run line once with a single `…`, never cutting the glyph or ` · N failed`; the running suffix is ` · <spinner> <active member's compact row label>` (C10) | user | confirmed | staged cut, 20-column floor, present-verb table |
 | D18 | The folded sequence is a "work run" and its line is a "run line"; "group" is not the contract term; code identifiers keep their names (C8) | user | confirmed; glossary registered with this specification | contract terms "group", "run", "summary line" |
@@ -104,21 +104,21 @@ Corrections C13, C14, C16, C17, C19, C20, C21, and C22 (critique run 2) derive f
 
 ### Native keys (D16)
 
-- `ctrl+o` and `ctrl+t` keep Pi's native behavior. `ctrl+o` toggles every tool row's detail and every card that responds to it today (advisor, child result, runtime notice, compaction). `ctrl+t` toggles every thought's body.
+- `ctrl+o` and `ctrl+t` keep Pi's native behavior. `ctrl+o` toggles every tool row's detail and every card that responds to it today (advisor, child result, runtime notice, compaction) as of the #434 delivery; the advisor card follows [`docs/specs/advisor-verdict-card.md`](advisor-verdict-card.md). `ctrl+t` toggles every thought's body.
 - Neither key opens or closes a work run. Members of a closed work run stay hidden behind its run line whatever their expanded state; opening the work run shows each member in the state the keys or its own click left. An expanded tool row or an open thought no longer escapes its work run.
 - The `(ctrl+t to expand)` hint goes only on the latest collapsed thought that is visible. A thought inside a closed work run is not visible and does not take the hint (C22).
 
 ### Cursor (D11, D15)
 
 - The transcript cursor steps through heads in order. While a work run is open, its member rows are cursor stops too. Enter toggles the stop under the cursor. No key binding is added.
-- The cursor and hover marker replace a head's first glyph with `▸` in `accent`. The set `◆◇◈` is unchanged. On a run-line head the leading `+` or `−` is also recognized, and only there: a `+` or `−` inside other text is never replaced.
+- The cursor and hover marker replace a head's first glyph with `▸` in `accent`. The set `◆◈` is unchanged (`◇` removed by `docs/specs/advisor-verdict-card.md`, D17). On a run-line head the leading `+` or `−` is also recognized, and only there: a `+` or `−` inside other text is never replaced.
 
 ### Falsifiers
 
 The implementation is wrong if any of these is observed (contract v2, "Falsifiers"):
 
 1. A closed work run that renders zero or more than one run line, including one split by an assistant-message boundary.
-2. A breaker hidden inside a work run or counted in a run line; a child result, runtime notice, or advisor card that renders differently from today.
+2. A breaker hidden inside a work run or counted in a run line; a child result, runtime notice, or advisor card that renders differently from today (scoped to the #434 delivery; the advisor card follows [`docs/specs/advisor-verdict-card.md`](advisor-verdict-card.md)).
 3. Two consecutive thinking blocks in one assistant message counted as two thoughts.
 4. A failure missing from the closed run line; a closed run line that shows a duration.
 5. A running work run that auto-expands, or whose running suffix differs from the shared label of its active member's row (a `codemode` suffix other than `Run script …`; a thought suffix carrying title, duration, or hint).
@@ -129,7 +129,7 @@ The implementation is wrong if any of these is observed (contract v2, "Falsifier
 10. A member that cannot be reached within two clicks or two Enters.
 11. A closed work run whose glyph is not `+`, or an open one whose glyph is not `−`.
 12. A `ctrl+o` or `ctrl+t` that opens or closes a work run, or shows a member of a closed work run.
-13. A cursor on a run line that leaves its `+`/`−` unmarked; a cursor that changes how `◆`, `◇`, or `◈` heads are marked today.
+13. A cursor on a run line that leaves its `+`/`−` unmarked; a cursor that changes how `◆` or `◈` heads are marked today.
 
 ## Implementation decisions
 
@@ -147,11 +147,11 @@ Terms follow the `codebase-design` vocabulary: module, interface, implementation
 | SD5 | The open state is keyed by the first member's (component, ordinal), not the component alone, and stays in the shared slot so a reloaded module instance keeps it | `expandedGroups` is a `WeakSet<object>` keyed by `first.child` (:83, :435); thought segments split one `AssistantMessageComponent`; `Head` already carries `component` and `ordinal` (:161–166); the shared slot (`slots[SHARED]`, :95) and test `:361` keep state across reloads | Falsifier 7; today two work runs in one message would share the key | **Mandatory** (C22) |
 | SD5a | Keep the key weak on the component (for example a weak map from component to open ordinals) | Today's `WeakSet` releases the state with the component | Preserves today's memory behavior | Recommendation |
 | SD6 | `renderChat` and the `header` component render one run line per work run, toggled by click or Enter, independent of `tool.expanded`; an open work run emits its member rows as heads (cursor stops) | `renderChat` hides `span.claimed` unless the group is open (:435); heads are emitted per row or group (`Head["kind"]`, :165) | D11, D16; members must be stops for keyboard reachability (falsifier 10) | **Mandatory** (D11, D16) |
-| SD7 | `pointAt` receives the head kind and matches `+`/`−` only for run-line heads; `◆◇◈` unchanged | `pointAt` (:521) searches `[◆◇◈]` anywhere in the line | A bare `+`/`−` search would mark diff or text characters (D15); falsifier 13 | **Mandatory** (D15, C22) |
+| SD7 | `pointAt` receives the head kind and matches `+`/`−` only for run-line heads; `◆◈` unchanged | `pointAt` (:521) searches `[◆◇◈]` anywhere in the line | A bare `+`/`−` search would mark diff or text characters (D15); falsifier 13 | **Mandatory** (D15, C22) |
 | SD8 | The `(ctrl+t to expand)` hint is decided among visible thoughts only, and the decision is correct within the same render, not one frame later | `shared.latestCollapsed` is set while assistant content is built (`chrome-messages.ts:604–610`) and read lazily by the header's `hint()` (:611–617) during `child.render`, which `renderChat` calls before it partitions (`chrome-groups.ts:416–423`) | Falsifier 8. The ordering means visibility is unknown when the hint renders today; the implementation must resolve the order | **Mandatory** (C22) |
 | SD8a | Resolve SD8 inside `renderChat`: after partitioning, select the latest collapsed thought outside closed work runs, publish it to the shared slot the header's `hint()` reads, and re-render only a header whose hint changed, re-measuring its lines | Same evidence | Keeps the decision in the module that knows visibility; avoids a second full render | Recommendation |
 | SD9 | `ThinkingHeader` keeps today's rendering and appears only as a member row of an open work run; `markThought` keeps marking one region per thinking run | `chrome-messages.ts:429`, `:630` | D8, D14; `test/chrome-messages.test.mjs` header tests stay valid | **Mandatory** (contract implementation boundary) |
-| SD10 | No change to `advisor-card.ts`, `advisor.ts`, `child-result-card.ts`, `runtime-notice-card.ts`, or the `ctrl+o`/`ctrl+t` bindings | Contract implementation boundary | D12 keeps breakers and keys as today | **Mandatory** (D12, D16) |
+| SD10 | In the #434 delivery, no change to `advisor-card.ts`, `advisor.ts`, `child-result-card.ts`, `runtime-notice-card.ts`, or the `ctrl+o`/`ctrl+t` bindings | Contract implementation boundary | D12 keeps breakers and keys as today; the advisor card follows [`docs/specs/advisor-verdict-card.md`](advisor-verdict-card.md) | **Mandatory** (D12, D16) |
 
 ## Shared-capability invariants
 
@@ -164,9 +164,9 @@ For implementation and ticket slicing. A ticket that touches a capability keeps 
 | Run line (SD4) | Glyph and ` · N failed` never cut; no duration; nouns from today's `toolKind` mapping. |
 | Open state (SD5) | Keyed by (component, ordinal); survives re-renders and module reloads; changed only by click or Enter on the run line. |
 | Native keys (D16) | `ctrl+o`/`ctrl+t` keep Pi's behavior and never change a work run's open state. |
-| Cursor and `pointAt` (SD6, SD7) | Members of open work runs are stops; `◆◇◈` marking unchanged; `+`/`−` matched only on run-line heads. |
+| Cursor and `pointAt` (SD6, SD7) | Members of open work runs are stops; `◆◈` marking unchanged; `+`/`−` matched only on run-line heads. |
 | Thought hint (SD8) | Only the latest visible collapsed thought carries `(ctrl+t to expand)`, in the same render. |
-| Breaker cards (SD10) | Advisor, child result and question, runtime notice, compaction, and operator question renderings are byte-identical to today. |
+| Breaker cards (SD10) | Advisor, child result and question, runtime notice, compaction, and operator question renderings are byte-identical to today in the #434 delivery; the advisor card follows [`docs/specs/advisor-verdict-card.md`](advisor-verdict-card.md). |
 | Narrow lane (NS-05, NS-14) | The run line's mark sits in the 2-column glyph lane below 60 columns; mouse offsets reach the run line and member rows as they reach today's rows. |
 | Wide golden | `test/fixtures/wide-render.json` is regenerated once, from the implementation, and only for entries whose bytes change. |
 
@@ -189,7 +189,7 @@ Tests assert observable rendered output, mouse routing, and key handling at the 
 - `:738`, `:1016`, `:1046`, `:1102` narrow `◈` group label and lone `◆ Thought` text (the lane and mouse behavior they test stands).
 - `:959` golden "at 60 and 100 terminal columns the transcript renders the base's bytes": `test/fixtures/wide-render.json` is regenerated: the `transcript` entry, plus `stamp` and `markdown` if their bytes change because they hold tool or thinking rows. `test/chrome.test.mjs:1097` reads the same file for the status row, whose bytes do not change (C19).
 
-These keep their intent with new fixtures, because a lone tool row or thought now sits behind a `+` run line that must be opened first: `:453`, `:471`, `:492`, `:509`, `:605`, `:628`, `:662`, `:755`, `:848`, `:1005`, `:1077`. `:544` (advisor `◇` pointer) keeps its assertion but opens the work run around its `bash` row.
+These keep their intent with new fixtures, because a lone tool row or thought now sits behind a `+` run line that must be opened first: `:453`, `:471`, `:492`, `:509`, `:605`, `:628`, `:662`, `:755`, `:848`, `:1005`, `:1077`. `:544` (advisor `◇` pointer, scoped to the #434 delivery; the advisor card and its `◆` pointer follow `docs/specs/advisor-verdict-card.md`) keeps its assertion but opens the work run around its `bash` row.
 
 Not replaced: `test/chrome-messages.test.mjs` (`:296`, `:318`, `:386`, `:409`, `:685` render `AssistantMessageComponent` directly; the header is unchanged as a member row) and `test/advisor-card.test.mjs`.
 
@@ -202,7 +202,7 @@ Not replaced: `test/chrome-messages.test.mjs` (`:296`, `:318`, `:386`, `:409`, `
 - Expansion: click and Enter toggle `+`/`−` (F11); every member's detail reachable in two clicks and two Enters (F10); two work runs in one assistant message keep separate open states, and an open state survives growth and a module reload (F7).
 - Native keys: `ctrl+o` and `ctrl+t` leave every run line's glyph and open state unchanged and show no member of a closed work run; opening it afterward shows members in the state the keys left (F12).
 - Hint: with the latest collapsed thought inside a closed work run, the hint lands on the latest visible collapsed thought in the same render, and moves when that work run opens (F8).
-- Cursor: members of an open work run are stops; the cursor marks `+`/`−` with `▸` on run lines only, leaves a `+` or `−` inside text alone, and marks `◆◇◈` heads as today (F13).
+- Cursor: members of an open work run are stops; the cursor marks `+`/`−` with `▸` on run lines only, leaves a `+` or `−` inside text alone, and marks `◆◈` heads as today (F13).
 - Narrow: below 60 columns the run line's mark is in the lane and a click on its last content cell toggles it (NS-05, NS-14 lane, mouse offsets).
 - Gate: `npm run check` on each implementation head.
 
@@ -226,7 +226,7 @@ Stale in feature briefs (history, not specifications; no edit required): `docs/f
 ### Not superseded
 
 - `docs/adr/0006-harness-owns-compact-tool-rendering.md:9`: tool rows stay compact, one line closed, with the thick bar open, and Pi's global expand still opens and closes them. The ADR does not govern folding; today's `chrome-groups.ts` already folds thoughts into groups.
-- `docs/specs/advisor.md:133–137`, `:182`, `:220` (R5): the advisor card, its `◇` pointer, and `ctrl+o` expanding it stay as today; `pointAt` keeps `◆◇◈`. The `+`/`−` addition is separate (D15). Deferred to F-A.
+- `docs/specs/advisor.md:133–137`, `:182`, `:220` (R5): the advisor card, its `◇` pointer, and `ctrl+o` expanding it stay as today in the #434 delivery (the card and its `◆` pointer follow `docs/specs/advisor-verdict-card.md`); `pointAt` keeps `◆◈`. The `+`/`−` addition is separate (D15). Deferred to F-A.
 - `docs/specs/narrow-screens.md` NS-20 (`:69`, advisor card), NS-22 (`:71`, runtime notices), NS-26 (`:75`, footer `Ctrl+O expand`), and S-06 (`:209`, `RuntimeNoticeCard`). Deferred to F-A and F-B.
 
 ## Out of scope
@@ -270,7 +270,7 @@ None. Every replaced current behavior is recorded in [Decisions](#decisions) and
 - ADR 0007 as amended by ADR 0032: patches are idempotent, restored on quit, with source notes and no version guard.
 - ADR 0006: compact tool rows, unchanged as member rows.
 - `docs/specs/narrow-screens.md`: NS-05 lane and NS-14 lane rule for the run line's mark; S-02 margin site for the run line.
-- `docs/specs/advisor.md`: the advisor card and its `◇` pointer, unchanged.
+- `docs/specs/advisor.md`: the advisor card and its `◇` pointer, unchanged in the #434 delivery; the card and its `◆` pointer follow `docs/specs/advisor-verdict-card.md`.
 - No new package dependency.
 
 ## Delivery slices (input for `to-tickets`)

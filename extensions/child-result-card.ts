@@ -192,7 +192,7 @@ export class Fallback extends Text {
 	}
 }
 
-export function plainHead(head: string, glyph: string) {
+function plainHead(head: string, glyph: string) {
 	const text = terminalSafeLine(stripVTControlCharacters(head));
 	return text.startsWith(`${glyph} `) ? text.slice(glyph.length + 1) : text;
 }
@@ -226,6 +226,7 @@ export function frame(
 	content: (inner: number, unplacedHint: string) => string[],
 	inset = assistantInset,
 	pinned = false,
+	pad = " ".repeat(indent),
 ) {
 	const { left, width: room } = blockMargin(
 		inset,
@@ -241,7 +242,6 @@ export function frame(
 	const narrow = narrowScreen();
 	const ellipsis = narrow ? "…" : "...";
 	const margin = " ".repeat(left);
-	const pad = " ".repeat(indent);
 	const lines = [
 		margin +
 			(pinned && tail
