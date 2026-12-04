@@ -265,3 +265,9 @@ _Avoid_: companion package
 The harness capability through which the parent session consults one operator-chosen model for a second opinion on its current context. The advisor has no tools and never acts; it is not a Specialist, a child session, or a Contract.
 
 _Avoid_: executor, reviewer, verifier
+
+### Advisor verdict
+
+The advisor's one-line conclusion on the parent's current situation: proceed, proceed with conditions, or stop, with a short reason. It is advice the parent may set aside, not a Specialist's Verdict.
+
+_Avoid_: verdict (unqualified), recommendation, status
