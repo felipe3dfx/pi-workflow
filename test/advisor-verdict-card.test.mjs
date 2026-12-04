@@ -2,18 +2,17 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import {
+	advice,
 	advisorCard,
 	done,
 	failed,
 	model,
 	plain,
+	right,
 	theme,
 } from "./support/advisor-card.mjs";
 import { densityTerminal } from "./support/density-terminal.mjs";
 import { seat } from "./support/workflow-parent.mjs";
-
-const right = (left, elapsed, width = 97) =>
-	`${left}${" ".repeat(width - [...left].length - elapsed.length)}${elapsed}`;
 
 test("a finished card that carries a model shows its model and thinking only when expanded, as the first body row, and a running card never expands", async (t) => {
 	const card = await advisorCard(t);
@@ -69,16 +68,37 @@ test("a finished card that carries a model shows its model and thinking only whe
 	assert.deepEqual(plain(unset), noModel);
 	unset.setExpanded(true);
 	assert.deepEqual(plain(unset), noModel);
-});
 
-const advice = [
-	"## Risks",
-	"",
-	"- The cache key ignores the locale.",
-	"- The retry loop never backs off.",
-	"",
-	"Verify with a test per locale.",
-].join("\n");
+	for (const steps of [
+		failed("aborted", "Advisor consultation stopped by the operator.", {
+			failure: "aborted",
+		}),
+		failed("refused", "Advisor is disabled. Enable it in /workflow:config.", {
+			failure: "refused",
+		}),
+		{ final: { text: "- one\n- two", details: {}, durationMs: 12_000 } },
+	]) {
+		const shown = card(steps);
+		const collapsed = plain(shown);
+		shown.setExpanded(true);
+		assert.deepEqual(plain(shown), collapsed);
+	}
+
+	const modelless = card({
+		final: { text: advice, details: {}, durationMs: 12_000 },
+	});
+	const collapsed = plain(modelless);
+	assert.deepEqual(collapsed.slice(2), [
+		"     Risks",
+		"",
+		"     - The cache key ignores the locale.",
+		"     … 3 more lines (ctrl+o to expand)",
+	]);
+	modelless.setExpanded(true);
+	const open = plain(modelless);
+	assert.equal(open[2], "     Risks");
+	assert.ok(!open.some((line) => /more lines/.test(line)), open);
+});
 
 test("at wide widths the expand hint sits only on the … N more lines row, never in the head, and an expanded or whole card shows none", async (t) => {
 	const card = await advisorCard(t);
@@ -190,6 +210,7 @@ test("a done card without a valid verdict line on its first non-empty line falls
 		"Verdict: proceed — ",
 		"Verdict: maybe — x",
 		"Verdict: proceeding — x",
+		"Verdict: stop-gap fix — patch later",
 		"Ship it.",
 	]) {
 		const text = `${first}\n\nVerdict: proceed — Ship it`;

@@ -20,6 +20,17 @@ const piTui = await import(
 );
 export const themeKey = Symbol.for("@earendil-works/pi-coding-agent:theme");
 export const model = { model: "anthropic/claude-opus-5", thinking: "high" };
+export const advice = [
+	"## Risks",
+	"",
+	"- The cache key ignores the locale.",
+	"- The retry loop never backs off.",
+	"",
+	"Verify with a test per locale.",
+].join("\n");
+
+export const right = (left, elapsed, width = 97) =>
+	`${left}${" ".repeat(width - [...left].length - elapsed.length)}${elapsed}`;
 
 export async function advisorCard(t) {
 	const previous = globalThis[themeKey];

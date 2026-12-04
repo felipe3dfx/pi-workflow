@@ -50,7 +50,7 @@ const toneColors: Record<Tone, ThemeColor> = {
 	stop: "error",
 };
 const verdictLine =
-	/^[*_\s]*verdict:[*_\s]*(proceed|conditions|stop)[*_\s]*[—–-](.*)$/i;
+	/^[*_\s]*verdict:[*_\s]*(proceed|conditions|stop)(?:[*_\s]*[—–]|[*_\s]+-)(.*)$/i;
 
 function cut(text: string, room: number) {
 	if (visibleWidth(text) <= room) return text;

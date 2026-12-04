@@ -5,11 +5,13 @@ import { visibleWidth } from "@earendil-works/pi-tui";
 
 import { loadThemeFromPath } from "../node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/theme/theme.js";
 import {
+	advice,
 	advisorCard,
 	done,
 	failed,
 	model,
 	plain,
+	right,
 	theme,
 	themeKey,
 } from "./support/advisor-card.mjs";
@@ -18,17 +20,6 @@ import { eachWideWidth, wideCards } from "./support/wide-cards.mjs";
 import { seat } from "./support/workflow-parent.mjs";
 
 const cyan = "\x1b[38;2;125;207;255m";
-const advice = [
-	"## Risks",
-	"",
-	"- The cache key ignores the locale.",
-	"- The retry loop never backs off.",
-	"",
-	"Verify with a test per locale.",
-].join("\n");
-
-const right = (left, elapsed, width = 97) =>
-	`${left}${" ".repeat(width - [...left].length - elapsed.length)}${elapsed}`;
 
 test("a running consultation shows the cyan glyph and consulting… with no model and no body rows before any advice", async (t) => {
 	const card = await advisorCard(t);
@@ -258,6 +249,10 @@ test("every card line fits its width, and hostile model, thinking, short verdict
 		);
 	};
 	check();
+	assert.match(
+		plain(card(done(hostileVerdict)), 160)[1],
+		/^ {3}◆ Advisor · Halt .*red.*title.* now/,
+	);
 	seat([]);
 	check();
 });
