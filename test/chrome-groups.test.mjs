@@ -144,6 +144,192 @@ function chat(t, { hideThinking = true } = {}) {
 const thought = (text = "think") => ({ type: "thinking", thinking: text });
 const said = (text) => ({ type: "text", text });
 
+test("a tool with an existing custom rendering uses its actual active label", (t) => {
+	const { mode, render } = chat(t);
+	const call = new ToolExecutionComponent(
+		"sample_custom",
+		"sample",
+		{},
+		{ showImages: false },
+		{
+			renderShell: "self",
+			renderCall: () =>
+				new (class {
+					render() {
+						return ["◆ Sync project records"];
+					}
+					invalidate() {}
+				})(),
+		},
+		{ requestRender() {} },
+		"/",
+	);
+	call.markExecutionStarted();
+	mode.chatContainer.addChild(call);
+	const index = render().findIndex((line) => line.includes("+ 1 tool"));
+	if (index >= 0) {
+		assert.ok(transcriptCursor.move(-1));
+		assert.ok(transcriptCursor.toggle());
+		transcriptCursor.leave();
+	}
+	const rows = render();
+	assert.ok(rows.some((line) => line.includes("◆ Sync project records")));
+	assert.match(
+		rows.find((line) => /[+−▸] .*tool/.test(line)) ?? "",
+		/ · \S+ Sync project records$/,
+	);
+});
+
+test("native compaction, error, and abort breakers keep their rendered bytes", (t) => {
+	const { mode, say, tool } = chat(t);
+	tool("bash", { command: "echo pre" });
+	InteractiveMode.prototype.addMessageToChat.call(mode, {
+		role: "compactionSummary",
+		summary: "Prior context",
+		tokensBefore: 2000,
+		timestamp: at1155,
+	});
+	tool("bash", { command: "echo mid" });
+	const err = say([thought("before error")], "error");
+	tool("bash", { command: "echo next" });
+	const aborted = say([thought("before abort")], "aborted");
+	tool("bash", { command: "echo after" });
+	const compaction = mode.chatContainer.children.find(
+		(child) => child.constructor.name === "CompactionSummaryMessageComponent",
+	);
+	for (const width of [43, 59, 60, 80, 100]) {
+		const raw = mode.chatContainer.render(width);
+		for (const [child, marker] of [
+			[compaction, /compact/i],
+			[err, /Error:/],
+			[aborted, /Operation aborted/],
+		]) {
+			const expected = child
+				?.render(width)
+				.find((line) => marker.test(stripVTControlCharacters(line)));
+			assert.ok(expected, String(marker));
+			assert.ok(raw.includes(expected), `${marker} bytes at width ${width}`);
+		}
+		assert.equal(plain(raw).filter((line) => /^\s*\+ /.test(line)).length, 4);
+	}
+});
+
+test("Space on the transcript cursor leaves the closed work run closed", (t) => {
+	const { tool, render } = chat(t);
+	t.after(() => transcriptCursor.leave());
+	tool("read", { path: "main.ts" });
+	render();
+	assert.ok(transcriptCursor.move(-1));
+	const editor = createChromeEditor(
+		{ terminal: { rows: 40 }, requestRender() {} },
+		{ borderColor: (text) => text, selectList: {} },
+		{ matches: () => false },
+		{
+			theme: () => ({ fg: (_c, x) => x, bold: (x) => x, bg: (_c, x) => x }),
+			label: () => "m",
+		},
+	);
+	editor.handleInput(" ");
+	transcriptCursor.leave();
+	assert.equal(
+		render()
+			.find((line) => line.includes("1 read"))
+			?.trim(),
+		"+ 1 read",
+	);
+});
+
+test("a running thought suffix matches the drawn custom label", (t) => {
+	const { mode, say, render } = chat(t);
+	const assistant = say([thought("details go here")]);
+	assistant.hiddenThinkingLabel = "My\tthought";
+	assistant.updateContent(
+		{
+			role: "assistant",
+			content: [thought("details go here")],
+			stopReason: "toolUse",
+			timestamp: at1155,
+		},
+		true,
+	);
+	const lines = render(100);
+	const summary = lines.findIndex((line) => line.includes("+ 1 thought"));
+	const suffix = lines[summary]?.match(/\+ 1 thought · \S+ (.*)/)?.[1];
+	if (summary >= 0) assert.ok(click(mode.chatContainer, 100, summary)?.handled);
+	const actual = render(100)
+		.find((line) => line.includes("◆ My"))
+		?.trim();
+	assert.ok(actual?.startsWith("◆ My thought"), JSON.stringify(actual));
+	assert.equal(suffix, actual.split(" · ")[0].slice(2));
+});
+
+test("the cursor does not truncate a pinned failure at the narrow boundary", (t) => {
+	densityTerminal(t, 13);
+	const { tool, render } = chat(t);
+	t.after(() => transcriptCursor.leave());
+	tool("bash", { command: "false" }, { isError: true });
+	assert.ok(
+		render(12)
+			.find((line) => line.startsWith("+"))
+			?.endsWith(" · 1 failed"),
+	);
+	assert.ok(transcriptCursor.move(-1));
+	assert.equal(
+		render(12).find((line) => line.startsWith("▸")),
+		"▸ · 1 failed",
+	);
+});
+
+test("queued calls do not replace the most recently started call", (t) => {
+	t.mock.timers.enable({ apis: ["Date"], now: 0 });
+	const { tool, render } = chat(t);
+	const first = tool("bash", { command: "echo first" }, { done: false });
+	const second = tool("bash", { command: "echo second" }, { done: false });
+	const line = () => render().find((row) => row.includes("+ 2 commands"));
+	assert.equal(line(), "   + 2 commands");
+	second.markExecutionStarted();
+	assert.equal(line(), "   + 2 commands · ⠋ Run echo second");
+	first.markExecutionStarted();
+	assert.equal(line(), "   + 2 commands · ⠋ Run echo first");
+	second.markExecutionStarted();
+	assert.equal(line(), "   + 2 commands · ⠋ Run echo first");
+	first.updateResult({ content: [{ type: "text", text: "done" }] }, false);
+	assert.equal(line(), "   + 2 commands · ⠋ Run echo second");
+});
+
+test("start order is recorded even when both starts happen between renders", (t) => {
+	t.mock.timers.enable({ apis: ["Date"], now: 0 });
+	const { tool, render } = chat(t);
+	const first = tool("bash", { command: "echo first" }, { done: false });
+	const second = tool("bash", { command: "echo second" }, { done: false });
+	second.markExecutionStarted();
+	first.markExecutionStarted();
+	assert.ok(render().includes("   + 2 commands · ⠋ Run echo first"));
+});
+
+test("a running thought remains active until a later tool starts and returns when it finishes", (t) => {
+	t.mock.timers.enable({ apis: ["Date"], now: 0 });
+	const { say, tool, render } = chat(t);
+	const message = say([thought("work")]);
+	message.updateContent(
+		{
+			role: "assistant",
+			content: [thought("work")],
+			stopReason: "toolUse",
+			timestamp: at1155,
+		},
+		true,
+	);
+	const call = tool("bash", { command: "echo later" }, { done: false });
+	const line = () =>
+		render().find((row) => row.includes("+ 1 thought, 1 command"));
+	assert.equal(line(), "   + 1 thought, 1 command · ⠋ Thinking…");
+	call.markExecutionStarted();
+	assert.equal(line(), "   + 1 thought, 1 command · ⠋ Run echo later");
+	call.updateResult({ content: [{ type: "text", text: "done" }] }, false);
+	assert.equal(line(), "   + 1 thought, 1 command · ⠋ Thinking…");
+});
+
 test("a single command is a closed work run", (t) => {
 	const { tool, render } = chat(t);
 	tool("bash", { command: "echo hello" });
@@ -232,8 +418,16 @@ test("cursor marking a member preserves plus and minus in its text", (t) => {
 test("running work reports the latest compact label after the failure count", (t) => {
 	const { tool, render } = chat(t);
 	tool("read", { path: "a.ts" }, { isError: true });
-	tool("bash", { command: "echo first" }, { done: false });
-	tool("bash", { command: "echo second" }, { done: false });
+	tool(
+		"bash",
+		{ command: "echo first" },
+		{ done: false },
+	).markExecutionStarted();
+	tool(
+		"bash",
+		{ command: "echo second" },
+		{ done: false },
+	).markExecutionStarted();
 	assert.match(
 		render().join("\n"),
 		/\+ 1 read, 2 commands · 1 failed · [⠋⠙⠹⠸⠼⠴⠦⠧] Run echo second/,
@@ -247,7 +441,7 @@ test("a narrow run preserves its failure count and uses at most one ellipsis", (
 		"bash",
 		{ command: "a very long command for truncation" },
 		{ done: false },
-	);
+	).markExecutionStarted();
 	for (const width of [15, 20, 25, 40, 80]) {
 		const line = render(width).find((row) => row.includes("failed"));
 		assert.ok(line, `width ${width}`);
@@ -258,7 +452,11 @@ test("a narrow run preserves its failure count and uses at most one ellipsis", (
 
 test("a running script uses its compact row label", (t) => {
 	const { tool, render } = chat(t);
-	tool("codemode", { code: "return 42" }, { done: false });
+	tool(
+		"codemode",
+		{ code: "return 42" },
+		{ done: false },
+	).markExecutionStarted();
 	assert.match(
 		render().join("\n"),
 		/\+ 1 script · [⠋⠙⠹⠸⠼⠴⠦⠧] Run script return 42/,
@@ -360,7 +558,11 @@ test("run line truncation preserves the glyph and failure suffix at each boundar
 	t.mock.timers.enable({ apis: ["Date"], now: 0 });
 	const { tool, render } = chat(t);
 	tool("read", { path: "a" }, { isError: true });
-	tool("bash", { command: "abcdefghijklmnopqrstuvwxyz" }, { done: false });
+	tool(
+		"bash",
+		{ command: "abcdefghijklmnopqrstuvwxyz" },
+		{ done: false },
+	).markExecutionStarted();
 	for (const [width, expected] of [
 		[
 			100,
@@ -378,7 +580,11 @@ test("run line truncation preserves the glyph and failure suffix at each boundar
 test("a pre-ellipsized active label has one ellipsis after truncation", (t) => {
 	t.mock.timers.enable({ apis: ["Date"], now: 0 });
 	const { tool, render } = chat(t);
-	tool("bash", { command: "long…abcdefghijklmnopqrstuvwxyz" }, { done: false });
+	tool(
+		"bash",
+		{ command: "long…abcdefghijklmnopqrstuvwxyz" },
+		{ done: false },
+	).markExecutionStarted();
 	const line = render(38).find((row) => row.includes("+ 1 command"));
 	assert.ok(line);
 	assert.equal(line, "   + 1 command · ⠋ Run long…");
@@ -489,6 +695,7 @@ test("a running member appears in the suffix until it finishes", (t) => {
 	const { tool, render } = chat(t);
 	tool("read", { path: "a.ts" });
 	const second = tool("read", { path: "b.ts" }, { done: false });
+	second.markExecutionStarted();
 	assert.match(render().join("\n"), /\+ 2 reads · [⠋⠙⠹⠸⠼⠴⠦⠧] Read b.ts/);
 	second.updateResult({ content: [{ type: "text", text: "ok" }] }, false);
 	assert.ok(render().includes("   + 2 reads"));
@@ -498,6 +705,7 @@ test("noun counts remain stable while a different kind runs", (t) => {
 	const { tool, render } = chat(t);
 	tool("read", { path: "a.ts" });
 	const search = tool("grep", { pattern: "TODO" }, { done: false });
+	search.markExecutionStarted();
 	assert.match(
 		render().join("\n"),
 		/\+ 1 read, 1 search · [⠋⠙⠹⠸⠼⠴⠦⠧] Search TODO/,

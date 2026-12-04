@@ -1,4 +1,6 @@
-// Relies on Pi 1.8.0 chat container internals (InteractiveMode.chatContainer, ToolExecutionComponent fields).
+// Pi 1.8 internals: InteractiveMode.chatContainer; AssistantMessageComponent.contentContainer;
+// Container.childLines; CustomMessageComponent.customComponent; ToolExecutionComponent's
+// toolName, args, expanded, isPartial, result, callRendererComponent and rendererState.calls.
 import {
 	AssistantMessageComponent,
 	CustomMessageComponent,
@@ -8,12 +10,14 @@ import {
 	type Component,
 	type Container,
 	Spacer,
+	stripTerminalSequences,
 	type TuiMouseEvent,
 	truncateToWidth,
 	visibleWidth,
 } from "@earendil-works/pi-tui";
 import type { Margin } from "./chrome-messages.ts";
-import { compactToolLabel } from "./compact-tools.ts";
+import { compactToolLabel, isCompactToolView } from "./compact-tools.ts";
+import { terminalSafeLine } from "./terminal-safe-text.ts";
 import {
 	narrowScreen,
 	spinnerMs,
@@ -58,6 +62,7 @@ type ToolState = {
 	isPartial: boolean;
 	result?: { isError?: boolean };
 	rendererState?: { calls?: { name: string }[] };
+	callRendererComponent?: Component;
 };
 
 type Seg = {
@@ -67,6 +72,7 @@ type Seg = {
 	role: "gap" | "tool" | "card" | "thought" | "block";
 	open: boolean;
 	running: boolean;
+	started?: number;
 	failed: boolean;
 	clickable: boolean;
 	kind: Kind;
@@ -88,8 +94,9 @@ type Shared = {
 	>;
 	cards: WeakMap<object, { open: boolean; failed: boolean }>;
 	toggles: WeakSet<object>;
-	expandedGroups: WeakSet<object>;
-	expandedRuns?: WeakMap<object, Set<number>>;
+	expandedGroups: WeakMap<object, Set<number>>;
+	startedTools?: WeakMap<object, number>;
+	startSequence?: number;
 };
 
 const SHARED = Symbol.for("pi-workflow:chrome-groups:shared");
@@ -98,11 +105,14 @@ slots[SHARED] ??= {
 	thoughts: new WeakMap(),
 	cards: new WeakMap(),
 	toggles: new WeakSet(),
-	expandedGroups: new WeakSet(),
+	expandedGroups: new WeakMap(),
 };
 slots[SHARED].toggles ??= new WeakSet();
-slots[SHARED].expandedRuns ??= new WeakMap();
-const { thoughts, cards, toggles, expandedRuns } = slots[SHARED];
+if (!(slots[SHARED].expandedGroups instanceof WeakMap))
+	slots[SHARED].expandedGroups = new WeakMap();
+slots[SHARED].startedTools ??= new WeakMap();
+const shared = slots[SHARED];
+const { thoughts, cards, toggles, expandedGroups } = shared;
 const patched = new Set<Container>();
 const hovered = new WeakMap<Container, number>();
 
@@ -154,6 +164,13 @@ export function markToggle(component: object) {
 	toggles.add(component);
 }
 
+export function markToolStarted(component: object) {
+	if (!shared.startedTools?.has(component)) {
+		shared.startSequence = (shared.startSequence ?? 0) + 1;
+		shared.startedTools?.set(component, shared.startSequence);
+	}
+}
+
 export function markCard(
 	card: object,
 	state: { open: boolean; failed: boolean },
@@ -197,24 +214,30 @@ const viewports = new WeakMap<Container, Viewport>();
 let current: Container | undefined;
 const cursorListeners = new Set<() => void>();
 
-function rowOf(child: Component) {
+function rowOf(child: Component, lines: readonly string[]) {
 	if (child instanceof ToolExecutionComponent) {
 		const tool = child as unknown as ToolState;
+		const started = shared.startedTools?.get(child);
 		return {
 			role: "tool" as const,
 			open: tool.expanded,
-			running: tool.isPartial,
+			running: tool.isPartial && started !== undefined,
+			started,
 			failed: tool.result?.isError === true,
 			clickable: tool.result !== undefined,
 			kind: toolKind(tool.toolName, tool.args),
 			breaker:
 				tool.toolName === "advisor" ||
 				toolKind(tool.toolName, tool.args) === "question",
-			label: compactToolLabel(
-				tool.toolName,
-				tool.args,
-				tool.rendererState?.calls,
-			),
+			label: isCompactToolView(tool.callRendererComponent)
+				? compactToolLabel(tool.toolName, tool.args, tool.rendererState?.calls)
+				: terminalSafeLine(
+						stripTerminalSequences(
+							lines.find((line) => visibleWidth(line) > 0) ?? "",
+						),
+					)
+						.trim()
+						.replace(/^[◆◇◈]\s*/, ""),
 		};
 	}
 	if (child instanceof CustomMessageComponent) {
@@ -244,7 +267,7 @@ function segments(child: Component, lines: readonly string[]): Seg[] {
 	if (lines.length === 0) return [];
 	if (child instanceof Spacer)
 		return [{ ...base, from: 0, to: lines.length, role: "gap" }];
-	const row = rowOf(child);
+	const row = rowOf(child, lines);
 	if (row) {
 		const seg: Seg = { ...base, ...row, from: 0, to: lines.length };
 		if (lines.length > 1 && visibleWidth(lines[0]) === 0)
@@ -353,7 +376,12 @@ function groupLabel(members: Seg[], width: number, open: boolean) {
 			})
 			.join(", ") || `${members.length} more`;
 	const failure = failed > 0 ? ` · ${failed} failed` : "";
-	const active = members.findLast((seg) => seg.running);
+	const active = members.reduce<Seg | undefined>((latest, seg) => {
+		if (!seg.running) return latest;
+		if (seg.role === "thought" || !latest || latest.role === "thought")
+			return seg;
+		return (seg.started ?? 0) > (latest.started ?? 0) ? seg : latest;
+	}, undefined);
 	const running = active
 		? ` · ${workingFrames[Math.floor(Date.now() / spinnerMs) % workingFrames.length]} ${active.label ?? "Thinking…"}`
 		: "";
@@ -387,7 +415,7 @@ function header(
 	ordinal: number,
 	indent: Indent,
 ): Component {
-	const isOpen = () => expandedRuns?.get(key)?.has(ordinal) ?? false;
+	const isOpen = () => expandedGroups.get(key)?.has(ordinal) ?? false;
 	return {
 		render(width: number) {
 			const { left, width: room } = indent(width);
@@ -398,10 +426,10 @@ function header(
 		invalidate() {},
 		handleMouse(event) {
 			if (event.type !== "click" || event.button !== "left") return undefined;
-			let open = expandedRuns?.get(key);
+			let open = expandedGroups.get(key);
 			if (!open) {
 				open = new Set();
-				expandedRuns?.set(key, open);
+				expandedGroups.set(key, open);
 			}
 			if (open.has(ordinal)) open.delete(ordinal);
 			else open.add(ordinal);
@@ -454,7 +482,7 @@ function renderChat(
 				indent,
 			),
 		);
-		if (!expandedRuns?.get(first.child)?.has(ordinals.get(first) ?? 0))
+		if (!expandedGroups.get(first.child)?.has(ordinals.get(first) ?? 0))
 			for (const k of span.claimed) hidden.add(items[k]);
 		else for (const k of span.members) members.add(items[k]);
 	}
@@ -681,10 +709,11 @@ export const transcriptCursor = {
 		if (entering) for (const listener of cursorListeners) listener();
 		return true;
 	},
-	toggle() {
+	toggle(rowsOnly = false) {
 		const view = current && views.get(current);
 		if (!current || !view) return false;
 		const selectedHead = view.heads[cursorAt(current)];
+		if (rowsOnly && selectedHead?.kind === "group") return false;
 		const line = selectedHead?.row;
 		if (line === undefined) return false;
 		const result = view.targets[line]?.component.handleMouse?.({
@@ -760,7 +789,12 @@ export function patchChat(
 				if (i === cursor)
 					return selected(
 						pointAt(line, chat.heads.get(i)?.kind ?? "row"),
-						paint,
+						chat.heads.get(i)?.kind === "group" &&
+							/failed/.test(line) &&
+							visibleWidth(line) <= width &&
+							visibleWidth(line) > paint
+							? visibleWidth(line)
+							: paint,
 					);
 				return i === point && chat.heads.has(point)
 					? pointAt(line, chat.heads.get(i)?.kind ?? "row")

@@ -36,6 +36,7 @@ import {
 } from "./chrome-markdown.ts";
 import {
 	markThought,
+	markToolStarted,
 	patchChat,
 	restoreChat,
 	type Viewport,
@@ -592,7 +593,9 @@ function updateContent(
 			thinkingDuration(message.timestamp, runIndex, running);
 			const custom =
 				hidden && this.hiddenThinkingLabel !== piDefaultHiddenLabel
-					? this.hiddenThinkingLabel.trim().replace(/^◆\s*/, "")
+					? terminalSafeLine(this.hiddenThinkingLabel)
+							.trim()
+							.replace(/^◆\s*/, "")
 					: "";
 			const header = {
 				label: custom || (running ? "Thinking…" : "Thought"),
@@ -1009,7 +1012,21 @@ function wrapRowMouse(original: PatchMethod) {
 	} as PatchMethod;
 }
 
+function wrapToolStart(original: PatchMethod) {
+	const start = original as (this: ToolExecutionComponent) => void;
+	return function (this: ToolExecutionComponent) {
+		markToolStarted(this);
+		return start.call(this);
+	} as PatchMethod;
+}
+
 const targets: PatchTarget[] = [
+	{
+		proto: ToolExecutionComponent.prototype,
+		name: "markExecutionStarted",
+		create: wrapToolStart,
+		replaces: false,
+	},
 	{
 		proto: AssistantMessageComponent.prototype,
 		name: "updateContent",

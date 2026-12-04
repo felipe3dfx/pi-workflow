@@ -93,6 +93,10 @@ class View implements Component {
 	}
 }
 
+export function isCompactToolView(component: unknown): boolean {
+	return component instanceof View;
+}
+
 const verbs: Record<string, string> = {
 	read: "Read",
 	bash: "Run",
@@ -296,7 +300,6 @@ function scriptDetail(code: unknown, calls: ScriptCall[]) {
 	);
 }
 
-// Untruncated plain text shared by compact rows and work-run summaries.
 export function compactToolLabel(
 	name: string,
 	args: unknown,
