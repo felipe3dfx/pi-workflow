@@ -7,6 +7,8 @@ import {
 import {
 	type Component,
 	type Markdown,
+	sliceByColumn,
+	truncateToWidth,
 	visibleWidth,
 	wrapTextWithAnsi,
 } from "@earendil-works/pi-tui";
@@ -21,7 +23,6 @@ import {
 	frame,
 	markdownBody,
 	paintCard,
-	plainHead,
 } from "./child-result-card.ts";
 import { hidden } from "./compact-tools.ts";
 import { terminalSafeLine } from "./terminal-safe-text.ts";
@@ -38,12 +39,40 @@ type Result = {
 	details?: unknown;
 };
 type Phase = "running" | "done" | "failed" | "stopped" | "refused";
+type Tone = "proceed" | "conditions" | "stop";
+type Painter = (text: string) => string;
 
-// Narrow, the Advisor takes the cards' ◆ and the label carries its role (NS-20).
-const glyph = () => (narrowScreen() ? "◆" : "◇");
 const previewLines = 3;
-const minModel = 10;
 const running = themeVar("cyan", "dim");
+const toneColors: Record<Tone, ThemeColor> = {
+	proceed: "success",
+	conditions: "warning",
+	stop: "error",
+};
+const verdictLine =
+	/^[*_\s]*verdict:[*_\s]*(proceed|conditions|stop)[*_\s]*[—–-](.*)$/i;
+
+function cut(text: string, room: number) {
+	if (visibleWidth(text) <= room) return text;
+	const kept = sliceByColumn(text, 0, room - 1, true);
+	return kept && `${kept}…`;
+}
+
+function parseVerdict(text: string) {
+	const lines = text.split("\n");
+	const at = lines.findIndex((line) => line.trim());
+	const match = verdictLine.exec(lines[at] ?? "");
+	const short = match?.[2].replace(/^[\s*_]+|[\s*_]+$/g, "");
+	if (!match || !short) return undefined;
+	return {
+		tone: match[1].toLowerCase() as Tone,
+		short,
+		body: lines
+			.slice(at + 1)
+			.join("\n")
+			.trim(),
+	};
+}
 
 function preview(lines: string[], expanded: boolean) {
 	return expanded || lines.length <= previewLines + 1
@@ -61,19 +90,12 @@ function phaseOf(failure: Details["failure"], context: RenderContext): Phase {
 	return context.isError ? "failed" : "done";
 }
 
-function middle(text: string, width: number) {
-	if (visibleWidth(text) <= width) return text;
-	const chars = Array.from(text);
-	const keep = Math.max(1, width - 1);
-	const head = Math.ceil(keep / 2);
-	return `${chars.slice(0, head).join("")}…${chars.slice(chars.length - (keep - head)).join("")}`;
-}
-
 class AdvisorCard implements Component {
 	readonly phase: Phase;
 	readonly model: string | undefined;
 	readonly thinking: string | undefined;
 	readonly text: string;
+	readonly verdict: ReturnType<typeof parseVerdict>;
 	readonly body: Markdown;
 	readonly expanded: boolean;
 	readonly durationMs: number | undefined;
@@ -96,15 +118,15 @@ class AdvisorCard implements Component {
 				.map((part) => part.text ?? "")
 				.join("\n"),
 		);
-		this.body = markdownBody(this.text);
+		this.verdict = this.phase === "done" ? parseVerdict(this.text) : undefined;
+		this.body = markdownBody(this.verdict ? this.verdict.body : this.text);
 		this.expanded = context.expanded;
 		this.durationMs = context.durationMs;
 		this.theme = theme;
 	}
 
 	paint(text: string) {
-		const tones: Record<Exclude<Phase, "running">, ThemeColor> = {
-			done: "accent",
+		const tones: Record<Exclude<Phase, "running" | "done">, ThemeColor> = {
 			failed: "error",
 			stopped: "dim",
 			refused: "dim",
@@ -115,25 +137,30 @@ class AdvisorCard implements Component {
 				: running(text, this.theme);
 		if (this.phase === "stopped" && narrowScreen())
 			return runStateMark("cancelled").paint(this.theme, text);
+		if (this.phase === "done")
+			return this.theme.fg(
+				this.verdict ? toneColors[this.verdict.tone] : "accent",
+				text,
+			);
 		return this.theme.fg(tones[this.phase], text);
 	}
 
-	word() {
+	word(): [string, Painter] | undefined {
 		const t = this.theme;
 		switch (this.phase) {
 			case "running":
-				return running("consulting…", t);
+				return ["consulting…", (text) => running(text, t)];
 			case "failed":
-				return t.fg("error", "failed");
+				return ["failed", (text) => t.fg("error", text)];
 			case "stopped":
 				// Narrow, the Advisor says cancelled like a child stopped the same way (D-open-2).
 				return narrowScreen()
-					? runStateMark("cancelled").paint(t, "cancelled")
-					: t.fg("dim", "stopped");
+					? ["cancelled", (text) => runStateMark("cancelled").paint(t, text)]
+					: ["stopped", (text) => t.fg("dim", text)];
 			case "refused":
-				return t.fg("warning", "refused");
+				return ["refused", (text) => t.fg("warning", text)];
 			default:
-				return "";
+				return undefined;
 		}
 	}
 
@@ -143,45 +170,46 @@ class AdvisorCard implements Component {
 			: childElapsed({ createdAt: 0, endedAt: this.durationMs }, 0);
 	}
 
-	head(width: number, narrow: boolean) {
+	head(width: number) {
 		const t = this.theme;
-		const word = this.word();
-		const left = `${this.paint(glyph())} ${t.bold(t.fg("muted", "Advisor"))}${word ? ` ${word}` : ""}`;
+		const slot: [string, Painter] | undefined = this.verdict
+			? [this.verdict.short, (text) => this.paint(text)]
+			: this.word();
+		const label = `${this.paint("◆")} ${t.bold(t.fg("muted", "Advisor"))}`;
 		const elapsed = this.elapsed();
-		if (narrow) return elapsed ? `${left} ${t.fg("dim", elapsed)}` : left;
-		let model: string | undefined;
-		if (this.model) {
-			const suffix = this.thinking ? ` (${this.thinking})` : "";
-			const room =
-				width -
-				visibleWidth(left) -
-				2 -
-				(elapsed ? visibleWidth(elapsed) + 3 : 0) -
-				visibleWidth(suffix);
-			model = `${middle(childModelLine({ model: this.model }), Math.max(minModel, room))}${suffix}`;
-		}
-		const meta = [elapsed, model].filter(Boolean).join(" · ");
-		return meta ? `${left}  ${t.fg("dim", meta)}` : left;
-	}
-
-	expandable(inner: number) {
-		return (
-			this.phase === "done" &&
-			preview(bodyLines(this.body, inner), false).more > 0
+		const room =
+			width -
+			visibleWidth(label) -
+			3 -
+			(elapsed ? visibleWidth(elapsed) + 2 : 0);
+		const text = slot && cut(slot[0], room);
+		const left = text ? `${label}${t.fg("dim", " · ")}${slot[1](text)}` : label;
+		const gap = elapsed
+			? " ".repeat(
+					Math.max(2, width - visibleWidth(left) - visibleWidth(elapsed)),
+				)
+			: "";
+		return truncateToWidth(
+			`${left}${gap}${elapsed ? t.fg("dim", elapsed) : ""}`,
+			width,
+			"…",
 		);
 	}
 
-	hint(inner: number, pinned: boolean) {
-		if (!this.expandable(inner)) return "";
-		return pinned
-			? affordance(this.theme)
-			: expandHint(this.theme, this.expanded);
+	expandable(inner: number) {
+		if (this.phase === "running") return false;
+		return (
+			this.model !== undefined ||
+			(this.phase === "done" &&
+				preview(bodyLines(this.body, inner), false).more > 0)
+		);
 	}
 
-	content(inner: number, unplacedHint: string, narrow: boolean) {
+	content(inner: number, narrow: boolean) {
 		const t = this.theme;
-		const head =
-			narrow && this.model
+		if (this.phase === "running") return [];
+		const meta =
+			this.expanded && this.model
 				? [
 						t.fg(
 							"dim",
@@ -189,24 +217,23 @@ class AdvisorCard implements Component {
 						),
 					]
 				: [];
-		if (this.phase === "running") return head;
 		if (this.phase !== "done") {
 			const tone = this.phase === "failed" ? "error" : "dim";
 			return [
-				...head,
+				...meta,
 				...wrapTextWithAnsi(this.text, inner).map((line) => t.fg(tone, line)),
 			];
 		}
 		const { shown, more } = preview(bodyLines(this.body, inner), this.expanded);
-		if (more === 0) return [...head, ...shown];
+		if (more === 0) return [...meta, ...shown];
 		if (narrow)
 			return [
-				...head,
 				...shown,
 				...wrapTextWithAnsi(t.fg("dim", this.tail(more)), inner),
 			];
 		const row = t.fg("dim", `… ${more} more lines`);
-		return [...shown, unplacedHint ? `${row} ${unplacedHint}` : row];
+		const hint = expandHint(t, false);
+		return [...shown, hint ? `${row} ${hint}` : row];
 	}
 
 	tail(more: number) {
@@ -217,6 +244,7 @@ class AdvisorCard implements Component {
 	render(outer: number) {
 		const narrow = narrowScreen();
 		const pinned = narrow && !this.expanded;
+		const affords = (inner: number) => pinned && this.expandable(inner);
 		return paintCard(
 			"advisor",
 			outer,
@@ -224,9 +252,10 @@ class AdvisorCard implements Component {
 			(width) =>
 				frame(
 					width,
-					(room) => this.head(room, narrow),
-					(inner) => this.hint(inner, pinned),
-					(inner, unplacedHint) => this.content(inner, unplacedHint, narrow),
+					// A pinned › takes the row's last cell and the space before it.
+					(room) => this.head(affords(Math.max(1, room - 2)) ? room - 2 : room),
+					(inner) => (affords(inner) ? affordance(this.theme) : ""),
+					(inner) => this.content(inner, narrow),
 					// chrome-messages already insets every tool row by the assistant margin.
 					0,
 					pinned,
@@ -236,7 +265,15 @@ class AdvisorCard implements Component {
 	}
 
 	plain() {
-		const head = plainHead(this.head(Number.POSITIVE_INFINITY, false), glyph());
+		const word = this.word()?.[0];
+		const meta = [
+			this.elapsed(),
+			this.model &&
+				childModelLine({ model: this.model, thinking: this.thinking }),
+		]
+			.filter(Boolean)
+			.join(" · ");
+		const head = `Advisor${word ? ` ${word}` : ""}${meta ? `  ${meta}` : ""}`;
 		if (this.phase === "running" || !this.text) return head;
 		if (this.phase !== "done") return `${head}\n${this.text}`;
 		const { shown, more } = preview(this.text.split("\n"), this.expanded);

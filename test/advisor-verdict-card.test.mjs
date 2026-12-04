@@ -1,0 +1,276 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+
+import {
+	advisorCard,
+	done,
+	failed,
+	model,
+	plain,
+	theme,
+} from "./support/advisor-card.mjs";
+import { densityTerminal } from "./support/density-terminal.mjs";
+import { seat } from "./support/workflow-parent.mjs";
+
+const right = (left, elapsed, width = 97) =>
+	`${left}${" ".repeat(width - [...left].length - elapsed.length)}${elapsed}`;
+
+test("a finished card that carries a model shows its model and thinking only when expanded, as the first body row, and a running card never expands", async (t) => {
+	const card = await advisorCard(t);
+	for (const [steps, head, body] of [
+		[done("Ship it.", 9_000), right("   ◆ Advisor", "9.0s"), ["     Ship it."]],
+		[
+			failed("provider", "401 invalid x-api-key"),
+			right("   ◆ Advisor · failed", "3.0s"),
+			["     401 invalid x-api-key"],
+		],
+		[
+			failed("aborted", "Advisor consultation stopped by the operator."),
+			right("   ◆ Advisor · stopped", "3.0s"),
+			["     Advisor consultation stopped by the operator."],
+		],
+		[
+			failed("refused", "Advisor is disabled. Enable it in /workflow:config."),
+			right("   ◆ Advisor · refused", "3.0s"),
+			["     Advisor is disabled. Enable it in /workflow:config."],
+		],
+	]) {
+		const shown = card(steps);
+		assert.deepEqual(plain(shown), ["", head, ...body]);
+		shown.setExpanded(true);
+		assert.deepEqual(plain(shown), [
+			"",
+			head,
+			"     claude-opus-5 (high)",
+			...body,
+		]);
+	}
+	const unthought = card({
+		partial: { model: model.model },
+		final: { text: "Ship it.", details: { model: model.model } },
+	});
+	unthought.setExpanded(true);
+	assert.equal(plain(unthought)[2], "     claude-opus-5");
+
+	const running = card({ partial: model });
+	const consulting = ["", "   ◆ Advisor · consulting…"];
+	assert.deepEqual(plain(running), consulting);
+	running.setExpanded(true);
+	assert.deepEqual(plain(running), consulting);
+
+	const unset = card(
+		failed("no-model", "No advisor model is set.", { failure: "no-model" }),
+	);
+	const noModel = [
+		"",
+		right("   ◆ Advisor · failed", "3.0s"),
+		"     No advisor model is set.",
+	];
+	assert.deepEqual(plain(unset), noModel);
+	unset.setExpanded(true);
+	assert.deepEqual(plain(unset), noModel);
+});
+
+const advice = [
+	"## Risks",
+	"",
+	"- The cache key ignores the locale.",
+	"- The retry loop never backs off.",
+	"",
+	"Verify with a test per locale.",
+].join("\n");
+
+test("at wide widths the expand hint sits only on the … N more lines row, never in the head, and an expanded or whole card shows none", async (t) => {
+	const card = await advisorCard(t);
+	const finished = card(done(advice, 12_000));
+	for (const width of [60, 100])
+		assert.deepEqual(plain(finished, width), [
+			"",
+			right("   ◆ Advisor", "12s", width - 3),
+			"     Risks",
+			"",
+			"     - The cache key ignores the locale.",
+			"     … 3 more lines (ctrl+o to expand)",
+		]);
+	finished.setExpanded(true);
+	const open = plain(finished);
+	assert.equal(open[2], "     claude-opus-5 (high)");
+	assert.equal(open.length, 9);
+	assert.ok(!open.some((line) => /ctrl\+o|more lines/.test(line)), open);
+	const whole = plain(card(done("- one\n- two", 12_000)));
+	assert.ok(!whole.some((line) => /ctrl\+o/.test(line)), whole);
+});
+
+test("with the advisor unseated a past card keeps today's plain text, its verdict line and model included, with no verdict head", async (t) => {
+	const card = await advisorCard(t);
+	const verdict = card(
+		done(`Verdict: conditions — Add the test first\n\n${advice}`),
+	);
+	const stopped = card(
+		failed("aborted", "Advisor consultation stopped by the operator."),
+	);
+	const running = card({ partial: model });
+	seat(["child-session"]);
+	assert.deepEqual(plain(verdict), [
+		"",
+		"   Advisor  42s · claude-opus-5 (high)",
+		"   Verdict: conditions — Add the test first",
+		"",
+		"   ## Risks",
+		"   … 5 more lines",
+	]);
+	assert.deepEqual(plain(running), [
+		"",
+		"   Advisor consulting…  claude-opus-5 (high)",
+	]);
+	assert.deepEqual(plain(stopped), [
+		"",
+		"   Advisor stopped  3.0s · claude-opus-5 (high)",
+		"   Advisor consultation stopped by the operator.",
+	]);
+	verdict.setExpanded(true);
+	assert.deepEqual(plain(verdict).slice(0, 4), [
+		"",
+		"   Advisor  42s · claude-opus-5 (high)",
+		"   Verdict: conditions — Add the test first",
+		"",
+	]);
+	densityTerminal(t, 44);
+	assert.deepEqual(plain(stopped, 43).slice(1, 3), [
+		"Advisor cancelled  3.0s · claude-opus-5",
+		"(high)",
+	]);
+});
+
+const tones = { proceed: "success", conditions: "warning", stop: "error" };
+const long =
+	"Hold the release until the migration keeps every archived policy row";
+
+test("a done card whose first non-empty line is a verdict line shows its short verdict in the tone's color and drops the line from the body", async (t) => {
+	const card = await advisorCard(t);
+	for (const [text, tone, short] of [
+		["Verdict: proceed — Ship it\n\nThe tests pass.", "proceed", "Ship it"],
+		["verdict: STOP - Do not merge\n\nThe tests pass.", "stop", "Do not merge"],
+		[
+			"Verdict: conditions – Add the test first\n\nThe tests pass.",
+			"conditions",
+			"Add the test first",
+		],
+		["**Verdict:** proceed — Ship it\n\nThe tests pass.", "proceed", "Ship it"],
+		["**Verdict: proceed — Ship it**\n\nThe tests pass.", "proceed", "Ship it"],
+		[
+			"\n\n \nVerdict: proceed — Ship it\nThe tests pass.",
+			"proceed",
+			"Ship it",
+		],
+		[`Verdict: stop — ${long}\n\nThe tests pass.`, "stop", long],
+	]) {
+		const shown = card(done(text));
+		assert.deepEqual(
+			plain(shown),
+			["", right(`   ◆ Advisor · ${short}`, "42s"), "     The tests pass."],
+			text,
+		);
+		const head = shown.render(100)[1];
+		assert.ok(head.includes(theme().fg(tones[tone], "◆")), text);
+		assert.ok(head.includes(theme().fg(tones[tone], short)), text);
+	}
+	densityTerminal(t, 44);
+	for (const [tone, color] of Object.entries(tones)) {
+		const head = card(done(`Verdict: ${tone} — Read it`)).render(43)[1];
+		assert.ok(head.startsWith(theme().fg(color, "◆")), head);
+		assert.ok(head.includes(theme().fg(color, "Read it")), head);
+	}
+});
+
+test("a done card without a valid verdict line on its first non-empty line falls back to an accent glyph, no slot, and the whole answer as its body", async (t) => {
+	const card = await advisorCard(t);
+	for (const first of [
+		"Verdict: proceed",
+		"Verdict: proceed — ",
+		"Verdict: maybe — x",
+		"Verdict: proceeding — x",
+		"Ship it.",
+	]) {
+		const text = `${first}\n\nVerdict: proceed — Ship it`;
+		const shown = card(done(text));
+		assert.deepEqual(
+			plain(shown),
+			[
+				"",
+				right("   ◆ Advisor", "42s"),
+				`     ${first.trimEnd()}`,
+				"",
+				"     Verdict: proceed — Ship it",
+			],
+			text,
+		);
+		assert.ok(shown.render(100)[1].includes(theme().fg("accent", "◆")), text);
+	}
+	assert.deepEqual(plain(card(done("Ship it."))), [
+		"",
+		right("   ◆ Advisor", "42s"),
+		"     Ship it.",
+	]);
+	const broken = card(failed("provider", "Verdict: stop — Do not merge"));
+	assert.deepEqual(plain(broken), [
+		"",
+		right("   ◆ Advisor · failed", "3.0s"),
+		"     Verdict: stop — Do not merge",
+	]);
+	assert.ok(broken.render(100)[1].includes(theme().fg("error", "◆")));
+});
+
+test("an answer that is only its verdict line has no body rows collapsed, expands to the model row alone, and narrow pins › with no tail", async (t) => {
+	const card = await advisorCard(t);
+	const only = card(done("Verdict: proceed — Ship it", 12_000));
+	const head = right("   ◆ Advisor · Ship it", "12s");
+	assert.deepEqual(plain(only), ["", head]);
+	only.setExpanded(true);
+	assert.deepEqual(plain(only), ["", head, "     claude-opus-5 (high)"]);
+	densityTerminal(t, 44);
+	const narrow = card(done("Verdict: stop — Do not merge", 12_000));
+	assert.deepEqual(plain(narrow, 43), [
+		"",
+		`◆ Advisor · Do not merge${" ".repeat(13)}12s ›`,
+	]);
+	const raw = narrow.render(43)[1];
+	assert.ok(raw.startsWith(theme().fg("error", "◆")), raw);
+	assert.ok(raw.includes(theme().fg("error", "Do not merge")), raw);
+});
+
+test("a head too wide for its width cuts the slot first with one …, then drops it with its ·, then cuts once on the right, and never cuts the pinned ›", async (t) => {
+	const card = await advisorCard(t);
+	const verdict = card(done(`Verdict: stop — ${long}`));
+	const running = card({ partial: model });
+	for (const [shown, width, head] of [
+		[verdict, 60, `   ◆ Advisor · ${long.slice(0, 36)}…  42s`],
+		[verdict, 19, "◆ Advisor · H…  42s"],
+		[verdict, 18, "◆ Advisor      42s"],
+		[verdict, 14, "◆ Advisor  42s"],
+		[verdict, 12, "◆ Advisor  …"],
+		[running, 17, "◆ Advisor · cons…"],
+		[running, 13, "◆ Advisor"],
+		[running, 8, "◆ Advis…"],
+	])
+		assert.equal(plain(shown, width)[1], head, `${width}`);
+	densityTerminal(t, 44);
+	const narrow = card(done(`Verdict: stop — ${long}`));
+	for (const [width, head] of [
+		[43, `◆ Advisor · ${long.slice(0, 22)}…  42s ›`],
+		[12, "◆ Adviso… ›"],
+	])
+		assert.equal(plain(narrow, width)[1], head, `${width}`);
+	const sweep = [verdict, running, narrow, card(done("Ship it."))];
+	for (const columns of [44, 100]) {
+		densityTerminal(t, columns);
+		for (const shown of sweep)
+			for (let width = 4; width <= 100; width++) {
+				const head = plain(shown, width)[1];
+				assert.ok(head.split("…").length <= 2, `${width}: ${head}`);
+			}
+	}
+	densityTerminal(t, 44);
+	for (let width = 4; width <= 43; width++)
+		assert.ok(plain(narrow, width)[1].endsWith(" ›"), `${width}`);
+});
