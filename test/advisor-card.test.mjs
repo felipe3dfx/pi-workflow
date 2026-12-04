@@ -310,14 +310,18 @@ test("below 60 terminal columns a running card shows no › nor tail, and a fail
 	]);
 });
 
-test("below 60 terminal columns a model id too long for its expanded row ends with … and a narrow card never paints the right margin", async (t) => {
+test("a model id too long for its expanded row keeps frame's row cut, ... wide and … below 60 columns, and a narrow card never paints the right margin", async (t) => {
 	const card = await advisorCard(t);
-	densityTerminal(t, 44);
 	const long = card({
 		partial: longModel,
 		final: { text: advice, details: longModel, durationMs: 12_000 },
 	});
 	long.setExpanded(true);
+	assert.equal(
+		plain(long, 60)[2],
+		"   ▌ anthropic/claude-opus-5-20261101-preview-extended...",
+	);
+	densityTerminal(t, 44);
 	assert.equal(
 		plain(long, 43)[2],
 		"▌ anthropic/claude-opus-5-20261101-previe…",
