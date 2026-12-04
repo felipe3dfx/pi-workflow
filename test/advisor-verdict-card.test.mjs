@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
+import { frame } from "../extensions/child-result-card.ts";
 import {
 	advice,
 	advisorCard,
@@ -17,21 +18,21 @@ import { seat } from "./support/workflow-parent.mjs";
 test("a finished card that carries a model shows its model and thinking only when expanded, as the first body row, and a running card never expands", async (t) => {
 	const card = await advisorCard(t);
 	for (const [steps, head, body] of [
-		[done("Ship it.", 9_000), right("   ◆ Advisor", "9.0s"), ["     Ship it."]],
+		[done("Ship it.", 9_000), right("   ◆ Advisor", "9.0s"), ["   ▌ Ship it."]],
 		[
 			failed("provider", "401 invalid x-api-key"),
 			right("   ◆ Advisor · failed", "3.0s"),
-			["     401 invalid x-api-key"],
+			["   ▌ 401 invalid x-api-key"],
 		],
 		[
 			failed("aborted", "Advisor consultation stopped by the operator."),
 			right("   ◆ Advisor · stopped", "3.0s"),
-			["     Advisor consultation stopped by the operator."],
+			["   ▌ Advisor consultation stopped by the operator."],
 		],
 		[
 			failed("refused", "Advisor is disabled. Enable it in /workflow:config."),
 			right("   ◆ Advisor · refused", "3.0s"),
-			["     Advisor is disabled. Enable it in /workflow:config."],
+			["   ▌ Advisor is disabled. Enable it in /workflow:config."],
 		],
 	]) {
 		const shown = card(steps);
@@ -40,7 +41,7 @@ test("a finished card that carries a model shows its model and thinking only whe
 		assert.deepEqual(plain(shown), [
 			"",
 			head,
-			"     claude-opus-5 (high)",
+			"   ▌ claude-opus-5 (high)",
 			...body,
 		]);
 	}
@@ -49,7 +50,7 @@ test("a finished card that carries a model shows its model and thinking only whe
 		final: { text: "Ship it.", details: { model: model.model } },
 	});
 	unthought.setExpanded(true);
-	assert.equal(plain(unthought)[2], "     claude-opus-5");
+	assert.equal(plain(unthought)[2], "   ▌ claude-opus-5");
 
 	const running = card({ partial: model });
 	const consulting = ["", "   ◆ Advisor · consulting…"];
@@ -63,7 +64,7 @@ test("a finished card that carries a model shows its model and thinking only whe
 	const noModel = [
 		"",
 		right("   ◆ Advisor · failed", "3.0s"),
-		"     No advisor model is set.",
+		"   ▌ No advisor model is set.",
 	];
 	assert.deepEqual(plain(unset), noModel);
 	unset.setExpanded(true);
@@ -89,14 +90,14 @@ test("a finished card that carries a model shows its model and thinking only whe
 	});
 	const collapsed = plain(modelless);
 	assert.deepEqual(collapsed.slice(2), [
-		"     Risks",
-		"",
-		"     - The cache key ignores the locale.",
-		"     … 3 more lines (ctrl+o to expand)",
+		"   ▌ Risks",
+		"   ▌",
+		"   ▌ - The cache key ignores the locale.",
+		"   ▌ … 3 more lines (ctrl+o to expand)",
 	]);
 	modelless.setExpanded(true);
 	const open = plain(modelless);
-	assert.equal(open[2], "     Risks");
+	assert.equal(open[2], "   ▌ Risks");
 	assert.ok(!open.some((line) => /more lines/.test(line)), open);
 
 	densityTerminal(t, 44);
@@ -121,14 +122,14 @@ test("at wide widths the expand hint sits only on the … N more lines row, neve
 		assert.deepEqual(plain(finished, width), [
 			"",
 			right("   ◆ Advisor", "12s", width - 3),
-			"     Risks",
-			"",
-			"     - The cache key ignores the locale.",
-			"     … 3 more lines (ctrl+o to expand)",
+			"   ▌ Risks",
+			"   ▌",
+			"   ▌ - The cache key ignores the locale.",
+			"   ▌ … 3 more lines (ctrl+o to expand)",
 		]);
 	finished.setExpanded(true);
 	const open = plain(finished);
-	assert.equal(open[2], "     claude-opus-5 (high)");
+	assert.equal(open[2], "   ▌ claude-opus-5 (high)");
 	assert.equal(open.length, 9);
 	assert.ok(!open.some((line) => /ctrl\+o|more lines/.test(line)), open);
 	const whole = plain(card(done("- one\n- two", 12_000)));
@@ -202,7 +203,7 @@ test("a done card whose first non-empty line is a verdict line shows its short v
 		const shown = card(done(text));
 		assert.deepEqual(
 			plain(shown),
-			["", right(`   ◆ Advisor · ${short}`, "42s"), "     The tests pass."],
+			["", right(`   ◆ Advisor · ${short}`, "42s"), "   ▌ The tests pass."],
 			text,
 		);
 		const head = shown.render(100)[1];
@@ -234,9 +235,9 @@ test("a done card without a valid verdict line on its first non-empty line falls
 			[
 				"",
 				right("   ◆ Advisor", "42s"),
-				`     ${first.trimEnd()}`,
-				"",
-				"     Verdict: proceed — Ship it",
+				`   ▌ ${first.trimEnd()}`,
+				"   ▌",
+				"   ▌ Verdict: proceed — Ship it",
 			],
 			text,
 		);
@@ -245,13 +246,13 @@ test("a done card without a valid verdict line on its first non-empty line falls
 	assert.deepEqual(plain(card(done("Ship it."))), [
 		"",
 		right("   ◆ Advisor", "42s"),
-		"     Ship it.",
+		"   ▌ Ship it.",
 	]);
 	const broken = card(failed("provider", "Verdict: stop — Do not merge"));
 	assert.deepEqual(plain(broken), [
 		"",
 		right("   ◆ Advisor · failed", "3.0s"),
-		"     Verdict: stop — Do not merge",
+		"   ▌ Verdict: stop — Do not merge",
 	]);
 	assert.ok(broken.render(100)[1].includes(theme().fg("error", "◆")));
 });
@@ -262,7 +263,7 @@ test("an answer that is only its verdict line has no body rows collapsed, expand
 	const head = right("   ◆ Advisor · Ship it", "12s");
 	assert.deepEqual(plain(only), ["", head]);
 	only.setExpanded(true);
-	assert.deepEqual(plain(only), ["", head, "     claude-opus-5 (high)"]);
+	assert.deepEqual(plain(only), ["", head, "   ▌ claude-opus-5 (high)"]);
 	densityTerminal(t, 44);
 	const narrow = card(done("Verdict: stop — Do not merge", 12_000));
 	assert.deepEqual(plain(narrow, 43), [
@@ -308,4 +309,81 @@ test("a head too wide for its width cuts the slot first with one …, then drops
 	densityTerminal(t, 44);
 	for (let width = 4; width <= 43; width++)
 		assert.ok(plain(narrow, width)[1].endsWith(" ›"), `${width}`);
+});
+
+test("every advisor body row, the metadata row included, starts with ▌ in the glyph's color: the tone once parsed, accent on a fallback, the state color otherwise, at both widths", async (t) => {
+	const card = await advisorCard(t);
+	const terminal = densityTerminal(t, 100);
+	const bar = (color) => `${theme().fg(color, "▌")} `;
+	for (const [steps, wide, narrow] of [
+		[
+			done("Verdict: proceed — Ship it\n\nThe tests pass."),
+			"success",
+			"success",
+		],
+		[
+			done("Verdict: conditions — Add it\n\nThe tests pass."),
+			"warning",
+			"warning",
+		],
+		[done("Verdict: stop — Do not merge\n\nThe tests pass."), "error", "error"],
+		[done("The tests pass.\n\nShip it."), "accent", "accent"],
+		[failed("provider", "401 invalid x-api-key"), "error", "error"],
+		[failed("aborted", "Stopped by the operator."), "dim", "muted"],
+		[failed("refused", "Advisor is disabled."), "dim", "dim"],
+	]) {
+		const shown = card(steps);
+		shown.setExpanded(true);
+		for (const [columns, width, color, margin] of [
+			[100, 100, wide, "   "],
+			[44, 43, narrow, ""],
+		]) {
+			terminal.columns = columns;
+			const [, head, ...rows] = shown.render(width);
+			assert.ok(head.startsWith(`${margin}${theme().fg(color, "◆")}`), head);
+			assert.ok(rows.length >= 2, `${columns}: ${rows}`);
+			for (const row of rows)
+				assert.ok(
+					row.startsWith(`${margin}${bar(color)}`),
+					`${columns}: ${JSON.stringify(row)}`,
+				);
+		}
+	}
+});
+
+test("a fenced code block in the advice keeps today's rows inside the bar at both widths", async (t) => {
+	const card = await advisorCard(t);
+	const terminal = densityTerminal(t, 100);
+	const shown = card(
+		done("Verdict: proceed — Ship it\n\n```\nconst a = 1;\n```"),
+	);
+	assert.deepEqual(plain(shown).slice(2), [
+		"   ▌ ```",
+		"   ▌   const a = 1;",
+		"   ▌ ```",
+	]);
+	terminal.columns = 44;
+	assert.deepEqual(plain(shown, 43).slice(2), [
+		"▌ ```",
+		"▌   const a = 1;",
+		"▌ ```",
+	]);
+});
+
+test("a card framed with the default body prefix keeps the family's two-space body rows byte for byte", (t) => {
+	const terminal = densityTerminal(t, 100);
+	const content = () => ["one", "", "two"];
+	assert.deepEqual(frame(40, "head", "", content), [
+		"   head",
+		"     one",
+		"     ",
+		"     two",
+	]);
+	terminal.columns = 44;
+	assert.deepEqual(frame(40, "head", "›", content, 0, true), [
+		`head${" ".repeat(35)}›`,
+		"  one",
+		"  ",
+		"  two",
+	]);
 });

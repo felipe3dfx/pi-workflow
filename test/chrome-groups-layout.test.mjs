@@ -781,8 +781,8 @@ test("below 60 terminal columns the advisor card takes the row's lane through th
 	const head = lines.findIndex((line) => line.startsWith("◆ Advisor "));
 	assert.deepEqual(lines.slice(head, head + 3), [
 		`◆ Advisor${" ".repeat(27)}9.0s ›`,
-		"  one",
-		"",
+		"▌ one",
+		"▌",
 	]);
 	const open = card.expanded;
 	assert.equal(mouse(mode.chatContainer, 43, "click", head, 42), undefined);

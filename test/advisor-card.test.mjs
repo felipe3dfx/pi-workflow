@@ -50,10 +50,10 @@ test("a finished consultation previews three lines and … N more lines with the
 	assert.equal(blank, "");
 	assert.equal(head, right("   ◆ Advisor", "42s"));
 	assert.deepEqual(body, [
-		"     Risks",
-		"",
-		"     - The cache key ignores the locale.",
-		"     … 3 more lines (ctrl+o to expand)",
+		"   ▌ Risks",
+		"   ▌",
+		"   ▌ - The cache key ignores the locale.",
+		"   ▌ … 3 more lines (ctrl+o to expand)",
 	]);
 	assert.ok(finished.render(100)[1].includes(theme().fg("accent", "◆")));
 
@@ -61,38 +61,38 @@ test("a finished consultation previews three lines and … N more lines with the
 	const [, open, ...whole] = plain(finished);
 	assert.equal(open, head);
 	assert.deepEqual(whole, [
-		"     claude-opus-5 (high)",
-		"     Risks",
-		"",
-		"     - The cache key ignores the locale.",
-		"     - The retry loop never backs off.",
-		"",
-		"     Verify with a test per locale.",
+		"   ▌ claude-opus-5 (high)",
+		"   ▌ Risks",
+		"   ▌",
+		"   ▌ - The cache key ignores the locale.",
+		"   ▌ - The retry loop never backs off.",
+		"   ▌",
+		"   ▌ Verify with a test per locale.",
 	]);
 
 	const clicked = card(done(advice));
 	assert.ok(click(clicked)?.handled);
 	assert.equal(plain(clicked).length, 9);
 	assert.ok(click(clicked)?.handled);
-	assert.equal(plain(clicked).at(-1), "     … 3 more lines (ctrl+o to expand)");
+	assert.equal(plain(clicked).at(-1), "   ▌ … 3 more lines (ctrl+o to expand)");
 });
 
 test("advice of four rendered lines or fewer shows whole with no expand hint, and expands only to the model row", async (t) => {
 	const card = await advisorCard(t);
 	const short = card(done("- one\n- two\n- three\n- four", 9_000));
-	const lines = ["     - one", "     - two", "     - three", "     - four"];
+	const lines = ["   ▌ - one", "   ▌ - two", "   ▌ - three", "   ▌ - four"];
 	const head = right("   ◆ Advisor", "9.0s");
 	assert.deepEqual(plain(short), ["", head, ...lines]);
 	short.setExpanded(true);
 	assert.deepEqual(plain(short), [
 		"",
 		head,
-		"     claude-opus-5 (high)",
+		"   ▌ claude-opus-5 (high)",
 		...lines,
 	]);
 	assert.deepEqual(
 		plain(card(done("- one\n- two\n- three\n- four\n- five"))).at(-1),
-		"     … 2 more lines (ctrl+o to expand)",
+		"   ▌ … 2 more lines (ctrl+o to expand)",
 	);
 });
 
@@ -119,7 +119,7 @@ test("a failed consultation shows failed and its reason under the header in the 
 		assert.equal(lines[1], right("   ◆ Advisor · failed", "3.0s", 137));
 		assert.deepEqual(
 			lines.slice(2),
-			text.split("\n").map((line) => `     ${line}`),
+			text.split("\n").map((line) => `   ▌ ${line}`),
 		);
 		const raw = shown.render(140);
 		assert.ok(raw[1].includes(theme().fg("error", "◆")), failure);
@@ -139,7 +139,7 @@ test("a failed consultation shows failed and its reason under the header in the 
 		[
 			"",
 			right("   ◆ Advisor · failed", "3.0s"),
-			"     No advisor model is set. Choose one with /workflow:advisor.",
+			"   ▌ No advisor model is set. Choose one with /workflow:advisor.",
 		],
 	);
 });
@@ -152,7 +152,7 @@ test("a stopped or refused consultation shows its word in the slot and its text 
 	assert.deepEqual(plain(stopped), [
 		"",
 		right("   ◆ Advisor · stopped", "3.0s"),
-		"     Advisor consultation stopped by the operator.",
+		"   ▌ Advisor consultation stopped by the operator.",
 	]);
 	const refused = card(
 		failed("refused", "Advisor is disabled. Enable it in /workflow:config."),
@@ -160,7 +160,7 @@ test("a stopped or refused consultation shows its word in the slot and its text 
 	assert.deepEqual(plain(refused), [
 		"",
 		right("   ◆ Advisor · refused", "3.0s"),
-		"     Advisor is disabled. Enable it in /workflow:config.",
+		"   ▌ Advisor is disabled. Enable it in /workflow:config.",
 	]);
 	const [, stoppedHead, stoppedBody] = stopped.render(100);
 	assert.ok(stoppedHead.includes(theme().fg("dim", "◆")));
@@ -266,10 +266,10 @@ test("below 60 terminal columns a finished consultation shows the one head with 
 	assert.deepEqual(plain(finished, 43), [
 		"",
 		narrowHead,
-		"  Risks",
-		"",
-		"  - The cache key ignores the locale.",
-		"  +3 lines · tap or ctrl+o",
+		"▌ Risks",
+		"▌",
+		"▌ - The cache key ignores the locale.",
+		"▌ +3 lines · tap or ctrl+o",
 	]);
 	const raw = finished.render(43);
 	assert.ok(raw[1].endsWith(theme().fg("dim", "›")));
@@ -279,8 +279,8 @@ test("below 60 terminal columns a finished consultation shows the one head with 
 	assert.deepEqual(open.slice(0, 4), [
 		"",
 		`◆ Advisor${" ".repeat(30)}12s`,
-		"  claude-opus-5 (high)",
-		"  Risks",
+		"▌ claude-opus-5 (high)",
+		"▌ Risks",
 	]);
 	assert.ok(!open.some((line) => /›|ctrl\+o/.test(line)), open);
 	assert.ok(
@@ -300,13 +300,13 @@ test("below 60 terminal columns a running card shows no › nor tail, and a fail
 	assert.deepEqual(plain(card(broken), 43), [
 		"",
 		`◆ Advisor · failed${" ".repeat(19)}12s ›`,
-		"  401 invalid x-api-key",
+		"▌ 401 invalid x-api-key",
 	]);
 	assert.deepEqual(plain(card(done("- one\n- two", 12_000)), 43), [
 		"",
 		narrowHead,
-		"  - one",
-		"  - two",
+		"▌ - one",
+		"▌ - two",
 	]);
 });
 
@@ -320,7 +320,7 @@ test("below 60 terminal columns a model id too long for its expanded row ends wi
 	long.setExpanded(true);
 	assert.equal(
 		plain(long, 43)[2],
-		"  anthropic/claude-opus-5-20261101-previe…",
+		"▌ anthropic/claude-opus-5-20261101-previe…",
 	);
 	for (const steps of states())
 		for (const width of [1, 2, 3, 5, 8, 20, 43]) {
@@ -335,16 +335,16 @@ test("below 60 terminal columns a card too narrow for its +N lines tail wraps th
 	const card = await advisorCard(t);
 	densityTerminal(t, 44);
 	const lines = plain(card(done(advice, 12_000)), 20);
-	const tail = lines.findIndex((line) => /^ {2}\+\d+ lines/.test(line));
+	const tail = lines.findIndex((line) => /^▌ \+\d+ lines/.test(line));
 	assert.ok(tail > 0, lines.join("\n"));
 	assert.match(
 		lines
 			.slice(tail)
-			.map((line) => line.trim())
+			.map((line) => line.slice(2).trim())
 			.join(" "),
 		/^\+\d+ lines · tap or ctrl\+o$/,
 	);
-	for (const line of lines.slice(tail)) assert.match(line, /^ {2}\S/);
+	for (const line of lines.slice(tail)) assert.match(line, /^▌ \S/);
 });
 
 test("below 60 terminal columns an aborted consultation reads cancelled in the muted tone, and 60 columns or more keeps the dim stopped", async (t) => {
@@ -356,8 +356,8 @@ test("below 60 terminal columns an aborted consultation reads cancelled in the m
 		assert.deepEqual(plain(aborted(), 43), [
 			"",
 			`◆ Advisor · cancelled${" ".repeat(15)}3.0s ›`,
-			"  Advisor consultation stopped by the",
-			"  operator.",
+			"▌ Advisor consultation stopped by the",
+			"▌ operator.",
 		]);
 		assert.ok(
 			aborted().render(43)[1].includes(theme().fg("muted", "cancelled")),
@@ -472,13 +472,13 @@ test("one advisor card crossing 60 terminal columns in both directions switches 
 	const finished = card(done(advice, 12_000));
 	assert.deepEqual(finished.render(59), wideCards.advisor.collapsed[59]);
 	terminal.columns = 59;
-	assert.equal(plain(finished, 58).at(-1), "  +3 lines · tap or ctrl+o");
+	assert.equal(plain(finished, 58).at(-1), "▌ +3 lines · tap or ctrl+o");
 	assert.ok(click(finished)?.handled);
-	assert.equal(plain(finished, 58).at(-1), "  Verify with a test per locale.");
+	assert.equal(plain(finished, 58).at(-1), "▌ Verify with a test per locale.");
 	terminal.columns = 60;
 	assert.deepEqual(finished.render(59), wideCards.advisor.expanded[59]);
 	terminal.columns = 59;
-	assert.equal(plain(finished, 58).at(-1), "  Verify with a test per locale.");
+	assert.equal(plain(finished, 58).at(-1), "▌ Verify with a test per locale.");
 });
 
 test("with the advisor unseated a past card falls back to plain text without the glyph", async (t) => {

@@ -259,6 +259,7 @@ class AdvisorCard implements Component {
 					// chrome-messages already insets every tool row by the assistant margin.
 					0,
 					pinned,
+					`${this.paint("▌")} `,
 				),
 			() => this.plain(),
 		);

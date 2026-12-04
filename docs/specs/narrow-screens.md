@@ -158,7 +158,7 @@ Acceptance criteria:
 
 ### Slice 2: coherence (gated)
 
-Exit criterion that unblocks it (S4; parent, 2026-11-21): the owner reports the output of `tput cols; tput lines` from Herdr on the iPhone and confirms that `◐ ▸ ▎ − – ✗ ✓ ○ ⠋` each render one column wide there. The open-run `−` (U+2212) has ambiguous width; the closed-run `+` is ASCII. Slice 2 work does not start before that report.
+Exit criterion that unblocks it (S4; parent, 2026-11-21): the owner reports the output of `tput cols; tput lines` from Herdr on the iPhone and confirms that `◐ ▸ ▎ ▌ − – ✗ ✓ ○ ⠋` each render one column wide there. The open-run `−` (U+2212) has ambiguous width; the closed-run `+` is ASCII. Slice 2 work does not start before that report.
 
 Items: NS-08, NS-10, NS-12, NS-13 for slice-2 surfaces, NS-14, NS-15 colour, NS-16, NS-18 hint, NS-19, NS-20 glyph, NS-21 state word and reason, NS-23 hanging indent, NS-26 to NS-30, NS-31 `▸`, NS-32 two-line rows, NS-33 hints, NS-34 rows and hints, D-open-2 label rules.
 
