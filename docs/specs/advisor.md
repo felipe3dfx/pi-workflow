@@ -99,6 +99,7 @@ MANDATORY (D6): the advisor's instructions are fixed and harness-owned; they are
 - When the approach is sound, it says so explicitly instead of inventing concerns.
 - The parent decides what to adopt; the advice is input, not a command.
 - The answer is Markdown.
+- The first line of every answer is `Verdict: <tone> — <short verdict>`, where the tone is `proceed`, `conditions`, or `stop` and the short verdict is brief and in the language the advisor answers in (`docs/specs/advisor-verdict-card.md` SD1). No language rule is added.
 
 ### Tool definition and guidance (intent)
 
