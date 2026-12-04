@@ -237,7 +237,7 @@ function rowOf(child: Component, lines: readonly string[]) {
 						),
 					)
 						.trim()
-						.replace(/^[◆◇◈]\s*/, ""),
+						.replace(/^[◆◈]\s*/, ""),
 		};
 	}
 	if (child instanceof CustomMessageComponent) {
@@ -614,7 +614,7 @@ function renderChat(
 }
 
 function pointAt(line: string, kind: Head["kind"]) {
-	const at = line.search(kind === "group" ? /[+−]/ : /[◆◇◈]/);
+	const at = line.search(kind === "group" ? /[+−]/ : /[◆◈]/);
 	if (at < 0) return line;
 	return `${line.slice(0, at)}${theme().fg("accent", "▸")}${line.slice(at + 1)}`;
 }

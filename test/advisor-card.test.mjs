@@ -1,118 +1,32 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createRequire } from "node:module";
-import { stripVTControlCharacters } from "node:util";
 
-import { ToolExecutionComponent } from "@earendil-works/pi-coding-agent";
 import { visibleWidth } from "@earendil-works/pi-tui";
 
 import { loadThemeFromPath } from "../node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/theme/theme.js";
 import {
-	patchMessages,
-	restoreMessages,
-} from "../extensions/chrome-messages.ts";
-import { compactToolRenderers } from "../extensions/compact-tools.ts";
-import { withAgentDirectory } from "./support/agent-directory.mjs";
-import { writeAdvisorModel } from "./support/advisor-model.mjs";
+	advice,
+	advisorCard,
+	done,
+	failed,
+	model,
+	plain,
+	right,
+	theme,
+	themeKey,
+} from "./support/advisor-card.mjs";
 import { densityTerminal } from "./support/density-terminal.mjs";
 import { eachWideWidth, wideCards } from "./support/wide-cards.mjs";
-import { parentSession, seat } from "./support/workflow-parent.mjs";
+import { seat } from "./support/workflow-parent.mjs";
 
-const piTui = await import(
-	createRequire(import.meta.resolve("@earendil-works/pi-coding-agent")).resolve(
-		"@earendil-works/pi-tui",
-	)
-);
-const themeKey = Symbol.for("@earendil-works/pi-coding-agent:theme");
 const cyan = "\x1b[38;2;125;207;255m";
-const model = { model: "anthropic/claude-opus-5", thinking: "high" };
-const advice = [
-	"## Risks",
-	"",
-	"- The cache key ignores the locale.",
-	"- The retry loop never backs off.",
-	"",
-	"Verify with a test per locale.",
-].join("\n");
 
-async function advisorCard(t) {
-	const previous = globalThis[themeKey];
-	globalThis[themeKey] = loadThemeFromPath(
-		new URL("../themes/pi-workflow.json", import.meta.url).pathname,
-		"truecolor",
-	);
-	piTui.setKeybindings(
-		new piTui.KeybindingsManager({
-			...piTui.TUI_KEYBINDINGS,
-			"app.tools.expand": { defaultKeys: "ctrl+o" },
-		}),
-	);
-	patchMessages();
-	t.after(() => {
-		restoreMessages();
-		globalThis[themeKey] = previous;
-		piTui.setKeybindings(new piTui.KeybindingsManager(piTui.TUI_KEYBINDINGS));
-		seat();
-	});
-	seat();
-	const dir = withAgentDirectory(t);
-	writeAdvisorModel(dir, model);
-	const tool = (await parentSession(dir)).tools.findLast(
-		(entry) => entry.name === "advisor",
-	);
-	let calls = 0;
-	return (steps = {}) => {
-		const component = new ToolExecutionComponent(
-			"advisor",
-			`advisor-${++calls}`,
-			{},
-			{ showImages: false },
-			compactToolRenderers("advisor", () => tool),
-			{ requestRender() {} },
-			"/",
-		);
-		component.markExecutionStarted();
-		component.setArgsComplete();
-		if (steps.partial !== undefined)
-			component.updateResult(
-				{ content: [], details: steps.partial, isError: false },
-				true,
-			);
-		if (steps.final !== undefined)
-			component.updateResult(
-				{
-					content: [{ type: "text", text: steps.final.text }],
-					details: steps.final.details,
-					isError: steps.final.isError ?? false,
-					durationMs: steps.final.durationMs,
-				},
-				false,
-			);
-		return component;
-	};
-}
-
-const theme = () => globalThis[themeKey];
-
-const plain = (component, width = 100) =>
-	component
-		.render(width)
-		.map((line) => stripVTControlCharacters(line).trimEnd());
-
-test("a running consultation shows the cyan glyph, consulting…, and the model without its provider before any advice", async (t) => {
+test("a running consultation shows the cyan glyph and consulting… with no model and no body rows before any advice", async (t) => {
 	const card = await advisorCard(t);
 	assert.deepEqual(plain(card()), []);
 	const running = card({ partial: model });
-	assert.deepEqual(plain(running), [
-		"",
-		"   ◇ Advisor consulting…  claude-opus-5 (high)",
-	]);
-	assert.ok(running.render(100)[1].includes(`${cyan}◇`));
-});
-
-const done = (text, durationMs = 42_000) => ({
-	partial: model,
-	final: { text, details: model, durationMs },
+	assert.deepEqual(plain(running), ["", "   ◆ Advisor · consulting…"]);
+	assert.ok(running.render(100)[1].includes(`${cyan}◆`));
 });
 
 function click(component) {
@@ -129,27 +43,25 @@ function click(component) {
 	});
 }
 
-test("a finished consultation previews three lines and … N more lines, and Pi's expand key or a header click expands it", async (t) => {
+test("a finished consultation previews three lines and … N more lines with the hint, and Pi's expand key or a header click expands it to the model row first", async (t) => {
 	const card = await advisorCard(t);
 	const finished = card(done(advice));
 	const [blank, head, ...body] = plain(finished);
 	assert.equal(blank, "");
-	assert.match(
-		head,
-		/^ {3}◇ Advisor {2}42s · claude-opus-5 \(high\) +\(ctrl\+o to expand\)$/,
-	);
+	assert.equal(head, right("   ◆ Advisor", "42s"));
 	assert.deepEqual(body, [
 		"     Risks",
 		"",
 		"     - The cache key ignores the locale.",
-		"     … 3 more lines",
+		"     … 3 more lines (ctrl+o to expand)",
 	]);
-	assert.ok(finished.render(100)[1].includes(theme().fg("accent", "◇")));
+	assert.ok(finished.render(100)[1].includes(theme().fg("accent", "◆")));
 
 	finished.setExpanded(true);
 	const [, open, ...whole] = plain(finished);
-	assert.match(open, /\(ctrl\+o to collapse\)$/);
+	assert.equal(open, head);
 	assert.deepEqual(whole, [
+		"     claude-opus-5 (high)",
 		"     Risks",
 		"",
 		"     - The cache key ignores the locale.",
@@ -160,43 +72,28 @@ test("a finished consultation previews three lines and … N more lines, and Pi'
 
 	const clicked = card(done(advice));
 	assert.ok(click(clicked)?.handled);
-	assert.equal(plain(clicked).length, 8);
+	assert.equal(plain(clicked).length, 9);
 	assert.ok(click(clicked)?.handled);
-	assert.equal(plain(clicked).at(-1), "     … 3 more lines");
+	assert.equal(plain(clicked).at(-1), "     … 3 more lines (ctrl+o to expand)");
 });
 
-test("advice of four rendered lines or fewer shows whole with no expand hint, collapsed or expanded", async (t) => {
+test("advice of four rendered lines or fewer shows whole with no expand hint, and expands only to the model row", async (t) => {
 	const card = await advisorCard(t);
 	const short = card(done("- one\n- two\n- three\n- four", 9_000));
-	const expected = [
-		"",
-		"   ◇ Advisor  9.0s · claude-opus-5 (high)",
-		"     - one",
-		"     - two",
-		"     - three",
-		"     - four",
-	];
-	assert.deepEqual(plain(short), expected);
+	const lines = ["     - one", "     - two", "     - three", "     - four"];
+	const head = right("   ◆ Advisor", "9.0s");
+	assert.deepEqual(plain(short), ["", head, ...lines]);
 	short.setExpanded(true);
-	assert.deepEqual(plain(short), expected);
+	assert.deepEqual(plain(short), [
+		"",
+		head,
+		"     claude-opus-5 (high)",
+		...lines,
+	]);
 	assert.deepEqual(
 		plain(card(done("- one\n- two\n- three\n- four\n- five"))).at(-1),
-		"     … 2 more lines",
+		"     … 2 more lines (ctrl+o to expand)",
 	);
-});
-
-const failed = (failure, text, details = { ...model, failure }) => ({
-	partial:
-		details.model &&
-		["overflow", "provider", "empty", "aborted"].includes(failure)
-			? model
-			: undefined,
-	final: {
-		text,
-		details,
-		isError: failure !== "refused",
-		durationMs: 3_000,
-	},
 });
 
 test("a failed consultation shows failed and its reason under the header in the error color", async (t) => {
@@ -219,13 +116,13 @@ test("a failed consultation shows failed and its reason under the header in the 
 	]) {
 		const shown = card(failed(failure, text));
 		const lines = plain(shown, 140);
-		assert.equal(lines[1], "   ◇ Advisor failed  3.0s · claude-opus-5 (high)");
+		assert.equal(lines[1], right("   ◆ Advisor · failed", "3.0s", 137));
 		assert.deepEqual(
 			lines.slice(2),
 			text.split("\n").map((line) => `     ${line}`),
 		);
 		const raw = shown.render(140);
-		assert.ok(raw[1].includes(theme().fg("error", "◇")), failure);
+		assert.ok(raw[1].includes(theme().fg("error", "◆")), failure);
 		assert.ok(raw[1].includes(theme().fg("error", "failed")), failure);
 		assert.ok(raw[2].includes(theme().fg("error", text.split("\n")[0])));
 	}
@@ -241,20 +138,20 @@ test("a failed consultation shows failed and its reason under the header in the 
 		),
 		[
 			"",
-			"   ◇ Advisor failed  3.0s",
+			right("   ◆ Advisor · failed", "3.0s"),
 			"     No advisor model is set. Choose one with /workflow:advisor.",
 		],
 	);
 });
 
-test("a stopped or refused consultation shows its word and its text dimmed", async (t) => {
+test("a stopped or refused consultation shows its word in the slot and its text dimmed", async (t) => {
 	const card = await advisorCard(t);
 	const stopped = card(
 		failed("aborted", "Advisor consultation stopped by the operator."),
 	);
 	assert.deepEqual(plain(stopped), [
 		"",
-		"   ◇ Advisor stopped  3.0s · claude-opus-5 (high)",
+		right("   ◆ Advisor · stopped", "3.0s"),
 		"     Advisor consultation stopped by the operator.",
 	]);
 	const refused = card(
@@ -262,11 +159,11 @@ test("a stopped or refused consultation shows its word and its text dimmed", asy
 	);
 	assert.deepEqual(plain(refused), [
 		"",
-		"   ◇ Advisor refused  3.0s · claude-opus-5 (high)",
+		right("   ◆ Advisor · refused", "3.0s"),
 		"     Advisor is disabled. Enable it in /workflow:config.",
 	]);
 	const [, stoppedHead, stoppedBody] = stopped.render(100);
-	assert.ok(stoppedHead.includes(theme().fg("dim", "◇")));
+	assert.ok(stoppedHead.includes(theme().fg("dim", "◆")));
 	assert.ok(stoppedHead.includes(theme().fg("dim", "stopped")));
 	assert.ok(
 		stoppedBody.includes(
@@ -274,7 +171,7 @@ test("a stopped or refused consultation shows its word and its text dimmed", asy
 		),
 	);
 	const [, refusedHead, refusedBody] = refused.render(100);
-	assert.ok(refusedHead.includes(theme().fg("dim", "◇")));
+	assert.ok(refusedHead.includes(theme().fg("dim", "◆")));
 	assert.ok(refusedHead.includes(theme().fg("warning", "refused")));
 	assert.ok(
 		refusedBody.includes(
@@ -289,40 +186,14 @@ const longModel = {
 	thinking: "xhigh",
 };
 
-test("narrow widths drop the hint first, then shorten the model id in the middle keeping its thinking, then truncate", async (t) => {
-	const card = await advisorCard(t);
-	assert.deepEqual(plain(card(done(advice)), 60).slice(1), [
-		"   ◇ Advisor  42s · claude-opus-5 (high)",
-		"     Risks",
-		"",
-		"     - The cache key ignores the locale.",
-		"     … 3 more lines (ctrl+o to expand)",
-	]);
-	const long = (durationMs) =>
-		card({
-			partial: longModel,
-			final: { text: "Sound.", details: longModel, durationMs },
-		});
-	assert.equal(
-		plain(long(3_720_000), 140)[1],
-		"   ◇ Advisor  1h 02m · anthropic/claude-opus-5-20261101-preview-extended-context-1m (xhigh)",
-	);
-	assert.equal(
-		plain(long(3_720_000), 60)[1],
-		"   ◇ Advisor  1h 02m · anthropic/cla…d-context-1m (xhigh)",
-	);
-	assert.equal(
-		plain(long(1_000), 39)[1],
-		"   ◇ Advisor  1.0s · anthr…t-1m (...",
-	);
-});
-
 const hostile = {
 	model: "fake/\u001b[31mred\u001b]0;title\u0007",
 	thinking: "high\u001b[2J",
 };
 const hostileAdvice =
 	"Run \u001b[2J now.\n\u001b]8;;https://example.com\u0007link\u001b]8;;\u0007\n\u0007bell";
+const hostileVerdict =
+	"Verdict: stop — Halt \u001b[31mred\u001b]0;title\u0007 now";
 
 const states = () => [
 	{},
@@ -336,9 +207,12 @@ const states = () => [
 	failed("refused", "Advisor is disabled. Enable it in /workflow:config."),
 	{ partial: longModel, final: { text: advice, details: longModel } },
 	{ partial: hostile, final: { text: hostileAdvice, details: hostile } },
+	done(`${hostileVerdict}\n\n${hostileAdvice}`),
+	done(`Verdict: proceed — ${"発行を止める理由".repeat(6)}\n\n${advice}`),
+	done(`Verdict: conditions — ${"Add the test first ".repeat(8)}`),
 ];
 
-test("every card line fits its width, and hostile model, thinking, and advice cannot reach the terminal", async (t) => {
+test("every card line fits its width, and hostile model, thinking, short verdict, and advice cannot reach the terminal", async (t) => {
 	const card = await advisorCard(t);
 	const check = () => {
 		for (const steps of states()) {
@@ -356,32 +230,42 @@ test("every card line fits its width, and hostile model, thinking, and advice ca
 						assert.ok(!line.includes(unsafe), JSON.stringify(line));
 				}
 		}
-		const lines = plain(
-			card({
-				partial: hostile,
-				final: { text: hostileAdvice, details: hostile },
-			}),
-			160,
+		const shown = card({
+			partial: hostile,
+			final: { text: hostileAdvice, details: hostile },
+		});
+		shown.setExpanded(true);
+		const lines = plain(shown, 160);
+		assert.ok(
+			lines.some((line) => /red.*\(high/.test(line)),
+			lines,
 		);
-		assert.match(lines[1], /red.*\(high/);
 		assert.ok(lines.some((line) => line.includes("Run")));
 		assert.ok(lines.some((line) => line.includes("now.")));
+		assert.ok(
+			plain(card(done(hostileVerdict)), 160).some((line) =>
+				/Halt .*red.*title.* now/.test(line),
+			),
+		);
 	};
 	check();
+	assert.match(
+		plain(card(done(hostileVerdict)), 160)[1],
+		/^ {3}◆ Advisor · Halt .*red.*title.* now/,
+	);
 	seat([]);
 	check();
 });
 
-const narrowHead = `◆ Advisor 12s${" ".repeat(28)}›`;
+const narrowHead = `◆ Advisor${" ".repeat(28)}12s ›`;
 
-test("below 60 terminal columns a finished consultation shows Advisor 12s ›, the model on its own dim row and the +N lines tail", async (t) => {
+test("below 60 terminal columns a finished consultation shows the one head with its pinned › and the +N lines tail, and its model only when expanded", async (t) => {
 	const card = await advisorCard(t);
 	densityTerminal(t, 44);
 	const finished = card(done(advice, 12_000));
 	assert.deepEqual(plain(finished, 43), [
 		"",
 		narrowHead,
-		"  claude-opus-5 (high)",
 		"  Risks",
 		"",
 		"  - The cache key ignores the locale.",
@@ -389,42 +273,51 @@ test("below 60 terminal columns a finished consultation shows Advisor 12s ›, t
 	]);
 	const raw = finished.render(43);
 	assert.ok(raw[1].endsWith(theme().fg("dim", "›")));
-	assert.ok(raw[2].includes(theme().fg("dim", "claude-opus-5 (high)")));
-	assert.ok(raw[6].includes(theme().fg("dim", "+3 lines · tap or ctrl+o")));
+	assert.ok(raw[5].includes(theme().fg("dim", "+3 lines · tap or ctrl+o")));
+	finished.setExpanded(true);
+	const open = plain(finished, 43);
+	assert.deepEqual(open.slice(0, 4), [
+		"",
+		`◆ Advisor${" ".repeat(30)}12s`,
+		"  claude-opus-5 (high)",
+		"  Risks",
+	]);
+	assert.ok(!open.some((line) => /›|ctrl\+o/.test(line)), open);
+	assert.ok(
+		finished.render(43)[2].includes(theme().fg("dim", "claude-opus-5 (high)")),
+	);
 });
 
-test("below 60 terminal columns a running, failed or short consultation keeps the model row and shows no › nor tail", async (t) => {
+test("below 60 terminal columns a running card shows no › nor tail, and a failed or short card with a model pins › with no tail", async (t) => {
 	const card = await advisorCard(t);
 	densityTerminal(t, 44);
 	assert.deepEqual(plain(card({ partial: model }), 43), [
 		"",
-		"◆ Advisor consulting…",
-		"  claude-opus-5 (high)",
+		"◆ Advisor · consulting…",
 	]);
 	const broken = failed("provider", "401 invalid x-api-key");
 	broken.final.durationMs = 12_000;
 	assert.deepEqual(plain(card(broken), 43), [
 		"",
-		"◆ Advisor failed 12s",
-		"  claude-opus-5 (high)",
+		`◆ Advisor · failed${" ".repeat(19)}12s ›`,
 		"  401 invalid x-api-key",
 	]);
 	assert.deepEqual(plain(card(done("- one\n- two", 12_000)), 43), [
 		"",
-		"◆ Advisor 12s",
-		"  claude-opus-5 (high)",
+		narrowHead,
 		"  - one",
 		"  - two",
 	]);
 });
 
-test("below 60 terminal columns a model id too long for its row ends with … and a narrow card never paints the right margin", async (t) => {
+test("below 60 terminal columns a model id too long for its expanded row ends with … and a narrow card never paints the right margin", async (t) => {
 	const card = await advisorCard(t);
 	densityTerminal(t, 44);
 	const long = card({
 		partial: longModel,
 		final: { text: advice, details: longModel, durationMs: 12_000 },
 	});
+	long.setExpanded(true);
 	assert.equal(
 		plain(long, 43)[2],
 		"  anthropic/claude-opus-5-20261101-previe…",
@@ -462,8 +355,7 @@ test("below 60 terminal columns an aborted consultation reads cancelled in the m
 	const narrow = () => {
 		assert.deepEqual(plain(aborted(), 43), [
 			"",
-			"◆ Advisor cancelled 3.0s",
-			"  claude-opus-5 (high)",
+			`◆ Advisor · cancelled${" ".repeat(15)}3.0s ›`,
 			"  Advisor consultation stopped by the",
 			"  operator.",
 		]);
@@ -485,20 +377,42 @@ test("below 60 terminal columns an aborted consultation reads cancelled in the m
 	wide();
 });
 
-test("below 60 terminal columns the advisor glyph is ◆ in its phase tone, accent once done, and 60 columns or more keeps ◇", async (t) => {
+test("the advisor glyph is ◆ at every width in its phase tone, accent once done without a verdict line", async (t) => {
 	const card = await advisorCard(t);
 	const terminal = densityTerminal(t, 44);
 	const phases = [
-		[{ partial: model }, `${cyan}◆`],
-		[done(advice, 12_000), theme().fg("accent", "◆")],
-		[failed("provider", "401 invalid x-api-key"), theme().fg("error", "◆")],
-		[failed("aborted", "Stopped."), theme().fg("muted", "◆")],
-		[failed("refused", "Advisor is disabled."), theme().fg("dim", "◆")],
+		[{ partial: model }, `${cyan}◆`, `${cyan}◆`],
+		[
+			done(advice, 12_000),
+			theme().fg("accent", "◆"),
+			theme().fg("accent", "◆"),
+		],
+		[
+			failed("provider", "401 invalid x-api-key"),
+			theme().fg("error", "◆"),
+			theme().fg("error", "◆"),
+		],
+		[
+			failed("aborted", "Stopped."),
+			theme().fg("muted", "◆"),
+			theme().fg("dim", "◆"),
+		],
+		[
+			failed("refused", "Advisor is disabled."),
+			theme().fg("dim", "◆"),
+			theme().fg("dim", "◆"),
+		],
 	];
 	for (const [steps, glyph] of phases) {
 		const head = card(steps).render(43)[1];
 		assert.ok(head.startsWith(glyph), JSON.stringify(head));
 	}
+	terminal.columns = 100;
+	for (const [steps, , glyph] of phases) {
+		const head = card(steps).render(100)[1];
+		assert.ok(head.startsWith(`   ${glyph}`), JSON.stringify(head));
+	}
+	terminal.columns = 44;
 	const truecolor = theme();
 	globalThis[themeKey] = loadThemeFromPath(
 		new URL("../themes/pi-workflow.json", import.meta.url).pathname,
@@ -524,7 +438,7 @@ test("below 60 terminal columns the advisor glyph is ◆ in its phase tone, acce
 	assert.deepEqual(finished.render(59), wideCards.advisor.collapsed[59]);
 });
 
-test("at 60 and 100 terminal columns the advisor card renders the base's bytes in every phase", async (t) => {
+test("at 60 and 100 terminal columns the advisor card renders its captured bytes in every phase, a parsed verdict included", async (t) => {
 	const card = await advisorCard(t);
 	const terminal = densityTerminal(t, 60);
 	const broken = failed("provider", "401 invalid x-api-key");
@@ -535,6 +449,10 @@ test("at 60 and 100 terminal columns the advisor card renders the base's bytes i
 		expanded: { ...done(advice, 12_000), expanded: true },
 		short: done("- one\n- two", 12_000),
 		failed: broken,
+		verdict: done(
+			`Verdict: conditions — Add the test first\n\n${advice}`,
+			12_000,
+		),
 	};
 	for (const [name, steps] of Object.entries(scenarios))
 		eachWideWidth(terminal, (width, columns) => {
@@ -563,7 +481,7 @@ test("one advisor card crossing 60 terminal columns in both directions switches 
 	assert.equal(plain(finished, 58).at(-1), "  Verify with a test per locale.");
 });
 
-test("with the advisor unseated a past card falls back to plain text without the ◇ glyph", async (t) => {
+test("with the advisor unseated a past card falls back to plain text without the glyph", async (t) => {
 	const card = await advisorCard(t);
 	const finished = card(done(advice));
 	const broken = card(failed("provider", "401 invalid x-api-key"));
@@ -599,10 +517,7 @@ test("with the advisor unseated a past card falls back to plain text without the
 	]);
 
 	seat(["advisor"]);
-	assert.equal(
-		plain(broken)[1],
-		"   ◇ Advisor failed  3.0s · claude-opus-5 (high)",
-	);
+	assert.equal(plain(broken)[1], right("   ◆ Advisor · failed", "3.0s"));
 
 	seat(["child-session"]);
 	densityTerminal(t, 44);

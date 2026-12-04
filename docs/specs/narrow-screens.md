@@ -21,7 +21,7 @@ Real renders on commit `7fad399` ([renders](../../prototype/narrow-screens/rende
 
 ## Solution
 
-Below one named narrow-width threshold of 60 terminal columns, every Chrome surface switches to a compact density and to one shared set of coherence rules. At 60 columns and above today's layout stays, except for the single duration format, which applies at every width. At about 44 columns, assistant text goes from 27 to 40 columns, no action or identity is cut away, and every component follows the same lane, margin, hint, frame, cursor, glyph and ellipsis rules.
+Below one named narrow-width threshold of 60 terminal columns, every Chrome surface switches to a compact density and to one shared set of coherence rules. At 60 columns and above today's layout stays, except for the single duration format, which applies at every width, and except the advisor card (`docs/specs/advisor-verdict-card.md`), including the `…` in its head; child cards keep `...`. At about 44 columns, assistant text goes from 27 to 40 columns, no action or identity is cut away, and every component follows the same lane, margin, hint, frame, cursor, glyph and ellipsis rules.
 
 Delivery is three ordered slices: slice 1 width, slice 2 coherence (gated on a device check), slice 3 Markdown (a new Pi patch under ADR 0007).
 
@@ -66,7 +66,7 @@ All rows: resolver owner; source prototype verdicts 2026-11-21 (`approved-narrow
 | NS-17 | User message: background block kept with one background row above and below; no outer margin; inner padding `1`; text one column right of the lane; stamp in the bottom background row as last resort | S3 for the stamp | User text at 25 columns with `❯` prefix margin | 1 |
 | NS-18 | Thinking: `┃` rail in the lane (slice 1); inline expand hint hidden, row stays tappable (slice 2) | slice-map clarification | Inline hint | 1 / 2 |
 | NS-19 | Error red only; abort `–` muted | — | — | 2 |
-| NS-20 | Advisor card: short head `Advisor 12s ›`, model on its own dim line, tail `+N lines · tap or ctrl+o` always shown (slice 1); glyph `◆` in accent replacing `◇` (slice 2) | slice-map clarification | — | 1 / 2 |
+| NS-20 | Advisor card: the single head of D6 of `docs/specs/advisor-verdict-card.md`, keeping the `›` affordance, the `+N lines · tap or ctrl+o` tail, and the `◆` glyph; no short head `Advisor 12s ›`, no always-visible model row | slice-map clarification | — | 1 / 2 |
 | NS-21 | Subagent and parent cards: collapsed head always carries a 1-column `›` affordance (slice 1); state as a coloured word and reason up to 2 lines (slice 2); expanded `⌄` state not laid out | slice-map clarification | ResultCard dropping its expand hint at 44 | 1 / 2 |
 | NS-22 | Context backstop and exploration budget: head with metric and a `›` affordance never dropped; `→` action on its own warning line that wraps and is never truncated; backstop advisor status on a dim line of its own, only when present | B2, owner 2026-11-21 | Action truncated in the head | 1 |
 | NS-23 | Asked: `↳` answer in the lane (slice 1); question with a hanging indent (slice 2) | slice-map clarification | — | 1 / 2 |
@@ -145,11 +145,11 @@ Dependencies: none on ADR 0019, ADR 0031 or ADR 0007. Slice 1 changes neither th
 Acceptance criteria:
 
 1. At 44 terminal columns with the scrollbar always shown, assistant text wraps at 40 columns and user text starts one column right of the lane, with the background reaching the edge and inner padding `1`.
-2. At terminal columns 59 the narrow layout applies; at 60 the wide layout applies, byte-identical to today's except durations. The decision depends on terminal columns only: a component given 43 columns in a 44-column terminal and one given 59 in a 60-column terminal both follow the terminal.
+2. At terminal columns 59 the narrow layout applies; at 60 the wide layout applies, byte-identical to today's except durations and the advisor card, including the `…` in its head (child cards keep `...`). The decision depends on terminal columns only: a component given 43 columns in a 44-column terminal and one given 59 in a 60-column terminal both follow the terminal.
 3. No wrapped line loses width to the stamp; stamp placements (end of the last line, own row, user-message bottom row) each render correctly and never on the first line of a multi-line message, including while streaming.
 4. Each margin site listed in [S-02](#structural-decisions) passes a mouse-offset test: a click on a rendered cell reaches the content at that cell, and clicks on margin cells are not delivered as content clicks.
 5. Backstop and budget: the head shows the metric and `›`; the `→` action shows in full on its own warning line, wrapping as needed; the backstop's advisor status shows on its own dim line only when present. At 60 columns and above both render as today.
-6. ResultCard, subagent and parent cards keep their 1-column `›` at 44 columns; the Advisor card shows `Advisor 12s ›`, the model on its own dim line, and the `+N lines · tap or ctrl+o` tail.
+6. ResultCard, subagent and parent cards keep their 1-column `›` at 44 columns; the Advisor card shows the single head with `›` and the tail; no model row while collapsed.
 7. Model profiles end every cut model with `…`. The config guide, settings, model profiles, model picker and Fleet view open at the full width with padding `1` at 44 and at 48–59 columns.
 8. Empty docked lists render nothing; the subagents box at its 8-row cap shows `… N more · Alt+A`; the Todo keeps pagination; a modal taller than the screen scrolls with its hints in view; an unbreakable token hard-wraps in bodies and ends with `…` in heads.
 9. Every duration in the stream, cards, status row and Fleet view reads `3.2s`, `12s`, `1m 05s` or `1h 05m` at every width.
@@ -235,7 +235,7 @@ For implementation and ticket slicing. A ticket that touches a capability must k
 | Todo | Same heading pattern; no blank rows; Alt+Shift+T still collapses; heading is the collapse target; no heading or rows when empty; pagination kept. |
 | Operator question | ADR 0019 placement, width, rounded input frame and height unchanged; hints show in one place only narrow. |
 | Header | Byte-identical to today at every width (S-03). |
-| Wide layout | Byte-identical to today at 60 columns and above except durations. |
+| Wide layout | Byte-identical to today at 60 columns and above except durations and the advisor card, including the `…` in its head (child cards keep `...`). |
 
 ## Testing decisions
 

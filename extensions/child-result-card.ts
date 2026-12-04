@@ -192,7 +192,7 @@ export class Fallback extends Text {
 	}
 }
 
-export function plainHead(head: string, glyph: string) {
+function plainHead(head: string, glyph: string) {
 	const text = terminalSafeLine(stripVTControlCharacters(head));
 	return text.startsWith(`${glyph} `) ? text.slice(glyph.length + 1) : text;
 }

@@ -164,7 +164,7 @@ test("the transcript cursor starts at the last clickable row, moves between rows
 	assert.equal(mode.chatContainer.children.length > 0, true);
 });
 
-test("hover and the transcript cursor point at an advisor card's ◇ head as they do at ◆ rows", (t) => {
+test("hover and the transcript cursor point at an advisor card's ◆ head as they do at other ◆ rows", (t) => {
 	const dir = withAgentDirectory(t);
 	writeAdvisorModel(dir, {
 		model: "anthropic/claude-opus-5",
@@ -203,12 +203,12 @@ test("hover and the transcript cursor point at an advisor card's ◇ head as the
 	container.addChild(card);
 	openRun(container, render, "1 command");
 	const advisorRow = (rows) =>
-		rows.findIndex((line) => /^ {3}[◇▸] Advisor /.test(line));
+		rows.findIndex((line) => /^ {3}[◆▸] Advisor/.test(line));
 	const row = advisorRow(render());
 	assert.ok(row > 0);
 	const head = render()[row];
-	assert.match(head, /^ {3}◇ Advisor /);
-	const pointed = head.replace("◇", "▸");
+	assert.match(head, /^ {3}◆ Advisor /);
+	const pointed = head.replace("◆", "▸");
 	assert.ok(mouse(container, 80, "move", row - 1)?.handled);
 	assert.equal(render()[row], pointed);
 	const text = render().findIndex((line) => line.includes("Asking."));
