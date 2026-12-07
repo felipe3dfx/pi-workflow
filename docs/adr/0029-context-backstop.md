@@ -4,6 +4,8 @@
 
 Acceptance: approval and merge of the introducing PR.
 
+Superseded by [ADR 0034](0034-context-backstop-presented-by-its-card.md) for the wording "with no custom renderer" only: the Context backstop is presented by its own card, and from #436 as a notice line. The rest stays in force.
+
 ## Decision
 
 Issue: #380.

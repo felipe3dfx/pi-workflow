@@ -2,8 +2,8 @@
 
 - Rol: informe de síntesis técnica (to-spec) que consolida la crítica funcional del paquete.
 - Paquete: `transcript-notices-global-expand/definition-1`.
-- Especificación: [transcript-notices-global-expand.md](transcript-notices-global-expand.md), identidad `transcript-notices-global-expand/specification-1`.
-- Brief de feature: [docs/features/transcript-notices-global-expand.md](../features/transcript-notices-global-expand.md) (decisiones D1–D28 y la fila sin número de compactación; D6 sustituida por D12; D12 refinada por D24; D13 refinada por D21), sha256 final `b184b3264fd8cbfaf2bde70bec0a7a03cd426045b5735df25edb5eeb0a7fc639`.
+- Especificación: [transcript-notices-global-expand.md](transcript-notices-global-expand.md), identidad `transcript-notices-global-expand/specification-2` (reinicio desde `to-tickets`, 2026-12-07; reemplaza `transcript-notices-global-expand/specification-1`).
+- Brief de feature: [docs/features/transcript-notices-global-expand.md](../features/transcript-notices-global-expand.md) (decisiones D1–D29 y la fila sin número de compactación; D6 sustituida por D12; D12 refinada por D24; D13 refinada por D21; D21 refinada por D29), sha256 final `d146315375f1c8d6fca80e0179be1ab7f3a3c0ef41cc4994f3906d1f2076825d` (tras D29; la captura anterior de esta síntesis era `b184b3264fd8cbfaf2bde70bec0a7a03cd426045b5735df25edb5eeb0a7fc639`).
 - Revisión funcional: [docs/features/transcript-notices-global-expand-review.md](../features/transcript-notices-global-expand-review.md) (feature-critic, cuatro corridas con tres lentes más una reverificación editorial de Q1 con un solo hijo, handoff `transcript-notices-global-expand/feature-review-4`).
 - Prototipos: commit `d47cfe24e04fda5ed71a5c7437590d8512e3290c` (registro de trabajo G1, G5, G7, G10; v2 «Deferred» F-B y «Risks» C15) y spike `bad4d080222c1615cef973dd4939ca5b3c3ba253` en `prototype/notices-key-spike`, ambos con disposición `reference-only`.
 - Tracker: issue padre #436. Relacionados: #431, entregado en #434; #435 (F-A).
@@ -11,7 +11,7 @@
 ## Estado
 
 - Veredicto funcional preservado: **READY WITH WARNINGS** (2026-12-07); los warnings sin corregir son R1–R8, con `risk accepted` del desarrollador (R8 añadido en `to-spec`).
-- Especificación: sintetizada; no implementada.
+- Especificación: sintetizada; no implementada. Reiniciada desde `to-tickets` el 2026-12-07 (ver [Reinicio desde to-tickets](#reinicio-desde-to-tickets-2026-12-07)).
 - Artefactos de `domain-modeling` aprobados por el desarrollador (2026-12-07): ADR 0033, las líneas de `Status` de los ADR 0006 y 0023, y tres entradas del glosario.
 - Publicación y lecturas de vuelta: pertenecen al handoff de publicación.
 - `npm run check` de implementación y QA de comportamiento: no ejecutados.
@@ -23,7 +23,7 @@ Este informe consolida la crítica funcional vigente y la síntesis. No es una r
 El brief identifica el problema, el resultado esperado, el alcance y lo excluido, catorce escenarios con estados, acciones y errores, las decisiones con resolutor, fuente y estado, las supersesiones, las capacidades compartidas con sus invariantes, las dependencias, las desviaciones, los riesgos R1–R7 y las brechas de evidencia. No quedan supuestos ni preguntas abiertas. Los dos prototipos tienen disposición explícita: solo referencia. La revisión funcional cubre el paquete actual y no conserva blockers ni warnings sin disposición.
 
 - Autoridad semántica: `GLOSSARY.md`, estado `present (root-selected)`. No se suministró Domain Authority Handoff; la ausencia es admisible porque las decisiones funcionales y semánticas están cerradas, y queda como brecha de evidencia.
-- ADR aplicables: 0006 (su cláusula de expansión global queda sustituida por el ADR 0033, D20), 0007 con la enmienda del 0032 (parches y notas de origen; las filas de tool van por `registerToolRenderer`), 0028 y 0029 (disparadores sin cambios; la frase «no custom renderer» del 0029:13 es solo de presentación), 0023 (piso de Pi del host, enmendado por el ADR 0033) y 0031 (footer).
+- ADR aplicables: 0006 (su cláusula de expansión global queda sustituida por el ADR 0033, D20), 0007 con la enmienda del 0032 (parches y notas de origen; las filas de tool van por `registerToolRenderer`), 0028 y 0029 (disparadores sin cambios; la frase «no custom renderer» del 0029:15 es solo de presentación y queda sustituida por el ADR 0034 tras el reinicio), 0023 (piso de Pi del host, enmendado por el ADR 0033) y 0031 (footer).
 
 La síntesis no repitió el descubrimiento ni cambió el producto aprobado.
 
@@ -40,6 +40,19 @@ Tres ambigüedades materiales impedían sintetizar con exactitud. El desarrollad
 El desarrollador también aceptó tres lecturas de la síntesis: un `!command` abierto muestra `(<tecla>)`, solo la tecla (TS2); sin ítems elegibles, el `ctrl+o` del harness no cambia nada y nunca llama al toggle nativo de Pi (TS3); con el autocompletado abierto, la acción del harness corre, como hoy el toggle nativo (caso 4d del spike, TS4).
 
 D27 y D28 resuelven ambigüedades sin cambiar el comportamiento aprobado. Si se las considera un cambio material de la definición, el skill `to-spec` exige devolver el paquete a `feature-critic`; esa decisión corresponde al padre.
+
+## Reinicio desde to-tickets (2026-12-07)
+
+Al redactar los tickets, `to-tickets` recomendó reiniciar la síntesis por cuatro inquietudes. El desarrollador las decidió el 2026-12-07 (resolutor: desarrollador; fuente: «to-tickets restart, 2026-12-07»). La identidad de la especificación pasa a `transcript-notices-global-expand/specification-2`. Ninguna otra decisión funcional cambia.
+
+| Inquietud de `to-tickets` | Decisión del desarrollador | Registro |
+|---|---|---|
+| Elegibilidad de la tarjeta de pregunta de hijo: «tiene un cuerpo que mostrar» (D21) no decía cuándo una tarjeta de pregunta, cuyo cuerpo ya se ve cerrada, tiene algo que expandir | Es elegible cuando al abrirla aparece alguna fila que no se veía cerrada (por ejemplo el texto de la tarea o la instrucción `alt+a  open in subagents view`); si al abrirla no aparece nada nuevo, no es elegible. Evidencia: `extensions/child-result-card.ts:329-348` | D29 en el brief (tabla de decisiones y escenario 8) y en la especificación (tabla de decisiones, texto de elegibilidad y pruebas de la tarjeta de pregunta) |
+| Cláusula de presentación del ADR 0029 («with no custom renderer», ADR 0029:15): la especificación dejaba sin resolver el mecanismo de supersesión | Un ADR nuevo, el [ADR 0034](../adr/0034-context-backstop-presented-by-its-card.md), sustituye solo esa frase: el aviso Context se presenta con su propia tarjeta (desde `d48fc59`) y, desde #436, como línea de aviso. Disparadores, umbral, arbitraje y steering del ADR 0029 no cambian | ADR 0034; línea de `Status` del ADR 0029 «Superseded by ADR 0034 … only», como en los ADR 0006 y 0033, sin tocar su cuerpo; fila de supersesiones de la especificación |
+| Orden de entrega: el slice 4 se declaraba independiente | El slice 4 (líneas de aviso) depende del slice 2 (estado abierto único y pistas del gesto local) y sigue independiente del slice 3 | «Delivery slices» de la especificación |
+| Texto histórico de #436, anterior al spike | No requiere cambio en la especificación | — |
+
+Decisión del padre, por delegación del desarrollador (2026-12-07), con criterio de simplicidad: D29 no devuelve el paquete a `feature-critic`. Precisa el «cuerpo que mostrar» de D21 sin cambiar ningún comportamiento aprobado; con el código actual, la tarjeta de pregunta abierta siempre revela la instrucción `alt+a  open in subagents view` (`extensions/child-result-card.ts:347-348`), así que es elegible.
 
 ## Hallazgos de la crítica y disposiciones
 
@@ -63,7 +76,7 @@ Durante la síntesis se comprobó cada línea citada en el árbol de trabajo de 
 
 - Pi 1.8.0 adicional (verificación): `compaction-summary-message.js:50-53`, `branch-summary-message.js:50-52`, `skill-invocation-message.js:51-54`, `bash-execution.js:149`, `keybinding-hints.js:19-25`; `docs/specs/transcript-work-runs.md:81`.
 - Código: `extensions/chrome-editor.ts:117-154`, `:136-154`; `extensions/chrome-groups.ts:415-439`, `:453-616`, `:465-490`; `extensions/runtime-notice-card.ts:51`, `:80`, `:83-85`, `:113-175`, `:161-164`; `extensions/child-result-card.ts:48`, `:200-208`, `:289-291`; `extensions/exploration-budget-card.ts:22-36`; `extensions/context-backstop-card.ts:15-54`; `extensions/compact-tools.ts:265-269`, `:397-405`; `extensions/chrome-messages.ts:813-826`; `extensions/children-view.ts:1322-1323`; `package.json:48`, `:62-66`; `package-lock.json:24-29`; `README.md:92`; Pi 1.8.0 `interactive-mode.js:2400-2452` (`:2450`), `tool-execution.js:6`, `:102-114`, `bash-execution.js:146` (leídos del `node_modules` de este árbol).
-- Documentos: `docs/specs/transcript-work-runs.md:45`, `:55-56`, `:59`, `:69`, `:81`, `:104-109`, `:131`, `:203`, `:228`, `:230`, `:259`, `:269`; `docs/specs/advisor-verdict-card.md:61`, `:113-119`, `:116`, `:118`, `:154`, `:201`, `:281`, `:314`; `docs/specs/advisor.md:221`; `docs/specs/narrow-screens.md:71`, `:75`, `:209`, `:296`; `docs/adr/0006-harness-owns-compact-tool-rendering.md:9`; `docs/adr/0007-patch-pi-tui-internals-for-chrome.md:31`; `docs/adr/0023-children-run-as-rpc-processes.md:46`; ADR 0029:13 y `:17`; `.agents/skills/code-review/references/standards.md:14`.
+- Documentos: `docs/specs/transcript-work-runs.md:45`, `:55-56`, `:59`, `:69`, `:81`, `:104-109`, `:131`, `:203`, `:228`, `:230`, `:259`, `:269`; `docs/specs/advisor-verdict-card.md:61`, `:113-119`, `:116`, `:118`, `:154`, `:201`, `:281`, `:314`; `docs/specs/advisor.md:221`; `docs/specs/narrow-screens.md:71`, `:75`, `:209`, `:296`; `docs/adr/0006-harness-owns-compact-tool-rendering.md:9`; `docs/adr/0007-patch-pi-tui-internals-for-chrome.md:31`; `docs/adr/0023-children-run-as-rpc-processes.md:46`; ADR 0029:15 y `:17`; `.agents/skills/code-review/references/standards.md:14`.
 
 ## Hallazgos de la síntesis
 
@@ -113,6 +126,7 @@ Durante la síntesis se comprobó cada línea citada en el árbol de trabajo de 
 - Líneas de `Status` según la convención del repositorio (como 0007 frente a 0032 y 0023 frente a 0024): ADR 0006 «Superseded by ADR 0033 … only», ADR 0023 «Amended by ADR 0033». El cuerpo aceptado de ambos ADR no cambia.
 - Glosario (`GLOSSARY.md`, después de **Breaker**): **Runtime notice**, **Notice line** y **Global expand**. Hacen falta porque la especificación, las pruebas y los tickets nombran esos conceptos de forma repetida, y **Work run**, **Run line** y **Breaker** ya están en el glosario con el mismo nivel de presentación. **Breaker** no cambia: su definición no enumera tipos de ítems.
 - El desarrollador aprobó los tres tal como se redactaron (2026-12-07).
+- Reinicio desde `to-tickets` (2026-12-07): ADR nuevo [`docs/adr/0034-context-backstop-presented-by-its-card.md`](../adr/0034-context-backstop-presented-by-its-card.md), que sustituye solo la frase «with no custom renderer» del ADR 0029, y una línea de `Status` en el ADR 0029 «Superseded by ADR 0034 … only. The rest stays in force.». El cuerpo aceptado del ADR 0029 no cambia. La aprobación de los bytes exactos corresponde al padre.
 
 ## Verificación independiente de la síntesis (2026-12-07)
 
@@ -145,4 +159,4 @@ Crítica funcional: **READY WITH WARNINGS**, R1–R8 con `risk accepted`. Sínte
 
 ## Publicación y handoff
 
-Roles bajo el mismo paquete: el brief y la revisión funcional (`feature-critic`), y la especificación final con este informe (`to-spec`). El issue padre #436 pertenece al paso de publicación. Tras la publicación verificada se entrega a `to-tickets` la especificación, este informe, D1–D28, TS1–TS4, SD1–SD13, las invariantes, los riesgos aceptados R1–R8, las desviaciones y la propuesta de entrega en cuatro slices: piso de Pi 1.8.0 (SD11–SD11d); pistas del gesto local (SD3, SD3a, SD7, SD7a, SD8, SD8a); expansión global del harness (SD1–SD2b, SD4, SD9, SD9a, SD10, SD13), después de los slices 1 y 2; y líneas de aviso dentro del tramo (SD5–SD6a), independiente del slice 3.
+Roles bajo el mismo paquete: el brief y la revisión funcional (`feature-critic`), y la especificación final con este informe (`to-spec`). El issue padre #436 pertenece al paso de publicación. Tras la publicación verificada se entrega a `to-tickets` la especificación, este informe, D1–D29, TS1–TS4, SD1–SD13, las invariantes, los riesgos aceptados R1–R8, las desviaciones y la propuesta de entrega en cuatro slices: piso de Pi 1.8.0 (SD11–SD11d); pistas del gesto local (SD3, SD3a, SD7, SD7a, SD8, SD8a); expansión global del harness (SD1–SD2b, SD4, SD9, SD9a, SD10, SD13), después de los slices 1 y 2; y líneas de aviso dentro del tramo (SD5–SD6a), después del slice 2 e independiente del slice 3 (reinicio desde `to-tickets`, 2026-12-07).
