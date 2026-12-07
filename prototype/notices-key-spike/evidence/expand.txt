@@ -1,0 +1,19 @@
+CASE 9 collapsed rows: {"ordinary":15,"advisor":2,"compaction":5,"childResult":2,"branchSummary":5,"userBash":26,"skill":3,"runtimeNotice":2}
+CASE 9 after per-instance setExpanded(true): {"ordinary":{"rows":15,"expanded":false},"advisor":{"rows":9,"expanded":true},"compaction":{"rows":10,"expanded":true},"childResult":{"rows":10,"expanded":true},"branchSummary":{"rows":9,"expanded":true},"userBash":{"rows":38,"expanded":true},"skill":{"rows":8,"expanded":true},"runtimeNotice":{"rows":3,"expanded":true}}
+CASE 9 global flag and status: {"toolsExpanded":false,"statuses":[]}
+CASE 9 after per-instance setExpanded(false): {"ordinary":15,"advisor":2,"compaction":5,"childResult":2,"branchSummary":5,"userBash":26,"skill":3,"runtimeNotice":2}
+CASE 9 control: Pi setToolsExpanded(true): {"ordinary":true,"ordinaryRows":18,"toolsExpanded":true,"statuses":["Tool output: expanded"]}
+✔ case 9: setExpanded per instance opens the selected components only (51.203739ms)
+A1 Pi fallback via compactToolRenderers today: ["... (4 more lines, ctrl+o to expand)"]
+A2 same fallback with app.tools.expand rebound to ctrl+y: ["... (4 more lines, ctrl+y to expand)"]
+A3 with a renderResult-filling resolver: ["lookup x","(ctrl+o to open the 14 lines)"]
+A4 no definition: hint rows: []
+✔ answer (a): Pi's fallback '(ctrl+o to expand)' hint and how to change it without a prototype patch (9.058254ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 2
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 771.494804

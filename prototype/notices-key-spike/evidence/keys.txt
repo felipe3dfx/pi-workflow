@@ -1,0 +1,60 @@
+CASE 0 shortcuts: []
+CASE 0 diagnostics: ["Extension shortcut 'ctrl+o' from pi-workflow conflicts with built-in shortcut. Skipping."]
+CASE 1 native (no custom editor): {"actions":[],"toolsExpanded":true,"statuses":["Tool output: expanded"],"text":"","autocomplete":false}
+CASE 1 ChromeEditor today: {"actions":[],"toolsExpanded":true,"statuses":["Tool output: expanded"],"text":"","autocomplete":false}
+CASE 1 control factory-time onAction: {"actions":[],"toolsExpanded":true,"statuses":["Tool output: expanded"],"text":"","autocomplete":false,"harness":[]}
+CASE 1 takeover: {"actions":[],"toolsExpanded":false,"statuses":[],"text":"","autocomplete":false,"harness":["harness"]}
+CASE 2 native: {"afterCtrlO":false,"afterCtrlY":true}
+CASE 2 takeover ctrl+o: {"harness":[],"actions":[],"toolsExpanded":false,"statuses":[],"text":"","autocomplete":false}
+CASE 2 takeover ctrl+y: {"harness":["harness"],"actions":[],"toolsExpanded":false,"statuses":[],"text":"","autocomplete":false}
+CASE 3 native: {"actions":[],"toolsExpanded":false,"statuses":[],"text":"","autocomplete":false}
+CASE 3 takeover: {"actions":[],"toolsExpanded":false,"statuses":[],"text":"","autocomplete":false,"harness":[]}
+✔ case 0 (rejected alternative): pi.registerShortcut('ctrl+o') is refused by Pi (7.140908ms)
+✔ case 1: default ctrl+o reaches the harness; native toggle does not run (9.318187ms)
+✔ case 2: rebound app.tools.expand reaches the harness on the new key only (2.264767ms)
+✔ case 3: empty binding disables the action; nothing fires (2.11392ms)
+CASE 4a history vs expand on ctrl+p native: {"autocompleteBefore":false,"harness":[],"toolsExpanded":false,"actions":[],"text":"earlier prompt","autocompleteAfter":false}
+CASE 4a history vs expand on ctrl+p takeover: {"autocompleteBefore":false,"harness":[],"toolsExpanded":false,"actions":[],"text":"earlier prompt","autocompleteAfter":false}
+CASE 4a history vs expand on ctrl+p earlyMatch: {"autocompleteBefore":false,"harness":["harness"],"toolsExpanded":false,"actions":[],"text":"","autocompleteAfter":false}
+CASE 4a history vs expand on ctrl+p earlyMatch same winner as native: false
+✔ case 4a history vs expand on ctrl+p: takeover keeps the native winner (64.454697ms)
+CASE 4b history vs expand on ctrl+p, autocomplete open native: {"autocompleteBefore":true,"harness":[],"toolsExpanded":false,"actions":[],"text":"earlier prompt","autocompleteAfter":false,"selectedBefore":0}
+CASE 4b history vs expand on ctrl+p, autocomplete open takeover: {"autocompleteBefore":true,"harness":[],"toolsExpanded":false,"actions":[],"text":"earlier prompt","autocompleteAfter":false,"selectedBefore":0}
+CASE 4b history vs expand on ctrl+p, autocomplete open earlyMatch: {"autocompleteBefore":true,"harness":["harness"],"toolsExpanded":false,"actions":[],"text":"/","autocompleteAfter":true,"selectedBefore":0,"selectedAfter":0}
+CASE 4b history vs expand on ctrl+p, autocomplete open earlyMatch same winner as native: false
+✔ case 4b history vs expand on ctrl+p, autocomplete open: takeover keeps the native winner (124.179872ms)
+CASE 4c model.select vs expand on ctrl+l native: {"autocompleteBefore":false,"harness":[],"toolsExpanded":false,"actions":["showModelSelector"],"text":"","autocompleteAfter":false}
+CASE 4c model.select vs expand on ctrl+l takeover: {"autocompleteBefore":false,"harness":[],"toolsExpanded":false,"actions":["showModelSelector"],"text":"","autocompleteAfter":false}
+CASE 4c model.select vs expand on ctrl+l earlyMatch: {"autocompleteBefore":false,"harness":["harness"],"toolsExpanded":false,"actions":[],"text":"","autocompleteAfter":false}
+CASE 4c model.select vs expand on ctrl+l earlyMatch same winner as native: false
+✔ case 4c model.select vs expand on ctrl+l: takeover keeps the native winner (63.361544ms)
+CASE 4d default ctrl+o, autocomplete open native: {"autocompleteBefore":true,"harness":[],"toolsExpanded":true,"actions":[],"text":"/","autocompleteAfter":true,"selectedBefore":0,"selectedAfter":0}
+CASE 4d default ctrl+o, autocomplete open takeover: {"autocompleteBefore":true,"harness":["harness"],"toolsExpanded":false,"actions":[],"text":"/","autocompleteAfter":true,"selectedBefore":0,"selectedAfter":0}
+CASE 4d default ctrl+o, autocomplete open earlyMatch: {"autocompleteBefore":true,"harness":["harness"],"toolsExpanded":false,"actions":[],"text":"/","autocompleteAfter":true,"selectedBefore":0,"selectedAfter":0}
+CASE 4d default ctrl+o, autocomplete open earlyMatch same winner as native: true
+✔ case 4d default ctrl+o, autocomplete open: takeover keeps the native winner (124.597364ms)
+CASE 4e select.pageDown vs expand on pageDown, autocomplete open native: {"autocompleteBefore":true,"harness":[],"toolsExpanded":false,"actions":[],"text":"/","autocompleteAfter":true,"selectedBefore":0,"selectedAfter":1}
+CASE 4e select.pageDown vs expand on pageDown, autocomplete open takeover: {"autocompleteBefore":true,"harness":[],"toolsExpanded":false,"actions":[],"text":"/","autocompleteAfter":true,"selectedBefore":0,"selectedAfter":1}
+CASE 4e select.pageDown vs expand on pageDown, autocomplete open earlyMatch: {"autocompleteBefore":true,"harness":["harness"],"toolsExpanded":false,"actions":[],"text":"/","autocompleteAfter":true,"selectedBefore":0,"selectedAfter":0}
+CASE 4e select.pageDown vs expand on pageDown, autocomplete open earlyMatch same winner as native: false
+CASE 5a ChromeEditor.navigate as is: {"activeBefore":true,"activeAfterCtrlO":false,"harness":["harness"],"toolsExpanded":false,"altJAfterReentry":true}
+CASE 5b navigate maps app.tools.expand to toggle: {"activeAfterCtrlO":true,"harness":[],"toolsExpanded":false,"rowsBefore":["▸ 2 commands, 1 read"],"rowsAfterCtrlO":["▸ 2 commands, 1 read","◆ Run ls","◆ Read main.ts","◆ Run pwd"],"activeAfterAltK":true}
+✔ case 4e select.pageDown vs expand on pageDown, autocomplete open: takeover keeps the native winner (126.672041ms)
+✔ case 5: transcript cursor active; ctrl+o is defined and alt+k/alt+j keep working (18.389638ms)
+CASE 6 selector focused, ctrl+o: {"focused":"ExtensionSelectorComponent","harness":[],"actions":[],"toolsExpanded":true,"statuses":["Tool output: expanded"],"text":"","autocomplete":false}
+CASE 6 after selector closes: {"focused":"ChromeEditor","harness":["harness"],"toolsExpanded":true}
+CASE 6 overlay focused, ctrl+o: {"focused":true,"overlayReceived":["\"\\u000f\""],"harness":[],"toolsExpanded":false}
+CASE 7 native toggle count after press/release/repeat: [1,1,2]
+CASE 7 harness count after press/release/repeat/direct-release: {"press":1,"release":1,"repeat":2,"directReleaseBypassingTui":3,"wantsKeyRelease":false}
+CASE 8: {"copied":{"isTakeover":true,"nativeKept":"function","slotIsHarness":true,"order":["app.clear","app.suspend","app.thinking.cycle","app.model.cycleForward","app.model.cycleBackward","app.model.select","app.tools.expand","app.thinking.toggle","app.editor.external","app.message.copy","app.message.followUp","app.message.dequeue","app.session.new","app.session.tree","app.session.fork","app.session.resume"],"nativeOrder":["app.clear","app.suspend","app.thinking.cycle","app.model.cycleForward","app.model.cycleBackward","app.model.select","app.tools.expand","app.thinking.toggle","app.editor.external","app.message.copy","app.message.followUp","app.message.dequeue","app.session.new","app.session.tree","app.session.fork","app.session.resume"]},"defaultEditorBetween":true,"nativeToggleBetween":true,"freshInstances":true,"harnessCount":3,"toolsExpandedAtEnd":false,"defaultEditorUntouched":true}
+✔ case 6: focus in an extension selector or overlay keeps native ctrl+o behavior (82.993828ms)
+✔ case 7: kitty key release and repeat events (1.751623ms)
+✔ case 8: insertion survives Pi's callback copy and a re-install (1.042719ms)
+ℹ tests 13
+ℹ suites 0
+ℹ pass 13
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1352.173807
