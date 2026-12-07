@@ -9,6 +9,7 @@ import {
 	advisorCard,
 	done,
 	failed,
+	hinted,
 	model,
 	plain,
 	right,
@@ -43,9 +44,6 @@ function click(component) {
 	});
 }
 
-const hinted = (left, elapsed, width = 97) =>
-	`${right(left, elapsed, width - 20)}  (ctrl+o to expand)`;
-
 test("a finished consultation collapses to its head with the hint after the elapsed time and no body rows nor bar, and Pi's expand key or a header click expands it to the model row first", async (t) => {
 	const card = await advisorCard(t);
 	const finished = card(done(advice));
@@ -78,10 +76,13 @@ test("a finished consultation collapses to its head with the hint after the elap
 	assert.deepEqual(plain(clicked), ["", hinted("   ◆ Advisor · Risks", "42s")]);
 });
 
-test("short advice also collapses to its head, and a width too narrow for the hint beside the head puts it on its own row", async (t) => {
-	const card = await advisorCard(t);
+test("short advice also collapses to its head with the operator's expand key after the elapsed time, and a head that fits alone but not beside the hint stays whole and puts the hint on its own row", async (t) => {
+	const card = await advisorCard(t, { expand: "alt+e" });
 	const short = card(done("- one", 9_000));
-	assert.deepEqual(plain(short), ["", hinted("   ◆ Advisor · - one", "9.0s")]);
+	assert.deepEqual(plain(short), [
+		"",
+		hinted("   ◆ Advisor · - one", "9.0s", 97, "alt+e"),
+	]);
 	short.setExpanded(true);
 	assert.deepEqual(plain(short), [
 		"",
@@ -89,11 +90,15 @@ test("short advice also collapses to its head, and a width too narrow for the hi
 		"   ▌ claude-opus-5 (high)",
 		"   ▌ - one",
 	]);
-	assert.deepEqual(plain(card(done(advice)), 30), [
-		"",
-		right("   ◆ Advisor · Risks", "42s", 27),
-		"     (ctrl+o to expand)",
-	]);
+	const verdict = "Keep the complete thirty-character conclusion";
+	assert.deepEqual(
+		plain(card(done(`Verdict: proceed — ${verdict}`, 12_000)), 70),
+		[
+			"",
+			right(`   ◆ Advisor · ${verdict}`, "12s", 67),
+			"     (alt+e to expand)",
+		],
+	);
 });
 
 test("a failed consultation shows failed and its reason under the header in the error color", async (t) => {

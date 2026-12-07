@@ -162,10 +162,9 @@ class AdvisorCard implements Component {
 	}
 
 	lead(width: number) {
-		const first = bodyLines(this.body, Math.max(1, width)).find(
-			(line) => visibleWidth(line) > 0,
-		);
-		return first && stripVTControlCharacters(first).trim();
+		return bodyLines(this.body, Math.max(1, width))
+			.map((line) => stripVTControlCharacters(line).trim())
+			.find(Boolean);
 	}
 
 	slot(width: number): [string, Painter] | undefined {
@@ -174,6 +173,16 @@ class AdvisorCard implements Component {
 		const lead =
 			this.phase === "done" && !this.expanded ? this.lead(width) : undefined;
 		return lead ? [lead, paint] : this.word();
+	}
+
+	span(width: number) {
+		const slot = this.slot(width)?.[0];
+		const elapsed = this.elapsed();
+		return (
+			visibleWidth("◆ Advisor") +
+			(slot ? visibleWidth(slot) + 3 : 0) +
+			(elapsed ? visibleWidth(elapsed) + 2 : 0)
+		);
 	}
 
 	head(width: number) {
@@ -208,20 +217,18 @@ class AdvisorCard implements Component {
 		);
 	}
 
-	collapsed() {
+	isCollapsedDone() {
 		return this.phase === "done" && !this.expanded;
 	}
 
-	hinted(width: number) {
-		const hint = expandHint(this.theme, false);
-		if (!this.collapsed() || !hint || !this.expandable(width)) return "";
-		const elapsed = this.elapsed();
-		const least =
-			visibleWidth("◆ Advisor") + (elapsed ? visibleWidth(elapsed) + 2 : 0);
-		return width - visibleWidth(hint) - 2 >= least ? hint : "";
+	hint(inner: number, pinned: boolean) {
+		if (pinned) return this.expandable(inner) ? affordance(this.theme) : "";
+		return this.isCollapsedDone() && this.expandable(inner)
+			? expandHint(this.theme, false)
+			: "";
 	}
 
-	content(inner: number, narrow: boolean) {
+	content(inner: number, unplacedHint: string) {
 		const t = this.theme;
 		if (this.phase === "running") return [];
 		const meta =
@@ -240,49 +247,37 @@ class AdvisorCard implements Component {
 				...wrapTextWithAnsi(this.text, inner).map((line) => t.fg(tone, line)),
 			];
 		}
-		if (!this.expanded) {
-			const hint = expandHint(t, false);
-			return narrow ||
-				!this.expandable(inner) ||
-				this.hinted(inner + 2) ||
-				!hint
-				? []
-				: [hint];
-		}
+		if (!this.expanded) return unplacedHint ? [unplacedHint] : [];
 		return [...meta, ...bodyLines(this.body, inner)];
 	}
 
 	render(outer: number) {
-		const narrow = narrowScreen();
-		const pinned = narrow && !this.expanded;
-		const affords = (inner: number) => pinned && this.expandable(inner);
-		const hint = (inner: number) =>
-			affords(inner)
-				? affordance(this.theme)
-				: narrow
-					? ""
-					: this.hinted(inner + 2);
+		const pinned = narrowScreen() && !this.expanded;
 		return paintCard(
 			"advisor",
 			outer,
 			this.fallback,
-			(width) =>
-				frame(
+			(width) => {
+				let tail = "";
+				return frame(
 					width,
 					(room) => {
-						const tail = hint(Math.max(1, room - 2));
+						tail = this.hint(Math.max(1, room - 2), pinned);
 						// A pinned › takes the row's last cell and the space before it.
-						return this.head(
-							tail ? room - visibleWidth(tail) - 2 + (pinned ? 1 : 0) : room,
-						);
+						if (pinned && tail) return this.head(room - visibleWidth(tail) - 1);
+						const inline =
+							tail && this.span(room) + visibleWidth(tail) + 2 <= room;
+						return this.head(inline ? room - visibleWidth(tail) - 2 : room);
 					},
-					hint,
-					(inner) => this.content(inner, narrow),
+					// frame reads the head before the hint, so the tail is set by then.
+					() => tail,
+					(inner, unplacedHint) => this.content(inner, unplacedHint),
 					// chrome-messages already insets every tool row by the assistant margin.
 					0,
 					pinned,
-					this.collapsed() ? "  " : `${this.paint("▌")} `,
-				),
+					this.isCollapsedDone() ? "  " : `${this.paint("▌")} `,
+				);
+			},
 			() => this.plain(),
 		);
 	}
@@ -298,7 +293,7 @@ class AdvisorCard implements Component {
 			.join(" · ");
 		const head = `Advisor${word ? ` ${word}` : ""}${meta ? `  ${meta}` : ""}`;
 		if (this.phase === "running" || !this.text) return head;
-		return this.collapsed() ? head : `${head}\n${this.text}`;
+		return this.isCollapsedDone() ? head : `${head}\n${this.text}`;
 	}
 
 	invalidate() {

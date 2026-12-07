@@ -788,3 +788,42 @@ test("below 60 terminal columns the advisor card takes the row's lane through th
 	assert.ok(mouse(mode.chatContainer, 43, "click", head, 41)?.handled);
 	assert.equal(card.expanded, !open);
 });
+
+test("a collapsed advisor card between closed work runs keeps one blank line before and after it, and one between consecutive advisor cards, at both widths", (t) => {
+	const terminal = densityTerminal(t, 100);
+	const { mode, say, tool, render } = chat(t);
+	const verdict = () =>
+		mode.chatContainer.addChild(
+			advisorRow(t, 9_000, "Verdict: proceed — Ready."),
+		);
+	say([thought()]);
+	tool("bash", { command: "ls" });
+	verdict();
+	say([thought()]);
+	tool("bash", { command: "ls" });
+	verdict();
+	verdict();
+	for (const [columns, width] of [
+		[100, 100],
+		[44, 43],
+	]) {
+		terminal.columns = columns;
+		const rows = render(width).map((line) => line.trim().split(/\s{2,}/)[0]);
+		const at = rows.indexOf("+ 1 thought, 1 command");
+		assert.deepEqual(
+			rows.slice(at),
+			[
+				"+ 1 thought, 1 command",
+				"",
+				"◆ Advisor · Ready.",
+				"",
+				"+ 1 thought, 1 command",
+				"",
+				"◆ Advisor · Ready.",
+				"",
+				"◆ Advisor · Ready.",
+			],
+			`${columns}: ${rows.join("\n")}`,
+		);
+	}
+});

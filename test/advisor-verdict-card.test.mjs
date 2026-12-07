@@ -7,6 +7,7 @@ import {
 	advisorCard,
 	done,
 	failed,
+	hinted,
 	model,
 	plain,
 	right,
@@ -14,9 +15,6 @@ import {
 } from "./support/advisor-card.mjs";
 import { densityTerminal } from "./support/density-terminal.mjs";
 import { seat } from "./support/workflow-parent.mjs";
-
-const hinted = (left, elapsed, width = 97) =>
-	`${right(left, elapsed, width - 20)}  (ctrl+o to expand)`;
 
 test("a finished card that carries a model shows its model and thinking only when expanded, as the first body row, and a running card never expands", async (t) => {
 	const card = await advisorCard(t);
@@ -99,16 +97,19 @@ test("a finished card that carries a model shows its model and thinking only whe
 	}
 
 	const modelless = card({
-		final: { text: advice, details: {}, durationMs: 12_000 },
+		final: { text: "- one\n- two", details: {}, durationMs: 12_000 },
 	});
 	assert.deepEqual(plain(modelless), [
 		"",
-		hinted("   ◆ Advisor · Risks", "12s"),
+		hinted("   ◆ Advisor · - one", "12s"),
 	]);
 	modelless.setExpanded(true);
-	const open = plain(modelless);
-	assert.equal(open[2], "   ▌ Risks");
-	assert.ok(!open.some((line) => /ctrl\+o/.test(line)), open);
+	assert.deepEqual(plain(modelless), [
+		"",
+		right("   ◆ Advisor", "12s"),
+		"   ▌ - one",
+		"   ▌ - two",
+	]);
 
 	const empty = card({ final: { text: "", details: {}, durationMs: 12_000 } });
 	assert.deepEqual(plain(empty), ["", right("   ◆ Advisor", "12s")]);
@@ -126,21 +127,6 @@ test("a finished card that carries a model shows its model and thinking only whe
 	]) {
 		assert.doesNotMatch(plain(card(steps), 43)[1], /›/);
 	}
-});
-
-test("at wide widths a collapsed finished card shows the expand hint after its elapsed time and no other row, and an expanded card shows none", async (t) => {
-	const card = await advisorCard(t);
-	const finished = card(done(advice, 12_000));
-	for (const width of [60, 100])
-		assert.deepEqual(plain(finished, width), [
-			"",
-			hinted("   ◆ Advisor · Risks", "12s", width - 3),
-		]);
-	finished.setExpanded(true);
-	const open = plain(finished);
-	assert.equal(open[2], "   ▌ claude-opus-5 (high)");
-	assert.equal(open.length, 9);
-	assert.ok(!open.some((line) => /ctrl\+o|more lines/.test(line)), open);
 });
 
 test("with the advisor unseated a past card keeps today's plain text, its verdict line and model included, with no verdict head", async (t) => {
@@ -205,12 +191,20 @@ test("a done card whose first non-empty line is a verdict line shows its short v
 	]) {
 		const shown = card(done(text));
 		const [blank, collapsed, ...rest] = plain(shown);
-		assert.deepEqual([blank, rest], ["", []], text);
+		const fits = short !== long;
+		assert.deepEqual(
+			[blank, rest],
+			["", fits ? [] : ["     (ctrl+o to expand)"]],
+			text,
+		);
 		assert.ok(
 			collapsed.startsWith(`   ◆ Advisor · ${short.slice(0, 30)}`),
 			collapsed,
 		);
-		assert.ok(collapsed.endsWith("42s  (ctrl+o to expand)"), collapsed);
+		assert.ok(
+			collapsed.endsWith(fits ? "42s  (ctrl+o to expand)" : "42s"),
+			collapsed,
+		);
 		assert.ok(
 			shown.render(100)[1].includes(theme().fg(tones[tone], "◆")),
 			text,
@@ -270,6 +264,11 @@ test("a done card without a valid verdict line on its first non-empty line falls
 			text,
 		);
 	}
+	const spaced = card(done("`\u00a0`\n\nReal advice."));
+	assert.deepEqual(plain(spaced), [
+		"",
+		hinted("   ◆ Advisor · Real advice.", "42s"),
+	]);
 	const broken = card(failed("provider", "Verdict: stop — Do not merge"));
 	assert.deepEqual(plain(broken), [
 		"",
@@ -302,11 +301,7 @@ test("a head too wide for its width cuts the slot first with one …, then drops
 	const verdict = card(done(`Verdict: stop — ${long}`));
 	const running = card({ partial: model });
 	for (const [shown, width, head] of [
-		[
-			verdict,
-			60,
-			`   ◆ Advisor · ${long.slice(0, 16)}…  42s  (ctrl+o to expand)`,
-		],
+		[verdict, 60, `   ◆ Advisor · ${long.slice(0, 36)}…  42s`],
 		[verdict, 19, "◆ Advisor · H…  42s"],
 		[verdict, 18, "◆ Advisor      42s"],
 		[verdict, 14, "◆ Advisor  42s"],
