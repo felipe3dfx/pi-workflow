@@ -77,6 +77,7 @@ type Seg = {
 	clickable: boolean;
 	kind: Kind;
 	breaker?: boolean;
+	spaced?: boolean;
 	label?: string;
 	thoughtRegion?: Component;
 };
@@ -226,6 +227,7 @@ function rowOf(child: Component, lines: readonly string[]) {
 			failed: tool.result?.isError === true,
 			clickable: tool.result !== undefined,
 			kind: toolKind(tool.toolName, tool.args),
+			spaced: tool.toolName === "advisor",
 			breaker:
 				tool.toolName === "advisor" ||
 				toolKind(tool.toolName, tool.args) === "question",
@@ -334,7 +336,8 @@ function step(seg: Seg) {
 function compact(seg: Seg) {
 	return (
 		(seg.role === "tool" || seg.role === "card" || seg.role === "thought") &&
-		!seg.open
+		!seg.open &&
+		!seg.spaced
 	);
 }
 

@@ -32,17 +32,25 @@ export const advice = [
 export const right = (left, elapsed, width = 97) =>
 	`${left}${" ".repeat(width - [...left].length - elapsed.length)}${elapsed}`;
 
-export async function advisorCard(t) {
+export const hinted = (left, elapsed, width = 97, key = "ctrl+o") => {
+	const hint = `(${key} to expand)`;
+	return `${right(left, elapsed, width - hint.length - 2)}  ${hint}`;
+};
+
+export async function advisorCard(t, { expand } = {}) {
 	const previous = globalThis[themeKey];
 	globalThis[themeKey] = loadThemeFromPath(
 		new URL("../../themes/pi-workflow.json", import.meta.url).pathname,
 		"truecolor",
 	);
 	piTui.setKeybindings(
-		new piTui.KeybindingsManager({
-			...piTui.TUI_KEYBINDINGS,
-			"app.tools.expand": { defaultKeys: "ctrl+o" },
-		}),
+		new piTui.KeybindingsManager(
+			{
+				...piTui.TUI_KEYBINDINGS,
+				"app.tools.expand": { defaultKeys: "ctrl+o" },
+			},
+			expand ? { "app.tools.expand": expand } : {},
+		),
 	);
 	patchMessages();
 	t.after(() => {

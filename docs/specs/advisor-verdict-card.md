@@ -17,7 +17,7 @@ The advisor starts every answer with one verdict line, `Verdict: proceed|conditi
 - As the operator, I read the advisor's conclusion in the card's head without expanding it.
 - As the operator, I tell `proceed`, `conditions`, and `stop` apart by color and by the words of the short verdict.
 - As the operator, I see which model and thinking level answered by expanding any finished card that carries a model, including a failed, stopped, or refused one.
-- As the operator on a narrow screen, I get the same head, the same bar, and the same `›` and `+N lines` affordances.
+- As the operator on a narrow screen, I get the same head, the same bar on visible body rows, and the same `›` affordance.
 - As the parent session, I receive the whole answer as today, verdict line included, and I am told the line is advice, not a Specialist Verdict.
 
 ## Authority and terminology
@@ -28,9 +28,9 @@ The advisor starts every answer with one verdict line, `Verdict: proceed|conditi
   - **verdict line**: the model-facing wire text `Verdict: <tone> — <short verdict>` (D5). The label `Verdict:` is wire text, not the glossary term.
   - **tone**: the wire token, exactly `proceed`, `conditions`, or `stop`. The token `conditions` stands for the glossary's "proceed with conditions".
   - **short verdict**: the text after the separator, shown in the head.
-- Card terms: **head** (the card's first row), **body rows** (every row below the head), **bar** (`▌` plus one space at the start of each body row), **metadata row** (`<model> (<thinking>)`, the first body row of an expanded card), **slot** (the head position after `Advisor · `, holding the short verdict or a state word).
+- Card terms: **head** (the card's first row), **body rows** (every row below the head except the hint row), **hint row** (the wide expand hint's own row on a collapsed done card, when the hint does not fit beside the head; not a body row, so it has no bar), **bar** (`▌` plus one space at the start of each body row), **metadata row** (`<model> (<thinking>)`, the first body row of an expanded card), **slot** (the head position after `Advisor · `, holding the short verdict or a state word).
 - Code identifiers keep their names (`AdvisorCard`, `frame`, `paintCard`, `pointAt`).
-- Binding decisions: ADR 0030 (advisor capability and seats; out of scope here). ADR 0006 ties the thick left bar to an open compact tool row (`docs/adr/0006-harness-owns-compact-tool-rendering.md:9`); the advisor card is not a compact tool row, and its always-shown `▌` bar is an authorized divergence (D3), not a conflict. ADR 0009 places visual language in the Shell (`docs/adr/0009-guided-configure.md:29`); rails are defined in their own modules today, and the `▌` bar follows that practice (critique I3 withdrawn, N11).
+- Binding decisions: ADR 0030 (advisor capability and seats; out of scope here). ADR 0006 ties the thick left bar to an open compact tool row (`docs/adr/0006-harness-owns-compact-tool-rendering.md:9`); the advisor card is not a compact tool row, and its `▌` bar along visible body rows is an authorized divergence (D3, D21), not a conflict. ADR 0009 places visual language in the Shell (`docs/adr/0009-guided-configure.md:29`); rails are defined in their own modules today, and the `▌` bar follows that practice (critique I3 withdrawn, N11).
 
 ## Decisions
 
@@ -40,24 +40,26 @@ The advisor starts every answer with one verdict line, `Verdict: proceed|conditi
 |---|---|---|---|---|---|
 | D1 | The advisor keeps its full card outside the work run (G6) | developer | working log G6, 2026-12-03 | accepted | `↳ Advisor` one-liner |
 | D2 | Verdict-first head, tone colors, model and thinking only when expanded (G8) | developer | working log G8, 2026-12-03 | accepted | `docs/features/advisor.md:30` scenario 9; `docs/specs/advisor.md:133` |
-| D3 | The `▌` bar runs along the whole body in the head's tone color (G9, amends G8.2) | developer | working log G9, 2026-12-03 | accepted | `frame`'s two-column body indent for the advisor |
+| D3 | The `▌` bar runs along the whole body in the head's tone color (G9, amends G8.2) | developer | working log G9, 2026-12-03 | accepted; amended by D21 (the bar runs only along visible body rows) | `frame`'s two-column body indent for the advisor |
 | D4 | Output contract `Verdict: proceed\|conditions\|stop — <short verdict>` as the first line of every answer, parsed into the head | developer | #435 (proposed); brief approval 2026-12-04 | accepted | amends `docs/features/advisor.md:49` (D6, fixed instructions) |
 | D5 | The concept is named **Advisor verdict**, its own glossary term with values proceed, conditions, stop; the Specialist `Verdict` is unchanged. The `Verdict:` line is model-facing wire text | developer | grill 2026-12-04, Q1 | accepted | — |
 | D6 | One head rule at every width; NS-20's short head and always-visible model line are replaced | developer | grill 2026-12-04, Q2 | accepted | NS-20 (`docs/specs/narrow-screens.md:69`, `:152`) head and model line |
 | D7 | Tolerant parser on the first non-empty line: case-insensitive, optional Markdown emphasis, `—`, `–`, or `-` as separator; the tone must be exactly one of the three values and the short verdict non-empty, otherwise fallback. A verdict longer than 60 characters is not rejected; the head cuts it | developer | grill 2026-12-04, Q3; critique W6; critique S5 declined | accepted | prototype point 1 (60-character limit) |
 | D8 | An answer that is only the verdict line is valid advice; `empty` stays for answers with no text. A clarification, not a carve-out: `empty` fires only on trimmed-empty text (`extensions/advisor.ts:180-182`, `:208`) | developer | grill 2026-12-04, Q3; critique S4 | accepted | — |
 | D9 | The parent receives the whole answer, verdict line included; the verdict is presentational and gates nothing; `tool.description` must state that the verdict line is advice, not a Specialist Verdict (`extensions/child-projection.ts:118-121` already sends `Verdict:` lines from child results) | developer | grill 2026-12-04, Q4; critique W5 | accepted | — |
-| D10 | Fallback per prototype point 8 | developer | grill 2026-12-04, Q3 | accepted | — |
+| D10 | Fallback per prototype point 8 | developer | grill 2026-12-04, Q3 | accepted; amended by D21 (a collapsed fallback card's slot holds the first non-empty rendered body line) | — |
 | D11 | Every card that carries a model is expandable in every finished state and shows the metadata row when expanded; a running card does not expand | developer | critique W1, RW1, 2026-12-04 | accepted | `expandable()` limited to done cards with hidden lines |
 | D12 | The narrow tail counts the metadata row as a hidden row | developer | critique W2, 2026-12-04 | superseded by D19 | — |
 | D13 | State words stay per width as today; D6 governs only the head's composition | developer | critique W3, 2026-12-04 | accepted | — |
-| D14 | `plain()` keeps today's content, including the model and the verdict line | developer | critique W4, 2026-12-04 | accepted | — |
+| D14 | `plain()` keeps today's content, including the model and the verdict line | developer | critique W4, 2026-12-04 | accepted; amended by D21 (a collapsed done card is the head text alone) | — |
 | D15 | The elapsed time is never dropped; the verdict is cut first, then the family's head truncation applies (replaces prototype point 7's 8-column rule) | developer | critique S1, 2026-12-04 | superseded by D18 | — |
-| D16 | The expand hint sits only on the `… N more lines` row (replaces prototype point 6's last-row placement) | developer | critique S2, 2026-12-04 | accepted | hint on the head (`docs/specs/advisor.md:133`); prototype point 6 |
+| D16 | The expand hint sits only on the `… N more lines` row (replaces prototype point 6's last-row placement) | developer | critique S2, 2026-12-04 | superseded by D21 | hint on the head (`docs/specs/advisor.md:133`); prototype point 6 |
 | D17 | Remove the `◇` match from `chrome-groups.ts:240` and `:617`; nothing produces `◇` after this feature | developer | critique S6, 2026-12-04 | accepted; supersedes A3 | `docs/specs/advisor.md:137`, `:182`, D10 row `:252` |
 | D18 | The advisor head truncates in its own order: verdict with `…`, then verdict and ` · `, then elapsed time, then `Advisor` with `…`; the glyph is never cut; `frame` gains no ellipsis parameter | developer | critique RW2, S10, 2026-12-04 | superseded by D20 | D15 |
-| D19 | The tail counts hidden body lines only, at every width; no tail when only the metadata row is hidden | developer | critique S9, 2026-12-04 | accepted; supersedes D12 | D12 |
+| D19 | The tail counts hidden body lines only, at every width; no tail when only the metadata row is hidden | developer | critique S9, 2026-12-04 | accepted; supersedes D12; its tail superseded by D21 | D12 |
 | D20 | The advisor head cuts the verdict or state word first with `…`, then applies one right-hand cut with `…`; the narrow `›` is pinned; `frame` gains no ellipsis parameter | developer | critique S12, N16, N17, 2026-12-04 | accepted; supersedes D15, D18 | D15, D18; prototype point 7 |
+| D21 | A collapsed done card is its head alone: no body preview, no `… N more lines` row, no narrow tail, no bar. The wide expand hint follows the elapsed time on the head row, or takes its own row when it does not fit. Without a parsed verdict, the head slot holds the body's first non-empty rendered line. The bar runs only along visible body rows | developer | UX review of a cramped transcript, 2026-12-07 | accepted; supersedes D16, the D19 tail, and the done preview | D16; D19 tail; three-line done preview; D14 for a collapsed done card |
+| D22 | The advisor row keeps one blank row before and after it between closed work runs, so it reads as its own block | developer | UX review of a cramped transcript, 2026-12-07 | accepted | the group compaction that dropped those rows |
 
 ### Assumptions
 
@@ -84,13 +86,13 @@ The advisor starts every answer with one verdict line, `Verdict: proceed|conditi
 - The parser reads the first non-empty line of the answer after it has been made terminal-safe, the same text the card renders.
 - The line matches when it has the label `Verdict:`, a tone that is exactly `proceed`, `conditions`, or `stop`, a separator `—`, `–`, or `-`, and a non-empty short verdict after the separator. The label and tone are case-insensitive. Optional Markdown emphasis is tolerated and not shown; D7 does not pin its positions, so the required cases below are the minimum accepted set. No length limit applies; the head cuts a long short verdict (D20).
 - On a match, the head shows the short verdict, trimmed. The body is the rest of the answer, trimmed as today's body is. The verdict line is not repeated in the body.
-- Anything else falls back (D10): the head shows no slot, the glyph and bar take `accent`, and the whole answer is the body.
+- Anything else falls back (D10, D21): the glyph and bar take `accent`, and the whole answer is the body. Collapsed, the head slot holds the body's first non-empty rendered line; expanded, the head shows no slot.
 - Required cases. Accepted: `Verdict: proceed — Ship it`; `verdict: STOP - Do not merge`; `Verdict: conditions – Add the test first`; `**Verdict:** proceed — Ship it`; `**Verdict: proceed — Ship it**`; a verdict line preceded by blank lines; a short verdict longer than 60 characters. Fallback: `Verdict: proceed` (no separator or text); `Verdict: proceed — ` (empty text); `Verdict: maybe — x` (unknown tone); `Verdict: proceeding — x`; a first non-empty line that is not a verdict line, even when a later line is; an answer with no verdict line at all.
 
-### Head (D2, D6, D13, D17)
+### Head (D2, D6, D13, D17, D21)
 
-- At every width the head is `◆ Advisor · <slot>` on the left and the elapsed time right-aligned, with at least two spaces before it. Nothing else is in the head: no model, no thinking level, no expand hint.
-- The slot holds the short verdict on a parsed done card; the state word otherwise: `consulting…` while running, `failed`, `stopped` (narrow: `cancelled`, `docs/specs/narrow-screens.md:178`), and `refused`. A fallback done card has an empty slot and shows no ` · `: `◆ Advisor  12s`.
+- At every width the head is `◆ Advisor · <slot>` on the left and the elapsed time right-aligned, with at least two spaces before it. Nothing else is in the head: no model, no thinking level. The only addition is the affordance of [Expansion and metadata](#expansion-and-metadata-d11-d21): the wide expand hint after the elapsed time on a collapsed done card, or the pinned narrow `›`.
+- The slot holds the short verdict on a parsed done card; the state word otherwise: `consulting…` while running, `failed`, `stopped` (narrow: `cancelled`, `docs/specs/narrow-screens.md:178`), and `refused`. A collapsed fallback done card holds the body's first non-empty rendered line, cut like a short verdict (D21). An expanded fallback done card has an empty slot and shows no ` · `: `◆ Advisor  12s`.
 - The elapsed time is absent while running, as today.
 - The glyph is `◆` at every width. Nothing renders `◇`.
 - Colors:
@@ -100,41 +102,40 @@ The advisor starts every answer with one verdict line, `Verdict: proceed|conditi
   - `Advisor` stays bold `muted`; ` · ` and the elapsed time are `dim`.
 - Theme tokens are the existing `success`, `warning`, `error`, `accent`, `dim`, `muted` (`themes/pi-workflow.json:39-47`); no token is added. The short verdict's words carry the outcome, so tone is not conveyed by color alone.
 
-### Body and bar (D3, A2, D8, D19)
+### Body and bar (D3, A2, D8, D21)
 
 - Every body row starts with `▌` followed by one space, in the glyph's color, in place of today's two-column indent. Body text starts at the same column as today.
 - Running: no body rows.
-- Done: the body rows are the body's rendered Markdown lines. Collapsed, a body of more than four lines shows its first three lines and, at wide widths, a dim `… N more lines`, where N counts hidden body lines; narrow, the tail under [Expansion and metadata](#expansion-and-metadata-d11-d16-d19) takes that row's place, as today. A body of four lines or fewer shows whole. A verdict-only answer has no body rows while collapsed.
-- Failed, stopped, refused: today's text and tone (reason in `error`; stopped and refused text in `dim`), always visible, under the bar.
+- Done: collapsed, the card has no body rows and no bar (D21); its only row below the head is the hint row, when present, which keeps `frame`'s two-space pad; expanded, the body rows are the body's rendered Markdown lines.
+- Failed, stopped, refused: today's text and tone (reason in `error`; stopped and refused text in `dim`), always visible, under the bar, collapsed or expanded. D21's head-only collapse applies to done cards only.
 - A fenced code block inside the advice keeps today's rows (fences and indent) inside the `▌` bar, with no `▎` rail (D3).
 
-### Expansion and metadata (D11, D16, D19)
+### Expansion and metadata (D11, D21)
 
-- A card is expandable when it is finished (done, failed, stopped, or refused) and carries a model, or when it is a done card whose body hides lines (today's rule). A running card is not expandable and renders nothing extra while running. A card without a model (`no-model` failure, or a path Pi finalizes before `execute`) expands only as today.
+- A card is expandable when it is finished (done, failed, stopped, or refused) and carries a model, or when it is a done card with a body to reveal. A running card is not expandable and renders nothing extra while running. A card without a model (`no-model` failure, or a path Pi finalizes before `execute`) expands only as today.
 - Gestures are today's: a click or Enter on the head, the transcript cursor, or Pi's tool expand key (`app.tools.expand`, `ctrl+o` by default) (`docs/specs/advisor.md:134`).
 - Expanded: the first body row is the metadata row, `<model> (<thinking>)` in `dim`, with the model written as today's model line (without its first provider segment, `(<thinking>)` omitted when absent). The whole body, or the state text, follows. The model and thinking level appear nowhere else in the rich card.
-- Wide hint: `(<key> to expand)` is appended to the `… N more lines` row, where `<key>` is Pi's tool expand binding. It never sits in the head. Without that row there is no hint, and the head stays the click and Enter target.
-- Consequence of the rule above: an expanded card has no `… N more lines` row, so `(<key> to collapse)` is never shown.
-- Narrow: an expandable collapsed card pins the `›` affordance at the head's end. When body lines are hidden, the tail `+N lines · tap or <key>` follows the shown body lines, with N counting hidden body lines only. A card whose only hidden row is the metadata row shows `›` and no tail. An expanded card shows neither `›` nor a hint.
+- Wide hint (D21): an expandable collapsed done card appends `(<key> to expand)` after the elapsed time on the head row, where `<key>` is Pi's tool expand binding. When the whole uncut head, two spaces, and the hint do not fit together, the head keeps the full width and the hint takes its own row; the hint never cuts a head that fits alone. Failed, stopped, and refused cards show no wide hint; their text stays visible and the head stays the click and Enter target. An expanded card shows no hint.
+- Narrow (D21): an expandable collapsed card in any finished state pins the `›` affordance at the head's end, with no tail. A collapsed done card has no body rows; failed, stopped, and refused cards keep their text rows. An expanded card shows neither `›` nor a hint.
 
 ### Truncation (D20)
 
-- The head fits its width. When the `›` is pinned, the head fits the width minus the `›` and its space.
+- The head fits its width. When the `›` is pinned, the head fits the width minus the `›` and its space. When the wide hint sits on the head row, the head fits the width minus the hint and its two spaces, which happens only when the uncut head fits there.
 - Order:
   1. A head that fits is not cut.
   2. Otherwise the slot is cut with one `…` until the head, the two-space gap, and the elapsed time fit. A cut `consulting…` ends in exactly one `…`. When no character of the slot fits before its `…`, the slot and its ` · ` are dropped. (Synthesis reading of scenario 7: "a verdict cut to nothing" means no character left before the `…`, and a state word in the slot is dropped the same way, since scenario 7 cuts "the verdict, or the state word in its place" alike.)
   3. If `◆ Advisor  <elapsed>` still does not fit, one right-hand cut with one `…` applies to the rest of the head.
-- The head never holds more than one `…`. The narrow `›` is never cut or dropped.
+- The head never holds more than one truncation `…`. An ellipsis already in the advice, such as in a fallback slot's first line, is content, not a truncation marker. The narrow `›` is never cut or dropped.
 - This `…` belongs to the advisor head at every width. Child cards keep `frame`'s own head truncation (`...` wide, `…` narrow). Body rows, the metadata row included, keep `frame`'s existing row cut.
 - Every line fits its width. The short verdict, body, model, and thinking level are terminal-safe; hostile input cannot reach the terminal.
 
-### Narrow (D6, D19)
+### Narrow (D6, D21)
 
-- Below 60 columns the head, colors, bar, expansion, and hint rules above apply unchanged. The bar sits in the shared two-column glyph lane (NS-05). NS-20's short head `Advisor 12s ›` and its always-visible model row are gone; the `›` affordance, the `+N lines · tap or <key>` tail, and the `◆` glyph stay.
+- Below 60 columns the head, colors, bar, expansion, and hint rules above apply unchanged. The bar sits in the shared two-column glyph lane (NS-05). NS-20's short head `Advisor 12s ›` and its always-visible model row are gone; the `›` affordance and the `◆` glyph stay, and the `+N lines · tap or <key>` tail is gone (D21).
 
-### Plain fallback (D14)
+### Plain fallback (D14, D21)
 
-- When the advisor is unseated from the message stream, a past card renders the same plain text as today for the same result and expansion state: the head text `Advisor[ <state word>]  <elapsed> · <model> (<thinking>)` without a glyph, then the answer, verdict line included, previewed as today. No parse, tone, bar, or verdict head is applied there.
+- When the advisor is unseated from the message stream, a past card renders the head text `Advisor[ <state word>]  <elapsed> · <model> (<thinking>)` without a glyph, then, when expanded or not done, the answer, verdict line included. That is today's plain text for the same result and expansion state, except that a collapsed done card is the head text alone (D21). No parse, tone, bar, or verdict head is applied there.
 
 ### Cursor (D17)
 
@@ -147,15 +148,15 @@ The implementation is wrong if any of these is observed:
 
 1. A rich advisor card whose collapsed head or body shows the model or thinking level.
 2. An expanded finished card with a model whose first body row is not the metadata row; a running card that expands.
-3. A done card whose verdict line matches D7 but renders the fallback, or one that does not match but shows a slot.
+3. A done card whose verdict line matches D7 but renders the fallback; a fallback card that, collapsed, does not show the body's first non-empty rendered line in its slot, or, expanded, shows a slot.
 4. A body that repeats the parsed verdict line.
 5. Glyph, short verdict, and bar in different colors; a fallback whose glyph or bar is not `accent`.
-6. An expand hint in the head at any width; at wide widths, a hint on a card without a `… N more lines` row.
-7. A tail whose N counts the metadata row; a tail on a card whose only hidden row is the metadata row.
-8. A head with two `…`, a cut `›`, or a cut while the full head fits.
+6. At wide widths, an expand hint on an expanded card, on a card that is not expandable, or on a failed, stopped, or refused card; a hint beside the head that cuts a head which fits alone; a collapsed expandable done card without the hint after its elapsed time or on its own row. An expand hint in the head below 60 columns.
+7. A collapsed done card with a body preview, a `… N more lines` row, a `+N lines` tail, or a bar.
+8. A head with two truncation `…`, a cut `›`, or a cut while the full head fits.
 9. A Subagent, question, or Parent card whose bytes differ from today.
 10. A parent tool result that differs from today's for the same model answer.
-11. A plain fallback that differs from today's text.
+11. A plain fallback that differs from today's text, except that a collapsed done card is the head text alone (D21).
 12. Any rendered `◇`.
 
 ## Implementation decisions
@@ -172,15 +173,15 @@ Terms follow the `codebase-design` vocabulary: module, interface, implementation
 | SD4b | Keep the tone-to-token mapping local to the advisor card; do not reuse `verdictTone` | `verdictTone` (`extensions/child-result-card.ts:77-81`) maps Specialist verdicts (`fail`, `blocked`, `partial`) | The values differ, and D5 keeps the two concepts apart; sharing would couple them | Recommendation |
 | SD5 | Each card resolves one color from its phase and parse result and paints the glyph, the short verdict, and the bar with it: tone tokens for a parsed done card, `accent` for a fallback, today's `paint()` colors for other phases. State words keep today's `word()` | `paint()` (`extensions/advisor-card.ts:105-119`), `word()` (`:121-138`) | D2, D3, A2 tie glyph, verdict, and bar to one color; D13 keeps state words | **Mandatory** (D2, D3, D10, D13, A2) |
 | SD5a | Extend `paint()` with the parsed tone rather than adding a second painter | Same evidence | One painter keeps glyph and bar from drifting | Recommendation |
-| SD6 | The bar replaces `frame`'s two-column body pad on every advisor body row. The body's inner width does not change, and Subagent, question, and Parent cards render byte-identically | `frame` pads body rows with `indent = 2` spaces (`extensions/child-result-card.ts:49`, `:253`); `frame` callers: `advisor-card.ts:225`, `child-result-card.ts:322`, `:413`; guard `test/child-result-card.test.mjs:992` | D3 needs the bar; the brief's shared-capability invariant and out-of-scope line keep child cards byte-identical (also `docs/specs/advisor.md:181`); NS-05 keeps the body column | **Mandatory** (D3; brief invariant and out of scope; NS-05) |
+| SD6 | The bar replaces `frame`'s two-column body pad on every visible advisor body row; the hint row is not a body row and keeps the two-space pad. The body's inner width does not change, and Subagent, question, and Parent cards render byte-identically | `frame` pads body rows with `indent = 2` spaces (`extensions/child-result-card.ts:49`, `:253`); `frame` callers: `advisor-card.ts:225`, `child-result-card.ts:322`, `:413`; guard `test/child-result-card.test.mjs:992` | D3 needs the bar; the brief's shared-capability invariant and out-of-scope line keep child cards byte-identical (also `docs/specs/advisor.md:181`); NS-05 keeps the body column | **Mandatory** (D3; brief invariant and out of scope; NS-05) |
 | SD6a | Give `frame` one optional trailing body-prefix argument whose default is today's two spaces; the advisor passes the painted `▌ `. Do not build advisor rows outside `frame` | `frame` already owns margin, inner width, the narrow cut, and the `›` pin (`:222-259`) | The smallest interface change; rebuilding rows outside `frame` would duplicate its margin, cut, and pin logic | Recommendation |
-| SD7 | The advisor head fits itself: it is computed for the card width (pinned: width − 2, as `ResultCard` does at `child-result-card.ts:326`), right-aligns the elapsed time, and applies D20. The advisor passes an empty hint to `frame` whenever the `›` is not pinned, so `spread` never puts a hint in the head and `frame`'s own head cut does nothing. `frame` gains no ellipsis parameter | `frame` places a fitting hint with `spread` and otherwise cuts with `...` wide (`child-result-card.ts:242`, `:247-251`); `pinRight` keeps the `›` and cuts the left with `…` (`extensions/visual-language.ts:206-213`) | D16 (no hint in the head), D20 (own cut order and `…`, no `frame` parameter); the empty wide hint is the precondition the feasibility lens named | **Mandatory** (D16, D20) |
+| SD7 | The advisor head fits itself: it is computed for the card width (pinned: width − 2, as `ResultCard` does at `child-result-card.ts:326`), right-aligns the elapsed time, and applies D20. Amended by D21: the advisor computes one hint per render and passes it to `frame`; wide, it lays the head out at the width minus the hint and two spaces only when the uncut head fits there, so `spread` puts the hint right after the elapsed time; otherwise the head takes the full width and `frame` passes the hint to the body as unplaced. Either way `frame`'s own head cut does nothing. `frame` gains no ellipsis parameter | `frame` places a fitting hint with `spread`, otherwise cuts with `...` wide and passes the hint to its body callback as unplaced (`child-result-card.ts:222-259`); `pinRight` keeps the `›` and cuts the left with `…` (`extensions/visual-language.ts:206-213`) | D21 (hint after the elapsed time or on its own row, never cutting a head that fits), D20 (own cut order and `…`, no `frame` parameter) | **Mandatory** (D20, D21; originally D16) |
 | SD7a | Remove the paths the new head makes obsolete: `middle` and `minModel` (`extensions/advisor-card.ts:45`, `:64-70`), the model in `head()` (`:152-163`), the narrow model row in `content()` (`:183-191`), and the `◇` branch of `glyph()` (`:43`) | Those paths only place the model in the collapsed card or produce `◇` | D2, D6, D17 leave them without a caller or a reachable branch; keeping them would leave dead code | **Mandatory** (D2, D6, D17) |
 | SD7b | Cut a state word that ends in `…` by cutting the word without its own `…` and appending one | `consulting…` (`extensions/advisor-card.ts:125`) | Meets "never a second `…`" with the same cut as the short verdict | Recommendation |
-| SD8 | The card places its own hints: wide, `(<key> to expand)` appended to the `… N more lines` row (today's unplaced composition, `extensions/advisor-card.ts:208-209`); narrow, the `›` through `frame`'s pinned hint and the tail as today (`:202-207`, `:212-215`), N from body lines only | `expandHint` reads Pi's binding (`child-result-card.ts:200-208`); `preview()` counts body lines only (`advisor-card.ts:48-55`) | D16 moves the hint off the head; D19 keeps today's count | **Mandatory** (D16, D19) |
-| SD9 | `expandable()` holds for a finished card with a model, or a done card with hidden body lines; `hint()` follows it. The metadata row renders first when an expandable finished card is expanded; a running card renders nothing extra | `expandable()` is done-only today (`extensions/advisor-card.ts:167-179`); a tool row with a result is clickable (`extensions/chrome-groups.ts:227`); Pi 1.8.0 toggles `expanded` on any left click once a result exists (`dist/modes/interactive/components/tool-execution.js:116-122`); refused results carry the model (`extensions/advisor.ts:304-307`) | D11; Pi needs no change | **Mandatory** (D11) |
+| SD8 | The card chooses its own hints (amended by D21): wide, `(<key> to expand)` on an expandable collapsed done card, after the elapsed time or on its own row (SD7); narrow, the `›` through `frame`'s pinned hint on an expandable collapsed card; no `… N more lines` row and no tail. Originally (D16, D19): the wide hint on the `… N more lines` row and the narrow tail, N from body lines only | `expandHint` reads Pi's binding (`child-result-card.ts:200-208`); `frame` passes an unplaced hint to the body (`child-result-card.ts:226`, `:252`) | D21 replaces D16's placement and the D19 tail | **Mandatory** (D21; originally D16, D19) |
+| SD9 | `expandable()` holds for a finished card with a model, or a done card with a body to reveal; `hint()` follows it. The metadata row renders first when an expandable finished card is expanded; a running card renders nothing extra | `expandable()` is done-only today (`extensions/advisor-card.ts:167-179`); a tool row with a result is clickable (`extensions/chrome-groups.ts:227`); Pi 1.8.0 toggles `expanded` on any left click once a result exists (`dist/modes/interactive/components/tool-execution.js:116-122`); refused results carry the model (`extensions/advisor.ts:304-307`) | D11; Pi needs no change | **Mandatory** (D11) |
 | SD10 | Remove `◇` from the head-label strip and from `pointAt` | `extensions/chrome-groups.ts:240`, `:617` | D17: nothing produces `◇` | **Mandatory** (D17) |
-| SD11 | `plain()` builds its own head that reproduces today's plain text; it no longer derives from `head()` | `plain()` calls `this.head(Number.POSITIVE_INFINITY, false)` (`extensions/advisor-card.ts:238-239`), which will hold the verdict and no model | D14 keeps today's content, model included | **Mandatory** (D14; critique R2-4) |
+| SD11 | `plain()` builds its own head that reproduces today's plain text; it no longer derives from `head()`. A collapsed done card is that head alone (D21) | `plain()` calls `this.head(Number.POSITIVE_INFINITY, false)` (`extensions/advisor-card.ts:238-239`), which will hold the verdict and no model | D14 keeps today's content, model included; D21 drops the collapsed done card's answer | **Mandatory** (D14, D21; critique R2-4) |
 | SD12 | Put new tests where files stay within the review's size rule: frame-prefix byte-identity tests outside `test/child-result-card.test.mjs` (1062 lines, so it may not grow); parser and truncation tables in a new `test/advisor-verdict-card.test.mjs` when `test/advisor-card.test.mjs` (613 lines) would pass 900 | File lengths at `0efcb8e`; "Files stay small" (`.agents/skills/code-review/references/standards.md:14`) | Keeps the Standards review green | Recommendation |
 | SD13 | Add a parsed-verdict scenario to the advisor's wide golden entries | The golden's `done` scenarios use an answer with no verdict line (`test/advisor-card.test.mjs:29-33`, `:527-534`), so regenerating them pins only the fallback head | Without it, no golden covers the verdict head's bytes | Recommendation |
 
@@ -208,17 +209,17 @@ Tests assert observable output at the highest useful existing seams. Card tests 
 
 - `test/advisor-card.test.mjs`: almost every head assertion uses `◇` and the model.
   - `:102` running: `◆ Advisor · consulting…`, no model, no body rows.
-  - `:132` done preview: tone head, bar rows, hint on the `… N more lines` row; expansion shows the metadata row first.
-  - `:168` short advice: whole body, no hint, but now expandable to the metadata row.
+  - `:132` done preview: collapsed, the tone head alone with the hint after the elapsed time, no body rows and no bar (D21); expansion shows the metadata row first, then the body under the bar.
+  - `:168` short advice: collapsed to its head like any done card (D21), expandable to the metadata row and the whole body.
   - `:202` failed, `:250` stopped and refused: state word in the slot, text under the bar, metadata only when expanded.
   - `:292` model shortening in the head: replaced by the D20 truncation table.
   - `:341` every line fits and hostile input: extended to hostile short verdicts.
-  - `:377`, `:396`, `:421`, `:441` narrow: the new head, no model row, `›` and tail rules. `:396` inverts: a finished card with a model now shows `›`, still with no tail.
+  - `:377`, `:396`, `:421`, `:441` narrow: the new head, no model row, the `›` rule, and no tail (D21). `:396` inverts: a finished card with a model now shows `›`.
   - `:457` narrow `cancelled`: the word and its tone stay; the head literal becomes `◆ Advisor · cancelled  3.0s`, the model row goes, and the text sits under the bar.
   - `:488` glyph per width: `◆` at every width in its color.
   - `:527` wide golden: the `advisor` entries of `test/fixtures/wide-cards.json` (`running`, `collapsed`, `expanded`, `short`, `failed`), read through `test/support/wide-cards.mjs`, are regenerated from the implementation (see SD13).
   - `:551` width crossing: the intent stays; the goldens it reads are regenerated and its narrow body rows start with the bar.
-  - `:566` plain fallback: its unseated plain assertions keep their bytes and its title loses the `◇` wording; the re-seated rich head at `:604` becomes `◆ Advisor · failed  3.0s` without the model.
+  - `:566` plain fallback: its unseated plain assertions keep their bytes, except a collapsed done card, which is the head text alone (D21), and its title loses the `◇` wording; the re-seated rich head at `:604` becomes `◆ Advisor · failed  3.0s` without the model.
 - `test/chrome-groups-interaction.test.mjs:167`: the cursor and hover marker on an advisor `◆` head.
 - `test/chrome-groups-layout.test.mjs`: `advisorRow` (`:338`) feeds the wide transcript (`wideTranscript`, `:386-405`). The golden at `:428-431` compares against the `transcript` entry of `test/fixtures/wide-render.json`, which is regenerated for its advisor row; its default text `"Sound."` renders the fallback head. `:775` narrow lane test: the head literal at `:783` becomes the fallback head with the right-aligned elapsed time and `›`, and the model row at `:784` is gone.
 - `test/chrome-groups.test.mjs:324`: asserts only that `Advisor` renders and that `toolKind('advisor')` is `tool`. Re-run, not rewritten.
@@ -232,8 +233,9 @@ Not changed: `test/child-result-card.test.mjs`, including the byte-identity gold
 - Tone: each tone paints glyph, short verdict, and bar with `success`, `warning`, or `error`; the fallback with `accent`; running, failed, stopped, and refused bars in the glyph's color at both widths.
 - Verdict-only answer: a done card with no body rows collapsed, expandable to the metadata row alone; narrow `›` without a tail.
 - Expansion matrix: done, failed, stopped, refused with and without a model; running never expands; the metadata row first and only when expanded.
-- Hint: wide hint only on the `… N more lines` row; none in the head at any width; none on an expanded card.
-- Truncation table at wide and narrow widths: fits; short verdict cut; short verdict dropped with its ` · `; `consulting…` cut with one `…`; the right-hand cut; the pinned `›` kept; never two `…`.
+- Hint (D21): wide hint after the elapsed time on a collapsed expandable head, or on its own row when it does not fit; none on an expanded card.
+- Spacing (D22): one blank row before and after the advisor between closed work runs, and between two consecutive advisor cards.
+- Truncation table at wide and narrow widths: fits; short verdict cut; short verdict dropped with its ` · `; `consulting…` cut with one `…`; the right-hand cut; the pinned `›` kept; never two truncation `…`.
 - Frame prefix: a card built with the default prefix renders byte-identically to today (outside `test/child-result-card.test.mjs`).
 - Consultation: the advisor request's system prompt requires the verdict line; the parent's tool result equals the advisor's whole answer, verdict line included; the parent's request lists the advisor tool with a description that calls the verdict line advice, not a Specialist Verdict.
 - Gate: `npm run check` on each implementation head.
@@ -251,9 +253,9 @@ On implementation, the specification lines below are edited in the change that i
 | `docs/specs/advisor.md:137`, `:182` (`pointAt`) | `pointAt` recognizes or gains `◇` | `pointAt` recognizes `◆◈`; `◇` removed (D17) | brief |
 | `docs/specs/advisor.md:169` (card seam) | cases "running header with model", cursor on a `◇` head | the cases under [Testing decisions](#testing-decisions) | brief |
 | `docs/specs/advisor.md:252` (D10 row) | "`pointAt` change for `◇`" | superseded by D17 | brief |
-| `docs/specs/advisor.md:274` (SD9 row) | "plain fallback strips `◇`" | the plain fallback strips `◆` and keeps today's text (D14) | brief |
-| `docs/specs/narrow-screens.md:69` (NS-20) | short head `Advisor 12s ›`, model on its own dim line | the D6 head; the `›` affordance, the `+N lines · tap or ctrl+o` tail, and the `◆` glyph stay | brief |
-| `docs/specs/narrow-screens.md:152` (S4 exit item 6) | "the Advisor card shows `Advisor 12s ›`, the model on its own dim line" | the Advisor card shows the D6 head with `›` and the tail; no model row while collapsed | brief |
+| `docs/specs/advisor.md:274` (SD9 row) | "plain fallback strips `◇`" | the plain fallback strips `◆` and keeps today's text (D14), except a collapsed done card, which is its head text alone (D21) | brief; D21 |
+| `docs/specs/narrow-screens.md:69` (NS-20) | short head `Advisor 12s ›`, model on its own dim line | the D6 head; the `›` affordance and the `◆` glyph stay; the `+N lines · tap or ctrl+o` tail is removed (D21) | brief; D21 |
+| `docs/specs/narrow-screens.md:152` (S4 exit item 6) | "the Advisor card shows `Advisor 12s ›`, the model on its own dim line" | the Advisor card shows the D6 head with `›` and no tail (D21); no model row while collapsed | brief; D21 |
 | `docs/specs/narrow-screens.md:24`, `:148`, `:238` | wide layout "byte-identical to today" | except the advisor card, including the `…` in its head (child cards keep `...`) | brief |
 | `docs/specs/transcript-work-runs.md:107`, `:121` (falsifier 2), `:154` (SD10), `:169` (breaker cards row) | advisor card "as today" / unchanged | scoped to the #434 delivery; the advisor card follows this specification (F-A) | brief |
 | `docs/specs/advisor.md:91-101` (fixed instructions) | no verdict line | adds the verdict-line requirement | synthesis (D4, A1; the brief amends `docs/features/advisor.md` D6) |
@@ -267,7 +269,7 @@ Stale in feature briefs (history, not specifications; no edit required): `docs/f
 ### Not superseded
 
 - `docs/specs/advisor.md:220` (R5): global `ctrl+o` expands every tool row; it now also reveals every finished card's metadata row.
-- `docs/specs/advisor.md` SD8 failure kinds and texts (D8 is a clarification), SD9 plain fallback (D14), SD10 child cards byte-identical.
+- `docs/specs/advisor.md` SD8 failure kinds and texts (D8 is a clarification), SD9 plain fallback (D14; a collapsed done card is head-only, D21), SD10 child cards byte-identical.
 - `docs/specs/narrow-screens.md:178` (item 10, `cancelled`) (D13).
 
 ## Out of scope
@@ -276,19 +278,19 @@ Stale in feature briefs (history, not specifications; no edit required): `docs/f
 - Notices inside work runs and global shortcuts (F-B: G1, G5, G7, G10).
 - Child-session (Subagent and Parent) cards, which render byte-identically.
 - Advisor invocation, model selection, failures and their texts (`docs/specs/advisor.md` SD8), and the capability seat (ADR 0030).
-- A collapse hint on expanded cards (derived: an expanded card has no `… N more lines` row, where D16 places the hint), a parser length limit on the short verdict (D7), and a language rule in the instructions (A1). The instructions' exact wording is the implementer's (`docs/specs/advisor.md:93`).
+- A collapse hint on expanded cards (D21: an expanded card shows no hint), a parser length limit on the short verdict (D7), and a language rule in the instructions (A1). The instructions' exact wording is the implementer's (`docs/specs/advisor.md:93`).
 
 ## Prototype decisions
 
 - Commit `d47cfe24e04fda5ed71a5c7437590d8512e3290c`, [working log](https://github.com/felipe3dfx/pi-workflow/blob/d47cfe24e04fda5ed71a5c7437590d8512e3290c/prototype/transcript-grouping/README.md) (G6, G8, G9, and "Advisor card" points 1–8, `README.md:107-122`) and [approved transcript grouping v2](https://github.com/felipe3dfx/pi-workflow/blob/d47cfe24e04fda5ed71a5c7437590d8512e3290c/prototype/transcript-grouping/approved-transcript-grouping-v2.md) ("Deferred" F-A only). Disposition `reference-only`: evidence, not an implementation base.
 - The prototype rendered the verdict head, tone, and bar at wide widths. It did not mock the fallback, the verdict-only card, or the narrow head with a verdict.
-- Prototype points replaced by decisions: point 1's 60-character limit (D7), point 6's hint on the last bar row (D16), point 7's 8-column elapsed rule (D15, then D18, then D20).
+- Prototype points replaced by decisions: point 1's 60-character limit (D7), point 6's hint on the last bar row (D16, then D21), point 7's 8-column elapsed rule (D15, then D18, then D20).
 
 ## Approved deviations
 
 - From prototype point 1: the parser reads the first non-empty line and imposes no 60-character limit (D7).
-- From prototype points 6 and 7: hint placement (D16) and head truncation (D20).
-- From today's card: the expand hint never sits in the head (G8, D16).
+- From prototype points 6 and 7: hint placement (D16, then D21) and head truncation (D20).
+- From today's card: the wide expand hint follows the elapsed time on the head row, or takes its own row, instead of sitting at the head's right; a collapsed done card shows no preview (D21; D16 superseded).
 - From the child-result card family: the advisor's head layout, tone glyph, and bar (G8, G9; critique I2).
 - From the narrow-screens wide byte-identity: the advisor card only, including the `…` in its head (Supersessions).
 
@@ -297,7 +299,7 @@ Stale in feature briefs (history, not specifications; no edit required): `docs/f
 - The Advisor verdict depends on non-deterministic model output. Mitigation: the tolerant parser (D7) and the fallback (D10), each with its own tests.
 - Changing `frame` for the bar can drift child cards. Mitigation: the byte-identity golden (`test/child-result-card.test.mjs:992`) passes unmodified and a default-prefix test.
 - The parent model may read the `Verdict:` line as binding. Mitigation: the tool description (SD2) and the glossary entry (D5).
-- Accepted trade-off (critique N14): at wide widths a card whose body fits is expandable (D11) but shows no hint (D16); the head stays the click and Enter target.
+- Accepted trade-off (critique N14, narrowed by D21): at wide widths a failed, stopped, or refused card with a model is expandable (D11) but shows no hint; the head stays the click and Enter target. D21 gives every expandable collapsed done card the hint.
 - R5 now covers every finished card: global `ctrl+o` reveals every metadata row.
 - `▌` (U+258C) has ambiguous East Asian width. It joins the S4 device check (`docs/specs/narrow-screens.md:161`); until the owner confirms it renders one column on the target terminal, the risk is the same as for `▎` and `┃`.
 - Gap: no Domain Authority Handoff (admissible; D5 routed the term to `domain-modeling`).

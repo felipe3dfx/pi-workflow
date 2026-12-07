@@ -23,7 +23,7 @@ Add the `Advisor` harness capability (GLOSSARY "Advisor"; ADR 0030). While it is
 4. As the parent session, I want to consult the advisor without arguments, so that it sees what I see without my summarizing it.
 5. As the parent session, I want guidance with the tool on when to consult, so that I call it at the moments it helps.
 6. As the parent session in `orchestrator`, I want consulting the advisor to remain mine, so that the Delegation mode instruction does not forbid it.
-7. As the operator, I want each consultation shown as a distinct advisor card with its Advisor verdict, elapsed time, and a preview, and the model visible when expanded, so that I can read the advice without it looking like a child conversation.
+7. As the operator, I want each consultation shown as a distinct advisor card with its Advisor verdict and elapsed time, collapsed to its head and expanding to the whole advice with the model, so that I can read the advice without it looking like a child conversation.
 8. As the operator, I want every failure shown as a readable failed, stopped, or refused card, so that a consultation never blocks the session.
 9. As the operator, I want the advisor's cost to count toward the session, so that its usage is visible where the rest is.
 
@@ -131,9 +131,9 @@ SD7 resolves "`execute` always returning details" and SD8 "reconciling UI contra
 
 MANDATORY (D10, scenario 9): the card's observable behavior follows approved UI contract v1 (header H1–H7, states S0, S1, S3–S5, S7–S10, family F1–F2, hostile input), with these changes recorded by the brief: S6 (done, empty) is replaced by the `empty` failure; the overflow failure text is replaced as in SD8; S9 covers only the scenario 11 refusal; "the model always shows" is scoped by SD7. In summary:
 
-- Head `◆ Advisor · <slot>` with the elapsed time right-aligned; the slot is the short verdict on a parsed done card, else the state word (`consulting…`, `failed`, `stopped`, `refused`). The glyph and short verdict take the verdict tone's color (`success`, `warning`, `error`; fallback `accent`); other states keep their state colors. Elapsed is absent while running. No model, thinking level, or expand hint in the head; an over-long head is cut by the D20 truncation order. The model shows only in the metadata row of an expanded finished card. Head, colors, truncation, body, hint, and expansion rules: [`docs/specs/advisor-verdict-card.md`](advisor-verdict-card.md).
-- Done: the first 3 rendered Markdown lines and a dim `… N more lines` carrying the `(<key> to expand)` hint; a body of 4 or fewer rendered lines shows whole with no hint. It expands with Pi's tool expand key, a click on the head, or the transcript cursor; it collapses the same way. Body, bar, hint, and expansion rules: [`docs/specs/advisor-verdict-card.md`](advisor-verdict-card.md).
-- Failed: the reason in error color under the header, always visible. Stopped and refused: their dim text.
+- Head `◆ Advisor · <slot>` with the elapsed time right-aligned; the slot is the short verdict on a parsed done card, the first non-empty rendered body line on a collapsed done card without one (empty once expanded), else the state word (`consulting…`, `failed`, `stopped`, `refused`). The glyph and short verdict take the verdict tone's color (`success`, `warning`, `error`; fallback `accent`); other states keep their state colors. Elapsed is absent while running. No model or thinking level in the head; an over-long head is cut by the D20 truncation order. The model shows only in the metadata row of an expanded finished card. Head, colors, truncation, body, hint, and expansion rules: [`docs/specs/advisor-verdict-card.md`](advisor-verdict-card.md).
+- Done: collapsed, the head alone; when the card is expandable (it carries a model or has a body to reveal), the `(<key> to expand)` hint follows the elapsed time, or takes its own row when the uncut head and the hint do not fit together, and below 60 columns the pinned `›` replaces it; expanded, the whole rendered Markdown body. It expands with Pi's tool expand key, a click on the head, or the transcript cursor; it collapses the same way. Body, bar, hint, and expansion rules: [`docs/specs/advisor-verdict-card.md`](advisor-verdict-card.md).
+- Failed: the reason in error color under the header, always visible. Stopped and refused: their dim text. Head-only collapse applies to done cards only; these cards never show the wide hint, and below 60 columns an expandable collapsed one pins `›`.
 - Model, thinking, and advice are made terminal-safe. Every line fits its width.
 - MANDATORY (D10, contract F3): the transcript cursor and hover marker recognize the `◆` and `◈` glyphs (`chrome-groups` `pointAt`); `◇` is no longer recognized or rendered ([`docs/specs/advisor-verdict-card.md`](advisor-verdict-card.md), D17).
 - SD9, MANDATORY (contract P1, D11): the card paints rich only while `advisor` is seated in the message stream; unseated, past cards fall back to plain text with the glyph removed (contract S10). Child cards keep their own `child-session` seat and behavior unchanged.
@@ -199,7 +199,7 @@ From the brief: automatic gates (plan, failure, completion, loop), call budgets,
 - Disposition `reference-only` (confirmed by the developer on 2026-11-20). Prototype code (`advisor-card.ts`, `render.mts`) is evidence, not a base to copy.
 - Adopted as observable behavior through D10 and scenario 9: header, states, family distinction, expansion, cursor recognition (F3), seat P1, and invalid paths.
 - Superseded by the brief: the overflow failure text with token counts (scenario 10); S6 as a done card (contract answer Q2, scenario 9: empty advice is the `empty` failure); C4's failure enum (reconciled in SD8 with `no-model` and `empty`); "the model always shows" (scoped by SD7); open question Q6 (decided by D14).
-- Contract answers Q1 (3-line preview), Q3 (abort reported by `execute`), Q4 (accent done glyph), and Q5 (model always shows) stand.
+- Contract answers Q3 (abort reported by `execute`), Q4 (accent done glyph), and Q5 (model always shows) stand. Q1 (3-line preview) is superseded by D21 of [`docs/specs/advisor-verdict-card.md`](advisor-verdict-card.md): a collapsed done card is its head alone.
 - The prototype's `knip` deviation does not apply: no prototype file is shipped.
 
 ## Approved deviations
@@ -272,7 +272,7 @@ Specification decisions added during synthesis (no functional change; resolver: 
 | SD6 | Parent prompt and projection as delimited review material in one user message | RECOMMENDATION | captured prompt carries the parent's advisor guidance (FE2-10) |
 | SD7 | `details` with model and thinking on every update and result after a well-formed read; one partial before the call; `no-model` carve-out | MANDATORY (scenario 9, contract C4) | `execute` always returning details (FE2-7, SP2-2) |
 | SD8 | Failure kinds, card states, and texts table | MANDATORY (D5, scenarios 10–11) | C4 kinds vs scenario 10 (NC3-3, FE2-9) |
-| SD9 | Card seat `advisor`/`message-stream`; the plain fallback strips `◆` and keeps today's text | MANDATORY (P1, D11) | fallback seat and `◇` in `plainHead` (FE2-8) |
+| SD9 | Card seat `advisor`/`message-stream`; the plain fallback strips `◆` and keeps today's text, except a collapsed done card, which is its head text alone (`advisor-verdict-card.md` D21) | MANDATORY (P1, D11) | fallback seat and `◇` in `plainHead` (FE2-8) |
 | SD10 | Card built from parameterized family helpers | RECOMMENDATION | FE2-8, C18 |
 | SD11 | One deep advisor module behind a small interface | RECOMMENDATION | structure |
 | SD12 | Picker module free of profile and advisor state | RECOMMENDATION | D16, R3 |

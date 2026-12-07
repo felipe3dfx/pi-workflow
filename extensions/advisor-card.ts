@@ -1,8 +1,9 @@
-import {
-	keyText,
-	type Theme,
-	type ThemeColor,
-	type ToolDefinition,
+import { stripVTControlCharacters } from "node:util";
+
+import type {
+	Theme,
+	ThemeColor,
+	ToolDefinition,
 } from "@earendil-works/pi-coding-agent";
 import {
 	type Component,
@@ -42,7 +43,6 @@ type Phase = "running" | "done" | "failed" | "stopped" | "refused";
 type Tone = "proceed" | "conditions" | "stop";
 type Painter = (text: string) => string;
 
-const previewLines = 3;
 const running = themeVar("cyan", "dim");
 const toneColors: Record<Tone, ThemeColor> = {
 	proceed: "success",
@@ -72,15 +72,6 @@ function parseVerdict(text: string) {
 			.join("\n")
 			.trim(),
 	};
-}
-
-function preview(lines: string[], expanded: boolean) {
-	return expanded || lines.length <= previewLines + 1
-		? { shown: lines, more: 0 }
-		: {
-				shown: lines.slice(0, previewLines),
-				more: lines.length - previewLines,
-			};
 }
 
 function phaseOf(failure: Details["failure"], context: RenderContext): Phase {
@@ -170,28 +161,47 @@ class AdvisorCard implements Component {
 			: childElapsed({ createdAt: 0, endedAt: this.durationMs }, 0);
 	}
 
-	head(width: number) {
+	lead(width: number) {
+		return bodyLines(this.body, Math.max(1, width))
+			.map((line) => stripVTControlCharacters(line).trim())
+			.find(Boolean);
+	}
+
+	slot(width: number): [string, Painter] | undefined {
+		const paint: Painter = (text) => this.paint(text);
+		if (this.verdict) return [this.verdict.short, paint];
+		const lead =
+			this.phase === "done" && !this.expanded ? this.lead(width) : undefined;
+		return lead ? [lead, paint] : this.word();
+	}
+
+	head(width: number, inner: number, hint: string, pinned: boolean) {
 		const t = this.theme;
-		const slot: [string, Painter] | undefined = this.verdict
-			? [this.verdict.short, (text) => this.paint(text)]
-			: this.word();
+		const slot = this.slot(inner);
 		const label = `${this.paint("◆")} ${t.bold(t.fg("muted", "Advisor"))}`;
 		const elapsed = this.elapsed();
+		const after = elapsed ? visibleWidth(elapsed) + 2 : 0;
+		const whole =
+			visibleWidth(label) + (slot ? visibleWidth(slot[0]) + 3 : 0) + after;
+		const beside = visibleWidth(hint);
+		// A pinned › takes the row's last cell and the space before it; frame sets a
+		// wide hint inline only when the head and two spaces fit beside it.
 		const room =
-			width -
-			visibleWidth(label) -
-			3 -
-			(elapsed ? visibleWidth(elapsed) + 2 : 0);
-		const text = slot && cut(slot[0], room);
+			pinned && hint
+				? width - beside - 1
+				: hint && whole + beside + 2 <= width
+					? width - beside - 2
+					: width;
+		const text = slot && cut(slot[0], room - visibleWidth(label) - 3 - after);
 		const left = text ? `${label}${t.fg("dim", " · ")}${slot[1](text)}` : label;
 		const gap = elapsed
 			? " ".repeat(
-					Math.max(2, width - visibleWidth(left) - visibleWidth(elapsed)),
+					Math.max(2, room - visibleWidth(left) - visibleWidth(elapsed)),
 				)
 			: "";
 		return truncateToWidth(
 			`${left}${gap}${elapsed ? t.fg("dim", elapsed) : ""}`,
-			width,
+			room,
 			"…",
 		);
 	}
@@ -200,12 +210,22 @@ class AdvisorCard implements Component {
 		if (this.phase === "running") return false;
 		return (
 			this.model !== undefined ||
-			(this.phase === "done" &&
-				preview(bodyLines(this.body, inner), false).more > 0)
+			(this.phase === "done" && bodyLines(this.body, inner).length > 0)
 		);
 	}
 
-	content(inner: number, narrow: boolean) {
+	isCollapsedDone() {
+		return this.phase === "done" && !this.expanded;
+	}
+
+	hint(inner: number, pinned: boolean) {
+		if (pinned) return this.expandable(inner) ? affordance(this.theme) : "";
+		return this.isCollapsedDone() && this.expandable(inner)
+			? expandHint(this.theme, false)
+			: "";
+	}
+
+	content(inner: number, unplacedHint: string) {
 		const t = this.theme;
 		if (this.phase === "running") return [];
 		const meta =
@@ -224,43 +244,32 @@ class AdvisorCard implements Component {
 				...wrapTextWithAnsi(this.text, inner).map((line) => t.fg(tone, line)),
 			];
 		}
-		const { shown, more } = preview(bodyLines(this.body, inner), this.expanded);
-		if (more === 0) return [...meta, ...shown];
-		if (narrow)
-			return [
-				...shown,
-				...wrapTextWithAnsi(t.fg("dim", this.tail(more)), inner),
-			];
-		const row = t.fg("dim", `… ${more} more lines`);
-		const hint = expandHint(t, false);
-		return [...shown, hint ? `${row} ${hint}` : row];
-	}
-
-	tail(more: number) {
-		const key = keyText("app.tools.expand");
-		return `+${more} lines · tap${key ? ` or ${terminalSafeLine(key)}` : ""}`;
+		if (!this.expanded) return unplacedHint ? [unplacedHint] : [];
+		return [...meta, ...bodyLines(this.body, inner)];
 	}
 
 	render(outer: number) {
-		const narrow = narrowScreen();
-		const pinned = narrow && !this.expanded;
-		const affords = (inner: number) => pinned && this.expandable(inner);
+		const pinned = narrowScreen() && !this.expanded;
 		return paintCard(
 			"advisor",
 			outer,
 			this.fallback,
-			(width) =>
-				frame(
+			(width) => {
+				// With a zero inset frame keeps the whole width and pads the body by two.
+				const room = Math.max(1, width);
+				const inner = Math.max(1, room - 2);
+				const hint = this.hint(inner, pinned);
+				return frame(
 					width,
-					// A pinned › takes the row's last cell and the space before it.
-					(room) => this.head(affords(Math.max(1, room - 2)) ? room - 2 : room),
-					(inner) => (affords(inner) ? affordance(this.theme) : ""),
-					(inner) => this.content(inner, narrow),
+					this.head(room, inner, hint, pinned),
+					hint,
+					(inner, unplacedHint) => this.content(inner, unplacedHint),
 					// chrome-messages already insets every tool row by the assistant margin.
 					0,
 					pinned,
-					`${this.paint("▌")} `,
-				),
+					this.isCollapsedDone() ? "  " : `${this.paint("▌")} `,
+				);
+			},
 			() => this.plain(),
 		);
 	}
@@ -276,11 +285,7 @@ class AdvisorCard implements Component {
 			.join(" · ");
 		const head = `Advisor${word ? ` ${word}` : ""}${meta ? `  ${meta}` : ""}`;
 		if (this.phase === "running" || !this.text) return head;
-		if (this.phase !== "done") return `${head}\n${this.text}`;
-		const { shown, more } = preview(this.text.split("\n"), this.expanded);
-		return more === 0
-			? `${head}\n${this.text}`
-			: `${head}\n${shown.join("\n")}\n… ${more} more lines`;
+		return this.isCollapsedDone() ? head : `${head}\n${this.text}`;
 	}
 
 	invalidate() {
