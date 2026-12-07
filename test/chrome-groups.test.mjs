@@ -612,3 +612,31 @@ test("consecutive subagent result cards and questions remain separate breakers",
 	assert.ok(!expanded.some((line) => line.includes("◈")));
 	assert.ok(expanded.some((line) => line.includes("worker 2222")));
 });
+
+test("a collapsed advisor card between closed work runs keeps one blank line before and after it, and one between consecutive advisor cards", (t) => {
+	const { say, tool, render } = chat(t);
+	say([thought()]);
+	tool("bash", { command: "ls" });
+	tool("advisor", {});
+	say([thought()]);
+	tool("bash", { command: "ls" });
+	tool("advisor", {});
+	tool("advisor", {});
+	const lines = render().map((line) => line.trim());
+	const at = lines.indexOf("+ 1 thought, 1 command");
+	assert.deepEqual(
+		lines.slice(at),
+		[
+			"+ 1 thought, 1 command",
+			"",
+			"◆ Advisor",
+			"",
+			"+ 1 thought, 1 command",
+			"",
+			"◆ Advisor",
+			"",
+			"◆ Advisor",
+		],
+		lines.join("\n"),
+	);
+});
