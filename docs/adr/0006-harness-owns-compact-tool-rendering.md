@@ -4,6 +4,8 @@
 
 Acceptance: approval and merge of the introducing PR.
 
+Superseded by [ADR 0033](0033-harness-owns-the-global-expand.md) for the clause that opening and closing use Pi's global expand toggle only: a tool row opens and closes only through its own row, and the harness owns the global expand. The rest stays in force.
+
 ## Decision
 
 pi-workflow renders `read`, `bash`, `grep`, `find`, `ls`, `edit`, and `write` compactly. It overrides those seven tools and delegates their execution unchanged to Pi's built-in implementations. A closed tool is one line. An open tool shows a thick left bar enclosing its title and body. Opening and closing use Pi's global expand toggle. Thinking keeps Pi's native rendering.
