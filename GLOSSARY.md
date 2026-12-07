@@ -254,6 +254,24 @@ A chat item that ends a work run and is never folded into one: what the user say
 
 _Avoid_: separator, boundary item
 
+### Runtime notice
+
+An advisory message the harness adds to the parent's transcript during a request: the exploration notice or the Context backstop. When its card renders it, it annotates the work run of its stretch of the transcript without being a member or a breaker; when its card declines it, it stays a breaker.
+
+_Avoid_: notice card, breaker notice, warning
+
+### Notice line
+
+The single transcript line that stands for a runtime notice: under the run line of the work run between the same breakers, or on its own in place while no member has arrived there yet.
+
+_Avoid_: notice card, notice row
+
+### Global expand
+
+The harness action, on Pi's tool expand key, that opens or closes every eligible transcript item one level at once. It never opens a tool row's detail.
+
+_Avoid_: ctrl+o, expand all, tools expanded, global toggle
+
 ### CodeGraph access
 
 The harness capability for structural questions about the current repository.
