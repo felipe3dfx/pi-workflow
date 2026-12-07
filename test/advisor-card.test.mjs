@@ -76,7 +76,7 @@ test("a finished consultation collapses to its head with the hint after the elap
 	assert.deepEqual(plain(clicked), ["", hinted("   ◆ Advisor · Risks", "42s")]);
 });
 
-test("short advice also collapses to its head with the operator's expand key after the elapsed time, and a head that fits alone but not beside the hint stays whole and puts the hint on its own row", async (t) => {
+test("short advice also collapses to its head with the operator's expand key after the elapsed time, and a head that fits beside the hint exactly keeps it inline while one a column short stays whole and puts the hint on its own row", async (t) => {
 	const card = await advisorCard(t, { expand: "alt+e" });
 	const short = card(done("- one", 9_000));
 	assert.deepEqual(plain(short), [
@@ -91,14 +91,21 @@ test("short advice also collapses to its head with the operator's expand key aft
 		"   ▌ - one",
 	]);
 	const verdict = "Keep the complete thirty-character conclusion";
-	assert.deepEqual(
-		plain(card(done(`Verdict: proceed — ${verdict}`, 12_000)), 70),
-		[
-			"",
-			right(`   ◆ Advisor · ${verdict}`, "12s", 67),
-			"     (alt+e to expand)",
-		],
-	);
+	const whole = card(done(`Verdict: proceed — ${verdict}`, 12_000));
+	assert.deepEqual(plain(whole, 70), [
+		"",
+		right(`   ◆ Advisor · ${verdict}`, "12s", 67),
+		"     (alt+e to expand)",
+	]);
+	assert.deepEqual(plain(whole, 87), [
+		"",
+		`   ◆ Advisor · ${verdict}  12s  (alt+e to expand)`,
+	]);
+	assert.deepEqual(plain(whole, 86), [
+		"",
+		right(`   ◆ Advisor · ${verdict}`, "12s", 83),
+		"     (alt+e to expand)",
+	]);
 });
 
 test("a failed consultation shows failed and its reason under the header in the error color", async (t) => {

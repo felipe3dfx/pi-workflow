@@ -792,17 +792,17 @@ test("below 60 terminal columns the advisor card takes the row's lane through th
 test("a collapsed advisor card between closed work runs keeps one blank line before and after it, and one between consecutive advisor cards, at both widths", (t) => {
 	const terminal = densityTerminal(t, 100);
 	const { mode, say, tool, render } = chat(t);
-	const verdict = () =>
+	const addAdvisorCard = () =>
 		mode.chatContainer.addChild(
 			advisorRow(t, 9_000, "Verdict: proceed — Ready."),
 		);
 	say([thought()]);
 	tool("bash", { command: "ls" });
-	verdict();
+	addAdvisorCard();
 	say([thought()]);
 	tool("bash", { command: "ls" });
-	verdict();
-	verdict();
+	addAdvisorCard();
+	addAdvisorCard();
 	for (const [columns, width] of [
 		[100, 100],
 		[44, 43],

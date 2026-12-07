@@ -190,19 +190,9 @@ test("a done card whose first non-empty line is a verdict line shows its short v
 		[`Verdict: stop — ${long}\n\nThe tests pass.`, "stop", long],
 	]) {
 		const shown = card(done(text));
-		const [blank, collapsed, ...rest] = plain(shown);
-		const fits = short !== long;
-		assert.deepEqual(
-			[blank, rest],
-			["", fits ? [] : ["     (ctrl+o to expand)"]],
-			text,
-		);
+		const collapsed = plain(shown)[1];
 		assert.ok(
 			collapsed.startsWith(`   ◆ Advisor · ${short.slice(0, 30)}`),
-			collapsed,
-		);
-		assert.ok(
-			collapsed.endsWith(fits ? "42s  (ctrl+o to expand)" : "42s"),
 			collapsed,
 		);
 		assert.ok(
@@ -269,6 +259,25 @@ test("a done card without a valid verdict line on its first non-empty line falls
 		"",
 		hinted("   ◆ Advisor · Real advice.", "42s"),
 	]);
+	const a = "A".repeat(40);
+	const b = "B".repeat(22);
+	const wrapped = card(done(`${a} ${b}`));
+	assert.deepEqual(plain(wrapped, 70), [
+		"",
+		right(`   ◆ Advisor · ${a}`, "42s", 67),
+		"     (ctrl+o to expand)",
+	]);
+	wrapped.setExpanded(true);
+	assert.deepEqual(plain(wrapped, 70).slice(3), [`   ▌ ${a}`, `   ▌ ${b}`]);
+	densityTerminal(t, 44);
+	const pinned = card(done(`${a.slice(20)} ${b}`));
+	assert.deepEqual(plain(pinned, 43), [
+		"",
+		`◆ Advisor · ${a.slice(20)}${" ".repeat(5)}42s ›`,
+	]);
+	pinned.setExpanded(true);
+	assert.deepEqual(plain(pinned, 43).slice(3), [`▌ ${a.slice(20)}`, `▌ ${b}`]);
+	densityTerminal(t, 100);
 	const broken = card(failed("provider", "Verdict: stop — Do not merge"));
 	assert.deepEqual(plain(broken), [
 		"",
@@ -296,12 +305,20 @@ test("an answer that is only its verdict line has no body rows collapsed, expand
 	assert.ok(raw.includes(theme().fg("error", "Do not merge")), raw);
 });
 
-test("a head too wide for its width cuts the slot first with one …, then drops it with its ·, then cuts once on the right, and never cuts the pinned ›", async (t) => {
+test("a head too wide for its width cuts the slot first with one …, then drops it with its ·, then cuts once on the right, keeps the wide expand hint on its own row, and never cuts the pinned ›", async (t) => {
 	const card = await advisorCard(t);
 	const verdict = card(done(`Verdict: stop — ${long}`));
 	const running = card({ partial: model });
+	assert.deepEqual(plain(verdict, 60), [
+		"",
+		`   ◆ Advisor · ${long.slice(0, 36)}…  42s`,
+		"     (ctrl+o to expand)",
+	]);
+	for (let width = 30; width <= 100; width++) {
+		const rows = plain(verdict, width).join("\n");
+		assert.equal(rows.split("(ctrl+o to expand)").length, 2, rows);
+	}
 	for (const [shown, width, head] of [
-		[verdict, 60, `   ◆ Advisor · ${long.slice(0, 36)}…  42s`],
 		[verdict, 19, "◆ Advisor · H…  42s"],
 		[verdict, 18, "◆ Advisor      42s"],
 		[verdict, 14, "◆ Advisor  42s"],

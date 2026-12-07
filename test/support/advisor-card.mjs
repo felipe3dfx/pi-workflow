@@ -44,13 +44,14 @@ export async function advisorCard(t, { expand } = {}) {
 		"truecolor",
 	);
 	piTui.setKeybindings(
-		new piTui.KeybindingsManager({
-			...piTui.TUI_KEYBINDINGS,
-			"app.tools.expand": { defaultKeys: "ctrl+o" },
-		}),
+		new piTui.KeybindingsManager(
+			{
+				...piTui.TUI_KEYBINDINGS,
+				"app.tools.expand": { defaultKeys: "ctrl+o" },
+			},
+			expand ? { "app.tools.expand": expand } : {},
+		),
 	);
-	if (expand)
-		piTui.getKeybindings().setUserBindings({ "app.tools.expand": expand });
 	patchMessages();
 	t.after(() => {
 		restoreMessages();

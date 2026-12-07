@@ -175,36 +175,33 @@ class AdvisorCard implements Component {
 		return lead ? [lead, paint] : this.word();
 	}
 
-	span(width: number) {
-		const slot = this.slot(width)?.[0];
-		const elapsed = this.elapsed();
-		return (
-			visibleWidth("◆ Advisor") +
-			(slot ? visibleWidth(slot) + 3 : 0) +
-			(elapsed ? visibleWidth(elapsed) + 2 : 0)
-		);
-	}
-
-	head(width: number) {
+	head(width: number, inner: number, hint: string, pinned: boolean) {
 		const t = this.theme;
-		const slot = this.slot(width);
+		const slot = this.slot(inner);
 		const label = `${this.paint("◆")} ${t.bold(t.fg("muted", "Advisor"))}`;
 		const elapsed = this.elapsed();
+		const after = elapsed ? visibleWidth(elapsed) + 2 : 0;
+		const whole =
+			visibleWidth(label) + (slot ? visibleWidth(slot[0]) + 3 : 0) + after;
+		const beside = visibleWidth(hint);
+		// A pinned › takes the row's last cell and the space before it; frame sets a
+		// wide hint inline only when the head and two spaces fit beside it.
 		const room =
-			width -
-			visibleWidth(label) -
-			3 -
-			(elapsed ? visibleWidth(elapsed) + 2 : 0);
-		const text = slot && cut(slot[0], room);
+			pinned && hint
+				? width - beside - 1
+				: hint && whole + beside + 2 <= width
+					? width - beside - 2
+					: width;
+		const text = slot && cut(slot[0], room - visibleWidth(label) - 3 - after);
 		const left = text ? `${label}${t.fg("dim", " · ")}${slot[1](text)}` : label;
 		const gap = elapsed
 			? " ".repeat(
-					Math.max(2, width - visibleWidth(left) - visibleWidth(elapsed)),
+					Math.max(2, room - visibleWidth(left) - visibleWidth(elapsed)),
 				)
 			: "";
 		return truncateToWidth(
 			`${left}${gap}${elapsed ? t.fg("dim", elapsed) : ""}`,
-			width,
+			room,
 			"…",
 		);
 	}
@@ -258,19 +255,14 @@ class AdvisorCard implements Component {
 			outer,
 			this.fallback,
 			(width) => {
-				let tail = "";
+				// With a zero inset frame keeps the whole width and pads the body by two.
+				const room = Math.max(1, width);
+				const inner = Math.max(1, room - 2);
+				const hint = this.hint(inner, pinned);
 				return frame(
 					width,
-					(room) => {
-						tail = this.hint(Math.max(1, room - 2), pinned);
-						// A pinned › takes the row's last cell and the space before it.
-						if (pinned && tail) return this.head(room - visibleWidth(tail) - 1);
-						const inline =
-							tail && this.span(room) + visibleWidth(tail) + 2 <= room;
-						return this.head(inline ? room - visibleWidth(tail) - 2 : room);
-					},
-					// frame reads the head before the hint, so the tail is set by then.
-					() => tail,
+					this.head(room, inner, hint, pinned),
+					hint,
 					(inner, unplacedHint) => this.content(inner, unplacedHint),
 					// chrome-messages already insets every tool row by the assistant margin.
 					0,
