@@ -3,6 +3,7 @@
 ## Status
 
 Acceptance: approval and merge of the introducing PR.
+Amended by [ADR 0035](0035-pi-1-10-0-is-the-single-pi-floor.md): the peer range rises to Pi 1.10.0, which covers this decision's rise to 1.8.0.
 
 ## Decision
 

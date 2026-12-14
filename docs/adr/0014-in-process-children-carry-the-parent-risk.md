@@ -7,6 +7,8 @@ Superseded by [ADR 0016](0016-claude-bridge-for-child-sessions.md), and with it 
 
 Superseded by [ADR 0027](0027-parent-owns-delegation.md) for the clause that the parent's Tool gate does not reach a child only; the rest stays in force as amended above.
 
+Superseded by [ADR 0035](0035-pi-1-10-0-is-the-single-pi-floor.md) for R9's Pi-version-specific mention of a refreshed `mcp_servers` section only: on Pi 1.10.0, Pi sets or removes the `mcp_servers` section on every prompt and appends it again when it changes, as it does the `codemode` section. When a child offers `codemode`, its `codemode` section lists its `codemode` and `deferred` servers and the `mcp_servers` section lists only the servers that section leaves out, such as those that failed or need a sign-in; `codemode` changes which servers `mcp_servers` lists, not whether Pi refreshes it. R9's accepted cost of one prefix re-send on Claude for each changed section stays in force.
+
 ## Decision
 
 Child sessions run in the parent's Pi process with no operating-system boundary between them (D1). A child carries the parent's risk: it reaches what the parent reaches, through the same user, files, credentials, and network.

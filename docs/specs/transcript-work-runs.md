@@ -266,7 +266,7 @@ None. Every replaced current behavior is recorded in [Decisions](#decisions) and
 
 ## Dependencies and native relationships
 
-- Pi `@earendil-works/pi-coding-agent` and `@earendil-works/pi-tui` 1.8.0 (devDependencies; peer range `>=1.6.0`). The source note at `extensions/chrome-groups.ts:1` records reliance on Pi 1.8.0 chat container internals: `InteractiveMode.chatContainer`, whose `render` `patchChat` replaces; the container's `childLines` field, which Pi's TUI reads for mouse dispatch and which `patchChat` writes; `AssistantMessageComponent.contentContainer`; `CustomMessageComponent.customComponent`; and `ToolExecutionComponent` fields (`toolName`, `args`, `expanded`, `isPartial`, `result`).
+- Pi `@earendil-works/pi-coding-agent` and `@earendil-works/pi-tui` 1.8.0 (devDependencies; peer range `>=1.6.0`; historical: [ADR 0035](../adr/0035-pi-1-10-0-is-the-single-pi-floor.md) raises the peer range to `>=1.10.0`). The source note at `extensions/chrome-groups.ts:1` records reliance on Pi 1.10.0 chat container internals: `InteractiveMode.chatContainer`, whose `render` `patchChat` replaces; the container's `childLines` field, which Pi's TUI reads for mouse dispatch and which `patchChat` writes; `AssistantMessageComponent.contentContainer`; `CustomMessageComponent.customComponent`; and `ToolExecutionComponent` fields (`toolName`, `args`, `expanded`, `isPartial`, `result`).
 - ADR 0007 as amended by ADR 0032: patches are idempotent, restored on quit, with source notes and no version guard.
 - ADR 0006: compact tool rows, unchanged as member rows.
 - `docs/specs/narrow-screens.md`: NS-05 lane and NS-14 lane rule for the run line's mark; S-02 margin site for the run line.

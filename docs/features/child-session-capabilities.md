@@ -28,7 +28,7 @@ In scope, in delivery order. Each layer ships on its own:
 Out of scope:
 
 - An operating-system sandbox, child processes, RPC transport, and Pi Durable.
-- Skills in children. The contract is the custom prompt; Pi adds its `cwd` and `mcp_servers` sections and, for a worker and a verifier, the repository's context files.
+- Skills in children. The contract is the custom prompt; Pi adds its `model` and `cwd` sections, its MCP server sections and, for a worker and a verifier, the repository's context files. When the child offers `codemode`, Pi's `codemode` section lists the `codemode` and `deferred` servers, and the `mcp_servers` section lists only the servers it leaves out, such as those that failed or need a sign-in; without the `codemode` section, the `mcp_servers` section lists every enabled server with `codemode` or `deferred` tools.
 - Children that outlive the parent or resume from disk (#204). `continue_child` keeps its in-memory behavior (ADR 0010).
 - An orchestrator mode where the parent always delegates (#205).
 - Several models per Specialist with fallback (#206).
@@ -61,7 +61,7 @@ Out of scope:
 - **Answering from the Fleet view.** In tui and rpc modes, a waiting child's question can be answered by the operator in the Fleet view or by the parent with `reply_child`. The first answer wins. A later `reply_child` is refused, and the refusal carries the operator's answer, which is how the parent learns it; the question message it already received is not withdrawn.
 - **Reload.** `/reload` ends every working child, as every session shutdown does today. On Pi's `session_shutdown` with reason `reload`, the harness notifies the operator how many working children ended and records it in the trace. Children do not survive the reload (#204).
 - **Fleet view.** The overlay lists every child with its Run state, tokens, and cost (including tool-result usage), plus a total. One input line in the detail pane sends a steer to a running child and an answer to a waiting child; any other state shows the refusal reason. The detail pane shows the thread and the files the child changed through its own successful `edit` and `write` calls, including calls from `codemode`. Children launched by one `codemode` call are grouped under that call with the number of children launched, how many are done, and their token total. A timed-out child shows the last result it reported, if it reported one, and the parent's message about that child carries the same result.
-- **Cache-first.** The harness only appends to a child session: it never rewrites the contract, the cwd, the declared tools, or messages already sent. Pi waits for `direct` MCP servers before the first prompt as in the parent; a `direct` server that connects later is declared then, and the `mcp_servers` section is refreshed when its summary changes. Both are inherited Pi behavior and cost one prefix re-send on Claude, as in the parent. Every catalog server carries a `description`, so the section does not change when a server connects. Two children of the same Specialist and model share a prefix when the same `direct` servers connected before their first prompt; the task and references go in the user message. Persisted harness data never enters the model context.
+- **Cache-first.** The harness only appends to a child session: it never rewrites the contract, the cwd, the declared tools, or messages already sent. Pi waits for `direct` MCP servers before the first prompt as in the parent; a `direct` server that connects later is declared then. Pi sets or removes the `mcp_servers` section on every prompt and appends a section again when it changes: the `codemode` section, which lists a `codemode` or `deferred` server as connecting until its tools arrive, and the `mcp_servers` section, which lists only the servers the `codemode` section leaves out, such as those that failed or need a sign-in, or every indirect server when the child offers no `codemode`. The `codemode` section changes which servers `mcp_servers` lists, not whether Pi refreshes it. Both are inherited Pi behavior, and each change costs one prefix re-send on Claude, as in the parent. Every catalog server carries a `description`, so a server's summary does not change when it connects. Two children of the same Specialist and model share a prefix when the same `direct` servers connected before their first prompt; the task and references go in the user message. Persisted harness data never enters the model context.
 
 ## Decisions
 
@@ -111,7 +111,7 @@ Not recommended. The open items are platform facts, not product questions.
 
 ## Dependencies
 
-- Pi 1.0.4: peer range, pins, and the version assertion in `tools/pi-sandbox.mjs` move to 1.0.4.
+- Pi 1.0.4: peer range, pins, and the version assertion in `tools/pi-sandbox.mjs` move to 1.0.4. Historical: [ADR 0035](../adr/0035-pi-1-10-0-is-the-single-pi-floor.md) now sets the single Pi floor, `>=1.10.0`, for the peers and every child.
 - `assets/mcp-servers.json`: every server gains a `description`.
 - The contracts in `assets/contracts/`: `tools:` lines gain `codemode`; `worker.md` and `verify.md` no longer say the child has no MCP tools; the explorer's and verifier's read-only wording covers `codemode` and MCP; the explorer's web tools are optional; every contract states that publishing through MCP stays with the parent and that the role contract takes precedence over context files; contracts carry the `codemode` batching guideline, which Pi does not add to a custom prompt.
 - `docs/specs/child-session-delegation.md`: extensions and context files in children (layer 2).
@@ -137,7 +137,7 @@ Accepted, recorded in ADR 0014:
 - R6. Session-only `/mcp` toggles of the parent are not inherited.
 - R7. Changes made through `bash` or MCP are not attributed to a child in the Fleet view.
 - R8. In print and json modes a child launched from a script runs in the foreground: the script awaits it, it is outside the launch and running limits and the Fleet view, its `ask_parent` is refused, and aborting the script stops it.
-- R9. A `direct` MCP server that connects after a child's first prompt, and a refreshed `mcp_servers` section, cost one prefix re-send on Claude; this is inherited Pi behavior, as in the parent.
+- R9. A `direct` MCP server that connects after a child's first prompt, a changed `codemode` section and a changed `mcp_servers` section each cost one prefix re-send on Claude. Pi refreshes the `mcp_servers` section on every prompt whether or not the child offers `codemode`, which changes only the servers it lists; this is inherited Pi behavior, as in the parent.
 - R10. The parent is not told when the operator steers a child.
 - R11. `direct` MCP servers the user adds to `mcp.json` change children's declarations and tool order; the harness does not normalize them.
 - R12. A locally installed `pi-web-access` loads in the explorer even when its companion expectation is off, so doctor does not report it missing; the explorer's trace does.

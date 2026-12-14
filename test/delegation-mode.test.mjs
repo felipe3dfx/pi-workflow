@@ -490,7 +490,7 @@ for (const mode of ["opportunistic", "orchestrator"]) {
 		const children = fakeChildren({
 			onCreate: () => {
 				throw new Error(
-					"The Pi on PATH at /x/pi is version 1.3.9, but a child requires Pi >=1.4.0.",
+					"The Pi on PATH at /x/pi is version 1.9.1, but a child requires Pi >=1.10.0.",
 				);
 			},
 		});
@@ -508,7 +508,7 @@ for (const mode of ["opportunistic", "orchestrator"]) {
 		const text = result.content[0].text;
 		assert.equal(result.details.status, "refused");
 		assert.match(text, /Launch refused\. No child was launched\./);
-		assert.match(text, /version 1\.3\.9, but a child requires Pi >=1\.4\.0\./);
+		assert.match(text, /version 1\.9\.1, but a child requires Pi >=1\.10\.0\./);
 		assert.match(text, noStandInLine);
 		assert.equal(children.created.length, 0);
 	});

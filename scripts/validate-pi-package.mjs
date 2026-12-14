@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
+import { supportedPi } from "../extensions/pi-floor.mjs";
 
 const root = process.cwd();
 export const commands = [
@@ -28,6 +29,18 @@ export function validateCommandSurface(extension) {
 		}
 	}
 	return errors;
+}
+
+const piPeers = [
+	"@earendil-works/pi-ai",
+	"@earendil-works/pi-coding-agent",
+	"@earendil-works/pi-tui",
+];
+
+export function validatePiPeers(peerDependencies) {
+	return piPeers
+		.filter((name) => peerDependencies?.[name] !== supportedPi)
+		.map((name) => `peerDependencies ${name} must be ${supportedPi}`);
 }
 
 const themeSchemaPath = path.join(
@@ -117,6 +130,7 @@ export async function validatePiPackage(packageRoot = root) {
 		"package files must ship themes/",
 	);
 	errors.push(...(await validateTheme(packageRoot)));
+	errors.push(...validatePiPeers(packageJson.peerDependencies));
 	check(
 		packageJson.pi?.skills === undefined,
 		"pi.skills must not bundle workflow skills",

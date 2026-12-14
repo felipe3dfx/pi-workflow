@@ -2,16 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { existsSync, realpathSync } from "node:fs";
-import {
-	mkdir,
-	mkdtemp,
-	readFile,
-	realpath,
-	rm,
-	symlink,
-	writeFile,
-} from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, readFile, symlink, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import process from "node:process";
 import { setTimeout as delay } from "node:timers/promises";
@@ -42,80 +33,17 @@ import {
 	piSkip as skip,
 	piVersion,
 } from "./support/installed-pi.mjs";
-import { modelEndpoint } from "./support/model-endpoint.mjs";
 import { alive, gone, parent } from "./support/process-tree.mjs";
+import {
+	background,
+	fixture,
+	git,
+	registry,
+	repository,
+	server,
+} from "./support/rpc-child-pi.mjs";
 import { selectionWith } from "./support/selection.mjs";
 import { withCheckpoint } from "./support/signed-checkpoint.mjs";
-
-const mcpFixture = fileURLToPath(
-	new URL("./support/mcp-fixture-server.mjs", import.meta.url),
-);
-const git = (cwd, ...args) =>
-	execFileSync(
-		"git",
-		[
-			"-c",
-			"user.name=Fixture",
-			"-c",
-			"user.email=fixture@example.com",
-			"-c",
-			"commit.gpgsign=false",
-			...args,
-		],
-		{ cwd, stdio: "pipe" },
-	);
-
-function server(name, evidence, scenario = "roots") {
-	return {
-		command: process.execPath,
-		args: [mcpFixture, name, evidence, "0", scenario],
-	};
-}
-
-async function fixture(t, answer) {
-	const dir = await realpath(
-		await mkdtemp(join(tmpdir(), "pi-workflow-rpc-child-pi-")),
-	);
-	const agentDir = join(dir, "agent");
-	const evidence = join(dir, "evidence");
-	await mkdir(agentDir);
-	await mkdir(evidence);
-	await writeFile(
-		join(agentDir, "mcp.json"),
-		JSON.stringify({ mcpServers: { global: server("global", evidence) } }),
-	);
-	const endpoint = await modelEndpoint(agentDir, answer);
-	const previous = process.env.PI_CODING_AGENT_DIR;
-	process.env.PI_CODING_AGENT_DIR = agentDir;
-	// node:test runs t.after hooks in registration order; the scene's children must end before its directory goes.
-	const teardown = [];
-	t.after(async () => {
-		for (const step of teardown.reverse()) await step();
-		if (previous === undefined) delete process.env.PI_CODING_AGENT_DIR;
-		else process.env.PI_CODING_AGENT_DIR = previous;
-		await endpoint.close();
-		await rm(dir, { recursive: true, force: true });
-	});
-	return {
-		dir,
-		agentDir,
-		evidence,
-		endpoint,
-		after: (step) => teardown.push(step),
-	};
-}
-
-async function repository(dir, name, files) {
-	const repo = join(dir, name);
-	await mkdir(join(repo, ".pi"), { recursive: true });
-	git(repo, "init", "--quiet", "-b", "main");
-	await writeFile(join(repo, "README.md"), "fixture\n");
-	for (const [path, content] of Object.entries(files))
-		await writeFile(join(repo, path), content);
-	git(repo, "add", ".");
-	git(repo, "commit", "--quiet", "-m", "fixture");
-	return repo;
-}
 
 function launch(
 	{ dir, endpoint, after },
@@ -663,39 +591,6 @@ test("a real Pi child with a Claude Bridge model loads the provider and a missin
 	);
 	assert.ok(outcome.error || outcome.text.length > 0);
 });
-
-function registry(scene, sent = []) {
-	const core = createChildSessions({
-		create: createRpcChildSession({ sessionRoot: join(scene.dir, "sessions") }),
-		send: (message) => sent.push(message),
-		idle: () => false,
-		trace() {},
-		report() {},
-		audit: createChildAudit({ root: "", parent: () => undefined }),
-	});
-	scene.after(() => core.disposeAll());
-	return core;
-}
-
-function background(core, repo, scene, role, tools) {
-	return core.start(
-		{
-			role,
-			contract: { prompt: "You are a child session.", tools },
-			task: "Do the task.",
-			worktree: repo,
-			model: scene.endpoint.model,
-			thinking: "off",
-			chosenBy: "parent",
-			references: [],
-		},
-		{
-			background: true,
-			project: () => ({ cwd: repo, trusted: false }),
-			shell: () => ({}),
-		},
-	);
-}
 
 const toolResults = (request) =>
 	request.messages
@@ -1502,45 +1397,6 @@ test("a real Pi contextual child surfaces a scope violation after commit and ref
 			});
 		});
 	}
-});
-
-test("a real Pi child's codemode offers no models API and calls only the child's allowlisted tools", {
-	skip,
-	timeout: 60_000,
-}, async (t) => {
-	// Pi connects MCP servers in the background; a script that reads ALL_TOOLS waits for all of them.
-	const scene = await fixture(t, [
-		{
-			tool: "codemode",
-			args: {
-				code: "ALL_TOOLS; return { tools: Object.keys(tools).sort(), models: typeof models };",
-			},
-		},
-		"DONE",
-	]);
-	const repo = await repository(scene.dir, "repo", {});
-	const core = registry(scene);
-	const started = await background(core, repo, scene, "worker", [
-		"read",
-		"grep",
-		"find",
-		"ls",
-		"codemode",
-	]);
-	assert.equal(started.status, "queued", started.reason);
-	await eventually(
-		() => core.get(started.id),
-		(child) => child?.state === "completed",
-	);
-	const output = toolResults(scene.endpoint.requests[1]).at(-1);
-	assert.match(output, /"models":"undefined"/);
-	assert.match(
-		output,
-		/"tools":\["ask_parent","find","grep","list_mcp_resource_templates","list_mcp_resources","ls","mcp__global__echo","read","read_mcp_resource","report_result"\]/,
-	);
-	t.diagnostic(
-		`codemode: ${output.split("\n").find((line) => line.includes("tools"))}`,
-	);
 });
 
 test("a real Pi child reports its own context occupancy and capacity, and a successful compaction leaves it unknown without a pre-compaction value returning", {

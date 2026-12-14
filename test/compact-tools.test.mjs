@@ -119,6 +119,7 @@ function loadCodemode() {
 			codemode = tool;
 		},
 		appendEntry() {},
+		on() {},
 		getSettings: () => ({}),
 		getAllTools: () => [],
 	});

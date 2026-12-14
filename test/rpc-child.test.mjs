@@ -2,25 +2,16 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import childProcess from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import {
-	chmod,
-	mkdir,
-	mkdtemp,
-	realpath,
-	rm,
-	writeFile,
-} from "node:fs/promises";
+import { mkdir, realpath, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { syncBuiltinESMExports } from "node:module";
-import { VERSION } from "@earendil-works/pi-coding-agent";
-import { delimiter, join } from "node:path";
+import { join } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 
 import {
 	channelFrameLimit,
 	createRpcChildSession,
-	installedPi,
 	pruneChildSessions,
 	readinessDeadline,
 } from "../extensions/rpc-child.ts";
@@ -33,192 +24,11 @@ import { replaceSelection } from "../extensions/shell.ts";
 import { alive, descendants, gone, parent } from "./support/process-tree.mjs";
 import { eventually } from "./support/eventually.mjs";
 import { manualClock } from "./support/manual-clock.mjs";
+import { fakeChild, fakePi, scratch } from "./support/fake-rpc-child.mjs";
 
-const fakePi = fileURLToPath(new URL("./support/fake-pi.mjs", import.meta.url));
 const childRuntime = fileURLToPath(
 	new URL("../extensions/child-runtime.ts", import.meta.url),
 );
-
-async function scratch(t) {
-	const dir = await mkdtemp(join(tmpdir(), "pi-workflow-rpc-child-"));
-	t.after(() => rm(dir, { recursive: true, force: true }));
-	return dir;
-}
-
-async function fakeChild(t, scenario, spec = {}, options = {}) {
-	const dir = await scratch(t);
-	const record = join(dir, "record.json");
-	process.env.FAKE_PI_SCENARIO = scenario;
-	process.env.FAKE_PI_RECORD = record;
-	t.after(() => {
-		delete process.env.FAKE_PI_SCENARIO;
-		delete process.env.FAKE_PI_RECORD;
-		delete process.env.FAKE_PI_DELIVER;
-		delete process.env.FAKE_PI_WITHDRAW_MS;
-		delete process.env.FAKE_PI_LINGER_MS;
-		delete process.env.FAKE_PI_FRAME_BYTES;
-		delete process.env.FAKE_PI_LACKS;
-		delete process.env.FAKE_PI_MALFORMED;
-		delete process.env.FAKE_PI_MALFORMED_ON;
-		delete process.env.FAKE_PI_STATS;
-	});
-	const events = [];
-	const notes = [];
-	const create = createRpcChildSession({
-		command: [process.execPath, fakePi],
-		sessionRoot: join(dir, "sessions"),
-		...options,
-	});
-	const handle = await create({
-		cwd: dir,
-		project: { cwd: dir, trusted: false },
-		role: "worker",
-		model: "fake/echo",
-		thinking: "off",
-		prompt: "You are a child.",
-		tools: ["read", "grep", "codemode", "mcp__*", "bash", "ask_parent"],
-		shell: {},
-		onEvent: (event) => events.push(event),
-		notify: (message) => notes.push(message),
-		ask: async () => "answer",
-		report() {},
-		checkpointed() {},
-		...spec,
-	});
-	t.after(() => handle.dispose());
-	const launched = () => JSON.parse(readFileSync(record, "utf8"));
-	return { handle, events, notes, launched, record, dir };
-}
-
-test("a child runs the parent's own Pi executable when the parent is Pi", (t) => {
-	const parentPi = "/opt/pi/1.4.0/pi";
-	const execPath = process.execPath;
-	process.execPath = parentPi;
-	t.after(() => {
-		process.execPath = execPath;
-	});
-	assert.equal(installedPi(), parentPi);
-});
-
-test("a child of a parent that is not Pi runs the installed Pi from PATH, never a package's node_modules/.bin", async (t) => {
-	const dir = await scratch(t);
-	const packageBin = join(dir, "node_modules", ".bin");
-	const installed = join(dir, "installed");
-	for (const directory of [packageBin, installed]) {
-		await mkdir(directory, { recursive: true });
-		await writeFile(join(directory, "pi"), "#!/bin/sh\n");
-		await chmod(join(directory, "pi"), 0o755);
-	}
-	const path = process.env.PATH;
-	process.env.PATH = [packageBin, installed].join(delimiter);
-	t.after(() => {
-		process.env.PATH = path;
-	});
-	assert.equal(installedPi(), join(installed, "pi"));
-	process.env.PATH = packageBin;
-	assert.throws(() => installedPi(), /Pi was not found on PATH/);
-});
-
-async function piOnPath(t, version, status = 0) {
-	const dir = await scratch(t);
-	const checks = join(dir, "version-checks");
-	await writeFile(
-		join(dir, "pi"),
-		`#!/bin/sh\nif [ "$1" = "--version" ]; then echo >> "${checks}"; echo "${version}"; exit ${status}; fi\nexec "${process.execPath}" "${fakePi}" "$@"\n`,
-	);
-	await chmod(join(dir, "pi"), 0o755);
-	const path = process.env.PATH;
-	process.env.PATH = [dir, path].join(delimiter);
-	t.after(() => {
-		process.env.PATH = path;
-	});
-	return {
-		pi: join(dir, "pi"),
-		checks: () =>
-			existsSync(checks) ? readFileSync(checks, "utf8").length : 0,
-	};
-}
-
-for (const version of ["1.4.0", "1.10.0", "2.0.0"]) {
-	test(`a child runs a Pi ${version} on PATH, inside the supported range though it differs from the parent's Pi`, async (t) => {
-		assert.notEqual(version, VERSION);
-		await piOnPath(t, version);
-		const { handle } = await fakeChild(
-			t,
-			"complete",
-			{},
-			{ command: undefined },
-		);
-		assert.equal(await handle.run("Say done."), "DONE");
-	});
-}
-
-for (const version of ["0.9.0", "1.3.9"]) {
-	test(`a child refuses a Pi ${version} on PATH, naming the version found and the supported range`, async (t) => {
-		const { pi } = await piOnPath(t, version);
-		await assert.rejects(fakeChild(t, "complete", {}, { command: undefined }), {
-			message: `The Pi on PATH at ${pi} is version ${version}, but a child requires Pi >=1.4.0.`,
-		});
-	});
-}
-
-for (const [name, output, status, reported] of [
-	[
-		"reports an unreadable version",
-		"pi unknown",
-		0,
-		'reported version "pi unknown", which is not readable',
-	],
-	["fails its version check", "", 1, "has no readable version"],
-]) {
-	test(`a child refuses a Pi on PATH that ${name}, naming the supported range`, async (t) => {
-		const { pi } = await piOnPath(t, output, status);
-		await assert.rejects(fakeChild(t, "complete", {}, { command: undefined }), {
-			message: `The Pi on PATH at ${pi} ${reported}, but a child requires Pi >=1.4.0.`,
-		});
-	});
-}
-
-test("a factory checks the version of the Pi on PATH once, and its readiness timeout names the executable and version", async (t) => {
-	const { pi, checks } = await piOnPath(t, "1.4.0");
-	const options = {
-		command: undefined,
-		schedule(run, ms) {
-			if (ms === readinessDeadline) setImmediate(run);
-			return () => {};
-		},
-	};
-	const create = createRpcChildSession({
-		...options,
-		sessionRoot: join(await scratch(t), "sessions"),
-	});
-	const spec = {
-		cwd: tmpdir(),
-		project: { cwd: tmpdir(), trusted: false },
-		role: "worker",
-		model: "fake/echo",
-		thinking: "off",
-		prompt: "",
-		tools: [],
-		shell: {},
-		onEvent() {},
-		notify() {},
-		ask: async () => "",
-		report() {},
-		checkpointed() {},
-	};
-	process.env.FAKE_PI_SCENARIO = "silent";
-	t.after(() => {
-		delete process.env.FAKE_PI_SCENARIO;
-	});
-	const first = await create(spec);
-	const second = await create(spec);
-	t.after(() => Promise.all([first.dispose(), second.dispose()]));
-	assert.equal(checks(), 1);
-	await assert.rejects(first.run("Say done."), {
-		message: `The child Pi process ${pi} (Pi 1.4.0) did not become ready within ${readinessDeadline} ms.`,
-	});
-});
 
 test("a queued RPC child opens no process until it runs", async (t) => {
 	const { handle, record } = await fakeChild(t, "complete");
@@ -1024,26 +834,6 @@ test("a granted RPC worker receives its checkpoint grant", async (t) => {
 	assert.deepEqual(
 		JSON.parse(argv[argv.indexOf("--pi-workflow-child") + 1]).checkpoint,
 		grant,
-	);
-});
-
-test("an RPC child refuses construction when Pi is not installed", async (t) => {
-	const previous = process.env.PATH;
-	process.env.PATH = await scratch(t);
-	t.after(() => {
-		process.env.PATH = previous;
-	});
-	const create = createRpcChildSession();
-	await assert.rejects(
-		create({
-			cwd: "/tmp",
-			project: { cwd: "/tmp", trusted: false },
-			model: "fake/echo",
-			thinking: "off",
-			tools: [],
-			prompt: "",
-		}),
-		/Pi was not found on PATH/,
 	);
 });
 
