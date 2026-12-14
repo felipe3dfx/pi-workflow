@@ -12,7 +12,6 @@ import {
 	type AgentSessionEvent,
 	getAgentDir,
 	type SessionEntry,
-	VERSION,
 } from "@earendil-works/pi-coding-agent";
 
 import type { PendingAuthorization } from "./child-projection.ts";
@@ -39,6 +38,7 @@ import {
 } from "./child-runtime.ts";
 import { type Schedule, scheduleTimer } from "./clock.ts";
 import { errorMessage } from "./error-message.ts";
+import { supportedPi } from "./pi-floor.mjs";
 import { recordTree, stopTree, treeEnvironment } from "./process-tree.ts";
 import { seated } from "./shell.ts";
 import { defaultActiveTools } from "./tool-sources.ts";
@@ -82,12 +82,12 @@ export function installedPi() {
 	throw new Error("Pi was not found on PATH.");
 }
 
-const minimumPi = [1, 10, 0];
-const supportedPi = `>=${minimumPi.join(".")}`;
+const minimumPi = supportedPi.slice(">=".length).split(".").map(Number);
 
 async function verifiedPi() {
 	const path = installedPi();
-	if (path === process.execPath) return { path, version: VERSION };
+	const origin =
+		path === process.execPath ? "The parent's Pi" : "The Pi on PATH";
 	const version = await promisify(execFile)(path, ["--version"], {
 		timeout: readinessDeadline,
 	}).then(
@@ -100,13 +100,13 @@ async function verifiedPi() {
 			? `reported version ${JSON.stringify(version)}, which is not readable`
 			: "has no readable version";
 		throw new Error(
-			`The Pi on PATH at ${path} ${found}, but a child requires Pi ${supportedPi}.`,
+			`${origin} at ${path} ${found}, but a child requires Pi ${supportedPi}.`,
 		);
 	}
 	const differs = parts.findIndex((part, index) => part !== minimumPi[index]);
 	if (differs >= 0 && parts[differs] < minimumPi[differs]) {
 		throw new Error(
-			`The Pi on PATH at ${path} is version ${version}, but a child requires Pi ${supportedPi}.`,
+			`${origin} at ${path} is version ${version}, but a child requires Pi ${supportedPi}.`,
 		);
 	}
 	return { path, version };

@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
+import { supportedPi } from "../extensions/pi-floor.mjs";
 
 const root = process.cwd();
 export const commands = [
@@ -38,8 +39,8 @@ const piPeers = [
 
 export function validatePiPeers(peerDependencies) {
 	return piPeers
-		.filter((name) => peerDependencies?.[name] !== ">=1.10.0")
-		.map((name) => `peerDependencies ${name} must be >=1.10.0`);
+		.filter((name) => peerDependencies?.[name] !== supportedPi)
+		.map((name) => `peerDependencies ${name} must be ${supportedPi}`);
 }
 
 const themeSchemaPath = path.join(

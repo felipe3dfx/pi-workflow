@@ -12,7 +12,6 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { syncBuiltinESMExports } from "node:module";
-import { VERSION } from "@earendil-works/pi-coding-agent";
 import { delimiter, join } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
@@ -140,8 +139,7 @@ async function piOnPath(t, version, status = 0) {
 }
 
 for (const version of ["1.10.1", "1.30.0", "2.0.0"]) {
-	test(`a child runs a Pi ${version} on PATH, inside the supported range though it differs from the parent's Pi`, async (t) => {
-		assert.notEqual(version, VERSION);
+	test(`a child accepts a Pi ${version} on PATH inside the supported range`, async (t) => {
 		await piOnPath(t, version);
 		const { handle } = await fakeChild(
 			t,
@@ -161,6 +159,19 @@ for (const version of ["0.9.0", "1.4.0", "1.9.1"]) {
 		});
 	});
 }
+
+test("a child refuses the parent's own Pi 1.9.1 before launch, naming the version found and the supported range", async (t) => {
+	const { pi, checks } = await piOnPath(t, "1.9.1");
+	const execPath = process.execPath;
+	process.execPath = pi;
+	t.after(() => {
+		process.execPath = execPath;
+	});
+	await assert.rejects(fakeChild(t, "complete", {}, { command: undefined }), {
+		message: `The parent's Pi at ${pi} is version 1.9.1, but a child requires Pi >=1.10.0.`,
+	});
+	assert.equal(checks(), 1);
+});
 
 for (const [name, output, status, reported] of [
 	[
