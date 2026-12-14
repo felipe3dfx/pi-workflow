@@ -15,6 +15,25 @@ export async function scratch(t) {
 	return dir;
 }
 
+export function workerSpec(cwd, overrides = {}) {
+	return {
+		cwd,
+		project: { cwd, trusted: false },
+		role: "worker",
+		model: "fake/echo",
+		thinking: "off",
+		prompt: "",
+		tools: [],
+		shell: {},
+		onEvent() {},
+		notify() {},
+		ask: async () => "",
+		report() {},
+		checkpointed() {},
+		...overrides,
+	};
+}
+
 export async function fakeChild(t, scenario, spec = {}, options = {}) {
 	const dir = await scratch(t);
 	const record = join(dir, "record.json");
@@ -39,22 +58,16 @@ export async function fakeChild(t, scenario, spec = {}, options = {}) {
 		sessionRoot: join(dir, "sessions"),
 		...options,
 	});
-	const handle = await create({
-		cwd: dir,
-		project: { cwd: dir, trusted: false },
-		role: "worker",
-		model: "fake/echo",
-		thinking: "off",
-		prompt: "You are a child.",
-		tools: ["read", "grep", "codemode", "mcp__*", "bash", "ask_parent"],
-		shell: {},
-		onEvent: (event) => events.push(event),
-		notify: (message) => notes.push(message),
-		ask: async () => "answer",
-		report() {},
-		checkpointed() {},
-		...spec,
-	});
+	const handle = await create(
+		workerSpec(dir, {
+			prompt: "You are a child.",
+			tools: ["read", "grep", "codemode", "mcp__*", "bash", "ask_parent"],
+			onEvent: (event) => events.push(event),
+			notify: (message) => notes.push(message),
+			ask: async () => "answer",
+			...spec,
+		}),
+	);
 	t.after(() => handle.dispose());
 	const launched = () => JSON.parse(readFileSync(record, "utf8"));
 	return { handle, events, notes, launched, record, dir };

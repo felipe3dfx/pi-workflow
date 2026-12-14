@@ -39,7 +39,12 @@ import {
 import { type Schedule, scheduleTimer } from "./clock.ts";
 import { errorMessage } from "./error-message.ts";
 import { supportedPi, supportedPiVersion } from "./pi-floor.mjs";
-import { recordTree, stopTree, treeEnvironment } from "./process-tree.ts";
+import {
+	recordTree,
+	registerTree,
+	stopTree,
+	treeEnvironment,
+} from "./process-tree.ts";
 import { seated } from "./shell.ts";
 import { defaultActiveTools } from "./tool-sources.ts";
 import {
@@ -211,8 +216,10 @@ export function createRpcChildSession(
 				"Common tool factories cannot load in a child process; select the common tool sources by path.",
 			);
 		}
-		// The version probe and the spawn must see the same worktree and environment.
-		const environment = { ...process.env };
+		const sessionId = randomUUID();
+		// The version probe and the spawn get the same cwd and environment, tree mark included; a launcher may still
+		// resolve another Pi between them (ADR 0035).
+		const environment = { ...process.env, ...treeEnvironment(sessionId) };
 		const installed = options.command
 			? undefined
 			: await verifiedPi(spec.cwd, environment);
@@ -220,7 +227,6 @@ export function createRpcChildSession(
 		const agentDir = getAgentDir();
 		const root =
 			options.sessionRoot ?? join(sessionsRoot(), String(process.pid));
-		const sessionId = randomUUID();
 		const fork = spec.parentSession
 			? sessionFile(root, spec.parentSession)
 			: undefined;
@@ -597,9 +603,10 @@ export function createRpcChildSession(
 
 		function launch() {
 			if (disposed) throw new Error("The child session was stopped.");
+			registerTree(sessionId);
 			const pi = spawn(command, args, {
 				cwd: spec.cwd,
-				env: { ...environment, ...treeEnvironment(sessionId) },
+				env: environment,
 				stdio: ["pipe", "pipe", "pipe", "pipe"],
 				detached: true,
 			});

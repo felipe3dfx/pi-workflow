@@ -10,15 +10,16 @@ import {
 	installedPi,
 	readinessDeadline,
 } from "../extensions/rpc-child.ts";
-import { fakeChild, fakePi, scratch } from "./support/fake-rpc-child.mjs";
+import {
+	fakeChild,
+	fakePi,
+	scratch,
+	workerSpec,
+} from "./support/fake-rpc-child.mjs";
 
 test("a child runs the parent's own Pi executable when the parent is Pi", (t) => {
 	const parentPi = "/opt/pi/1.10.0/pi";
-	const execPath = process.execPath;
-	process.execPath = parentPi;
-	t.after(() => {
-		process.execPath = execPath;
-	});
+	asParent(t, parentPi);
 	assert.equal(installedPi(), parentPi);
 });
 
@@ -61,19 +62,30 @@ test("an RPC child refuses construction when Pi is not installed", async (t) => 
 	);
 });
 
-async function versionedPi(t, version, status = 0) {
+async function versionedPi(
+	t,
+	version,
+	{ status = 0, olderWhen, launch = true } = {},
+) {
 	const dir = await scratch(t);
 	const checks = join(dir, "version-checks");
+	const launches = join(dir, "launches");
+	const older = olderWhen
+		? `if ${olderWhen}; then echo 1.9.1; exit 0; fi; `
+		: "";
+	const rpc = launch ? `exec "${process.execPath}" "${fakePi}" "$@"` : "exit 1";
 	await writeFile(
 		join(dir, "pi"),
-		`#!/bin/sh\nif [ "$1" = "--version" ]; then echo >> "${checks}"; echo "${version}"; exit ${status}; fi\nexec "${process.execPath}" "${fakePi}" "$@"\n`,
+		`#!/bin/sh\nif [ "$1" = "--version" ]; then echo >> "${checks}"; ${older}echo "${version}"; exit ${status}; fi\necho >> "${launches}"\n${rpc}\n`,
 	);
 	await chmod(join(dir, "pi"), 0o755);
+	const count = (file) =>
+		existsSync(file) ? readFileSync(file, "utf8").length : 0;
 	return {
 		dir,
 		pi: join(dir, "pi"),
-		checks: () =>
-			existsSync(checks) ? readFileSync(checks, "utf8").length : 0,
+		checks: () => count(checks),
+		launches: () => count(launches),
 	};
 }
 
@@ -93,8 +105,8 @@ function asParent(t, pi) {
 	});
 }
 
-async function piOnPath(t, version, status = 0) {
-	const installed = await versionedPi(t, version, status);
+async function piOnPath(t, version, options) {
+	const installed = await versionedPi(t, version, options);
 	onPath(t, installed.dir);
 	return installed;
 }
@@ -131,12 +143,26 @@ test("a child refuses the parent's own Pi 1.9.1 before launch, naming the versio
 });
 
 test("a child of a parent on Pi 1.10.0 runs the parent's Pi, not an older Pi on PATH", async (t) => {
-	await piOnPath(t, "1.9.1");
+	await piOnPath(t, "1.9.1", { launch: false });
 	const parentPi = await versionedPi(t, "1.10.0");
 	asParent(t, parentPi.pi);
 	const { handle } = await fakeChild(t, "complete", {}, { command: undefined });
 	assert.equal(await handle.run("Say done."), "DONE");
-	assert.equal(parentPi.checks(), 1);
+});
+
+test("a child refuses before launch an older Pi that its launch environment's process-tree mark selects", async (t) => {
+	const mark = process.env.PI_WORKFLOW_PROCESS_TREE;
+	delete process.env.PI_WORKFLOW_PROCESS_TREE;
+	t.after(() => {
+		if (mark !== undefined) process.env.PI_WORKFLOW_PROCESS_TREE = mark;
+	});
+	const { pi, launches } = await piOnPath(t, "1.10.0", {
+		olderWhen: '[ -n "$PI_WORKFLOW_PROCESS_TREE" ]',
+	});
+	await assert.rejects(fakeChild(t, "complete", {}, { command: undefined }), {
+		message: `The Pi on PATH at ${pi} is version 1.9.1, but a child requires Pi >=1.10.0.`,
+	});
+	assert.equal(launches(), 0);
 });
 
 for (const [name, output, status, reported] of [
@@ -149,29 +175,11 @@ for (const [name, output, status, reported] of [
 	["fails its version check", "", 1, "has no readable version"],
 ]) {
 	test(`a child refuses a Pi on PATH that ${name}, naming the supported range`, async (t) => {
-		const { pi } = await piOnPath(t, output, status);
+		const { pi } = await piOnPath(t, output, { status });
 		await assert.rejects(fakeChild(t, "complete", {}, { command: undefined }), {
 			message: `The Pi on PATH at ${pi} ${reported}, but a child requires Pi >=1.10.0.`,
 		});
 	});
-}
-
-function childIn(cwd) {
-	return {
-		cwd,
-		project: { cwd, trusted: false },
-		role: "worker",
-		model: "fake/echo",
-		thinking: "off",
-		prompt: "",
-		tools: [],
-		shell: {},
-		onEvent() {},
-		notify() {},
-		ask: async () => "",
-		report() {},
-		checkpointed() {},
-	};
 }
 
 function scenario(t, name, record) {
@@ -201,10 +209,10 @@ test("one factory checks the Pi each child's worktree resolves, refuses an older
 		sessionRoot: join(dir, "sessions"),
 	});
 
-	const handle = await create(childIn(compatible));
+	const handle = await create(workerSpec(compatible));
 	t.after(() => handle.dispose());
 	process.env.FAKE_PI_SCENARIO = "silent";
-	await assert.rejects(create(childIn(older)), {
+	await assert.rejects(create(workerSpec(older)), {
 		message: `The Pi on PATH at ${join(dir, "pi")} is version 1.9.1, but a child requires Pi >=1.10.0.`,
 	});
 	assert.equal(existsSync(launches), false);
@@ -227,7 +235,7 @@ test("a readiness timeout names the executable and its version", async (t) => {
 		},
 	});
 	scenario(t, "silent");
-	const handle = await create(childIn(await scratch(t)));
+	const handle = await create(workerSpec(await scratch(t)));
 	t.after(() => handle.dispose());
 	await assert.rejects(handle.run("Say done."), {
 		message: `The child Pi process ${pi} (Pi 1.10.0) did not become ready within ${readinessDeadline} ms.`,
