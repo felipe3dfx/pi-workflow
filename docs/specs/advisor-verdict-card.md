@@ -311,7 +311,7 @@ Stale in feature briefs (history, not specifications; no edit required): `docs/f
 - Parent: #435. Related: #431 (work runs core), delivered in #434; the advisor stays a breaker by tool name (`docs/specs/transcript-work-runs.md` SD2).
 - `GLOSSARY.md` `### Advisor verdict` (D5), added with this package.
 - Owner device check: `▌` in the S4 glyph-width list (`docs/specs/narrow-screens.md:161`).
-- Pi `@earendil-works/pi-coding-agent` 1.8.0 (devDependency; peer range `>=1.6.0`): tool-row click toggling and `context.expanded`, unchanged.
+- Pi `@earendil-works/pi-coding-agent` 1.8.0 (devDependency; peer range `>=1.6.0`; historical: [ADR 0035](../adr/0035-pi-1-10-0-is-the-single-pi-floor.md) raises the peer range to `>=1.10.0`): tool-row click toggling and `context.expanded`, unchanged.
 - `docs/specs/advisor.md` (SD7, SD8, SD9, SD10) and `docs/specs/narrow-screens.md` (NS-05, NS-20, NS-21 pinned `›`).
 - No new package dependency.
 
