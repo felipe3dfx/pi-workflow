@@ -1510,15 +1510,15 @@ test("a real Pi child's codemode offers no models API and calls only the child's
 	skip,
 	timeout: 60_000,
 }, async (t) => {
-	// A script sees the tools registered when it starts. A connecting MCP server holds a script that reads
-	// ALL_TOOLS before Pi 1.10.0, and only an api() lookup naming it since, so one script waits and the next lists.
+	// A script sees the tools registered when it starts, and only an api() lookup naming a connecting
+	// MCP server waits for it, so one script waits and the next lists.
 	const scene = await fixture(
 		t,
 		[
 			{
 				tool: "codemode",
 				args: {
-					code: 'ALL_TOOLS; if (typeof api === "function") await api("mcp__global");',
+					code: 'await api("mcp__global");',
 				},
 			},
 			{

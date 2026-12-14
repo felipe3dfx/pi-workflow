@@ -82,7 +82,7 @@ export function installedPi() {
 	throw new Error("Pi was not found on PATH.");
 }
 
-const minimumPi = [1, 4, 0];
+const minimumPi = [1, 10, 0];
 const supportedPi = `>=${minimumPi.join(".")}`;
 
 async function verifiedPi() {

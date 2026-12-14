@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 
 import { execFile } from "node:child_process";
-import { mkdir, mkdtemp, readdir, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
-import { validateTheme } from "./validate-pi-package.mjs";
+import { validatePiPeers, validateTheme } from "./validate-pi-package.mjs";
 
 const execFileAsync = promisify(execFile);
 const required = [
@@ -100,6 +100,10 @@ async function main() {
 		const errors = [
 			...validatePackedFiles(await filesUnder(packageRoot)),
 			...(await validateTheme(packageRoot)),
+			...validatePiPeers(
+				JSON.parse(await readFile(join(packageRoot, "package.json"), "utf8"))
+					.peerDependencies,
+			),
 		];
 		if (errors.length > 0) throw new Error(errors.join("\n"));
 		process.stdout.write("Packed distribution validation passed.\n");

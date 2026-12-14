@@ -34,7 +34,7 @@ function parentWatchdog() {
 	watchdog.on("error", () => {});
 	watchdog.stdin.on("error", () => {});
 	watchdog.unref();
-	// Pi 1.4.0 runs on Bun, whose child stdin pipe has no unref.
+	// Pi can run on Bun, whose child stdin pipe has no unref.
 	(watchdog.stdin as Partial<Socket>).unref?.();
 	const created = { token, groups };
 	slots[WATCHDOG] = created;
