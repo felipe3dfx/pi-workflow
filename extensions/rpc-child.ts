@@ -38,7 +38,7 @@ import {
 } from "./child-runtime.ts";
 import { type Schedule, scheduleTimer } from "./clock.ts";
 import { errorMessage } from "./error-message.ts";
-import { supportedPi } from "./pi-floor.mjs";
+import { supportedPi, supportedPiVersion } from "./pi-floor.mjs";
 import { recordTree, stopTree, treeEnvironment } from "./process-tree.ts";
 import { seated } from "./shell.ts";
 import { defaultActiveTools } from "./tool-sources.ts";
@@ -82,13 +82,13 @@ export function installedPi() {
 	throw new Error("Pi was not found on PATH.");
 }
 
-const minimumPi = supportedPi.slice(">=".length).split(".").map(Number);
-
-async function verifiedPi() {
+async function verifiedPi(cwd: string, env: NodeJS.ProcessEnv) {
 	const path = installedPi();
 	const origin =
 		path === process.execPath ? "The parent's Pi" : "The Pi on PATH";
 	const version = await promisify(execFile)(path, ["--version"], {
+		cwd,
+		env,
 		timeout: readinessDeadline,
 	}).then(
 		({ stdout }) => stdout.trim(),
@@ -103,8 +103,10 @@ async function verifiedPi() {
 			`${origin} at ${path} ${found}, but a child requires Pi ${supportedPi}.`,
 		);
 	}
-	const differs = parts.findIndex((part, index) => part !== minimumPi[index]);
-	if (differs >= 0 && parts[differs] < minimumPi[differs]) {
+	const differs = parts.findIndex(
+		(part, index) => part !== supportedPiVersion[index],
+	);
+	if (differs >= 0 && parts[differs] < supportedPiVersion[differs]) {
 		throw new Error(
 			`${origin} at ${path} is version ${version}, but a child requires Pi ${supportedPi}.`,
 		);
@@ -199,14 +201,6 @@ export function createRpcChildSession(
 	} = {},
 ): ChildSessionFactory {
 	const schedule = options.schedule ?? scheduleTimer;
-	let executable: ReturnType<typeof verifiedPi> | undefined;
-	function piExecutable() {
-		executable ??= verifiedPi().catch((error: unknown) => {
-			executable = undefined;
-			throw error;
-		});
-		return executable;
-	}
 	return async (spec) => {
 		const policy = spec.authorization;
 		if (spec.sources && !policy) {
@@ -217,7 +211,11 @@ export function createRpcChildSession(
 				"Common tool factories cannot load in a child process; select the common tool sources by path.",
 			);
 		}
-		const installed = options.command ? undefined : await piExecutable();
+		// The version probe and the spawn must see the same worktree and environment.
+		const environment = { ...process.env };
+		const installed = options.command
+			? undefined
+			: await verifiedPi(spec.cwd, environment);
 		const [command, ...prefix] = options.command ?? [installed?.path as string];
 		const agentDir = getAgentDir();
 		const root =
@@ -601,7 +599,7 @@ export function createRpcChildSession(
 			if (disposed) throw new Error("The child session was stopped.");
 			const pi = spawn(command, args, {
 				cwd: spec.cwd,
-				env: { ...process.env, ...treeEnvironment(sessionId) },
+				env: { ...environment, ...treeEnvironment(sessionId) },
 				stdio: ["pipe", "pipe", "pipe", "pipe"],
 				detached: true,
 			});
