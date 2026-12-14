@@ -293,7 +293,7 @@ Tests assert observable rendered output and mouse routing at the highest useful 
 - ADR 0019 as amended by ADR 0031: slice 2 operator question and footer.
 - `docs/features/header-identity.md`: unchanged authority for the header.
 - `docs/specs/bounded-todo.md`: the Todo's paging, filter, compact line, row budget and hit-geometry contract stay in force. Below 60 columns NS-28 supersedes only its frame rows, blank margin rows and `×` collapse target: the heading becomes the collapse target and capacity is recomputed without frame rows, within the same row budget. At 60 columns and above the bounded-todo layout is unchanged.
-- Pi peer range `>=1.6.0`; installed 1.6.0 at inspection.
+- At inspection: Pi peer range `>=1.6.0`, installed 1.6.0. Historical: [ADR 0035](../adr/0035-pi-1-10-0-is-the-single-pi-floor.md) now sets the Pi floor `>=1.10.0`.
 
 ## Source evidence
 

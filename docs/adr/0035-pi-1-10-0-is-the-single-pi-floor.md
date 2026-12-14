@@ -20,3 +20,5 @@ The package keeps no code for an older Pi: no feature detection of an API that P
 ## Consequences
 
 Hosts and child Pi installations older than 1.10.0 must upgrade Pi before they upgrade the package. An older `pi` earlier on PATH still masks a compatible one later, and the launch now refuses it. Every Pi upgrade re-verifies the floor, as ADR 0007 requires for the chrome.
+
+Accepted risk ([#451](https://github.com/felipe3dfx/pi-workflow/issues/451#issuecomment-7705383456)): a child's Pi floor is verified when the child is created, in the child's worktree and with the environment its launch uses. A launcher or version manager whose selection for that worktree changes between creation and launch may run an older Pi without notice. The package does not pin the concrete binary: what that binary is depends on the manager, and the resolved path of a mise shim, for example, is mise itself.

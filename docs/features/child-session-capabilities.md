@@ -111,7 +111,7 @@ Not recommended. The open items are platform facts, not product questions.
 
 ## Dependencies
 
-- Pi 1.0.4: peer range, pins, and the version assertion in `tools/pi-sandbox.mjs` move to 1.0.4.
+- Pi 1.0.4: peer range, pins, and the version assertion in `tools/pi-sandbox.mjs` move to 1.0.4. Historical: [ADR 0035](../adr/0035-pi-1-10-0-is-the-single-pi-floor.md) now sets the single Pi floor, `>=1.10.0`, for the peers and every child.
 - `assets/mcp-servers.json`: every server gains a `description`.
 - The contracts in `assets/contracts/`: `tools:` lines gain `codemode`; `worker.md` and `verify.md` no longer say the child has no MCP tools; the explorer's and verifier's read-only wording covers `codemode` and MCP; the explorer's web tools are optional; every contract states that publishing through MCP stays with the parent and that the role contract takes precedence over context files; contracts carry the `codemode` batching guideline, which Pi does not add to a custom prompt.
 - `docs/specs/child-session-delegation.md`: extensions and context files in children (layer 2).
