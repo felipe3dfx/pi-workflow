@@ -43,14 +43,11 @@ function parentWatchdog() {
 
 export function treeEnvironment(id: string) {
 	const { token, groups } = parentWatchdog();
+	mkdirSync(join(groups, id), { recursive: true });
 	return {
 		[variable]: `${token}/${id}/`,
 		...(recordGroups ? { [groupsVariable]: join(groups, id) } : {}),
 	};
-}
-
-export function registerTree(id: string) {
-	mkdirSync(join(parentWatchdog().groups, id), { recursive: true });
 }
 
 function runScript(id: string, ...mode: string[]) {

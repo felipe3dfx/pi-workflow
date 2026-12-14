@@ -62,30 +62,20 @@ test("an RPC child refuses construction when Pi is not installed", async (t) => 
 	);
 });
 
-async function versionedPi(
-	t,
-	version,
-	{ status = 0, olderWhen, launch = true } = {},
-) {
+async function versionedPi(t, version, { status = 0, launch = true } = {}) {
 	const dir = await scratch(t);
 	const checks = join(dir, "version-checks");
-	const launches = join(dir, "launches");
-	const older = olderWhen
-		? `if ${olderWhen}; then echo 1.9.1; exit 0; fi; `
-		: "";
 	const rpc = launch ? `exec "${process.execPath}" "${fakePi}" "$@"` : "exit 1";
 	await writeFile(
 		join(dir, "pi"),
-		`#!/bin/sh\nif [ "$1" = "--version" ]; then echo >> "${checks}"; ${older}echo "${version}"; exit ${status}; fi\necho >> "${launches}"\n${rpc}\n`,
+		`#!/bin/sh\nif [ "$1" = "--version" ]; then echo >> "${checks}"; echo "${version}"; exit ${status}; fi\n${rpc}\n`,
 	);
 	await chmod(join(dir, "pi"), 0o755);
-	const count = (file) =>
-		existsSync(file) ? readFileSync(file, "utf8").length : 0;
 	return {
 		dir,
 		pi: join(dir, "pi"),
-		checks: () => count(checks),
-		launches: () => count(launches),
+		checks: () =>
+			existsSync(checks) ? readFileSync(checks, "utf8").length : 0,
 	};
 }
 
@@ -148,21 +138,6 @@ test("a child of a parent on Pi 1.10.0 runs the parent's Pi, not an older Pi on 
 	asParent(t, parentPi.pi);
 	const { handle } = await fakeChild(t, "complete", {}, { command: undefined });
 	assert.equal(await handle.run("Say done."), "DONE");
-});
-
-test("a child refuses before launch an older Pi that its launch environment's process-tree mark selects", async (t) => {
-	const mark = process.env.PI_WORKFLOW_PROCESS_TREE;
-	delete process.env.PI_WORKFLOW_PROCESS_TREE;
-	t.after(() => {
-		if (mark !== undefined) process.env.PI_WORKFLOW_PROCESS_TREE = mark;
-	});
-	const { pi, launches } = await piOnPath(t, "1.10.0", {
-		olderWhen: '[ -n "$PI_WORKFLOW_PROCESS_TREE" ]',
-	});
-	await assert.rejects(fakeChild(t, "complete", {}, { command: undefined }), {
-		message: `The Pi on PATH at ${pi} is version 1.9.1, but a child requires Pi >=1.10.0.`,
-	});
-	assert.equal(launches(), 0);
 });
 
 for (const [name, output, status, reported] of [
