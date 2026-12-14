@@ -5,18 +5,18 @@ import { join } from "node:path";
 
 import { parent } from "./support/authorization-parent.mjs";
 
-const known = {
+const assessment = {
 	commit: false,
 	scope: "within",
 	effects: "ordinary",
 	ownership: "assigned",
 	restriction: "none",
 	confirmed: false,
-	reason: "Necessary assigned correction",
+	reason: "Assigned rewrite of notes.txt",
 };
 const authority = () => ({
-	assignment: "Correct assigned.txt",
-	instructions: ["Do not change protected.txt"],
+	assignment: "Rewrite notes.txt",
+	instructions: [],
 });
 
 test("after a mid-session model switch an authorized action is evaluated with the switched model's instructions", async (t) => {
@@ -25,16 +25,16 @@ test("after a mid-session model switch an authorized action is evaluated with th
 		authority,
 		classify: async (proposal) => {
 			seen.push(proposal);
-			return known;
+			return assessment;
 		},
 	});
-	const before = join(run.agentDir, "before.txt");
+	const path = join(run.agentDir, "notes.txt");
 	assert.equal(
-		(await run.call({ path: before, content: "BEFORE" }, "write")).isError,
+		(await run.call({ path, content: "BEFORE" }, "write")).isError,
 		false,
 	);
+	assert.equal(readFileSync(path, "utf8"), "BEFORE");
 	await run.session.setModel(run.provider.getModel("model-after-switch"));
-	const path = join(run.agentDir, "assigned.txt");
 	const result = await run.call({ path, content: "AFTER_SWITCH" }, "write");
 	assert.equal(result.isError, false, result.content[0]?.text);
 	assert.equal(readFileSync(path, "utf8"), "AFTER_SWITCH");

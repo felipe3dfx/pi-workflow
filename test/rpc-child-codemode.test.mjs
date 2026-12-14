@@ -10,8 +10,8 @@ import {
 	repository,
 } from "./support/rpc-child-pi.mjs";
 
-const listing =
-	"return { tools: Object.keys(tools).sort(), models: typeof models };";
+const marker = "PI_WORKFLOW_CODEMODE_LISTING ";
+const listing = `console.log(${JSON.stringify(marker)} + JSON.stringify({ tools: Object.keys(tools).sort(), models: typeof models }));`;
 
 function listingResult(requests) {
 	const messages = requests.at(-1).messages;
@@ -23,7 +23,11 @@ function listingResult(requests) {
 		(message) => message.role === "tool" && message.tool_call_id === call.id,
 	);
 	assert.ok(result, `the tool result of ${call.id} was recorded`);
-	return JSON.parse(result.content.split("\nOutput:\n").at(-1));
+	const line = result.content
+		.split("\n")
+		.find((entry) => entry.startsWith(marker));
+	assert.ok(line, `the tool result of ${call.id} carries the listing line`);
+	return JSON.parse(line.slice(marker.length));
 }
 
 test("a real Pi child's codemode exposes no models API and only the child's allowlisted tools", {
