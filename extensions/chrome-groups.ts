@@ -1,4 +1,4 @@
-// Pi 1.8.0 internals: InteractiveMode.chatContainer; AssistantMessageComponent.contentContainer;
+// Pi 1.10.0 internals: InteractiveMode.chatContainer; AssistantMessageComponent.contentContainer;
 // Container.childLines; CustomMessageComponent.customComponent; ToolExecutionComponent's
 // toolName, args, expanded, isPartial, result, callRendererComponent and rendererState.calls.
 import {

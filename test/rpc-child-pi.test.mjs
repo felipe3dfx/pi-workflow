@@ -65,14 +65,14 @@ const git = (cwd, ...args) =>
 		{ cwd, stdio: "pipe" },
 	);
 
-function server(name, evidence, scenario = "roots") {
+function server(name, evidence, scenario = "roots", delayMs = 0) {
 	return {
 		command: process.execPath,
-		args: [mcpFixture, name, evidence, "0", scenario],
+		args: [mcpFixture, name, evidence, String(delayMs), scenario],
 	};
 }
 
-async function fixture(t, answer) {
+async function fixture(t, answer, { delayMs } = {}) {
 	const dir = await realpath(
 		await mkdtemp(join(tmpdir(), "pi-workflow-rpc-child-pi-")),
 	);
@@ -82,7 +82,9 @@ async function fixture(t, answer) {
 	await mkdir(evidence);
 	await writeFile(
 		join(agentDir, "mcp.json"),
-		JSON.stringify({ mcpServers: { global: server("global", evidence) } }),
+		JSON.stringify({
+			mcpServers: { global: server("global", evidence, "roots", delayMs) },
+		}),
 	);
 	const endpoint = await modelEndpoint(agentDir, answer);
 	const previous = process.env.PI_CODING_AGENT_DIR;
@@ -1508,16 +1510,27 @@ test("a real Pi child's codemode offers no models API and calls only the child's
 	skip,
 	timeout: 60_000,
 }, async (t) => {
-	// Pi connects MCP servers in the background; a script that reads ALL_TOOLS waits for all of them.
-	const scene = await fixture(t, [
-		{
-			tool: "codemode",
-			args: {
-				code: "ALL_TOOLS; return { tools: Object.keys(tools).sort(), models: typeof models };",
+	// A script sees the tools registered when it starts. A connecting MCP server holds a script that reads
+	// ALL_TOOLS before Pi 1.10.0, and only an api() lookup naming it since, so one script waits and the next lists.
+	const scene = await fixture(
+		t,
+		[
+			{
+				tool: "codemode",
+				args: {
+					code: 'ALL_TOOLS; if (typeof api === "function") await api("mcp__global");',
+				},
 			},
-		},
-		"DONE",
-	]);
+			{
+				tool: "codemode",
+				args: {
+					code: "return { tools: Object.keys(tools).sort(), models: typeof models };",
+				},
+			},
+			"DONE",
+		],
+		{ delayMs: 1000 },
+	);
 	const repo = await repository(scene.dir, "repo", {});
 	const core = registry(scene);
 	const started = await background(core, repo, scene, "worker", [
@@ -1532,7 +1545,7 @@ test("a real Pi child's codemode offers no models API and calls only the child's
 		() => core.get(started.id),
 		(child) => child?.state === "completed",
 	);
-	const output = toolResults(scene.endpoint.requests[1]).at(-1);
+	const output = toolResults(scene.endpoint.requests[2]).at(-1);
 	assert.match(output, /"models":"undefined"/);
 	assert.match(
 		output,

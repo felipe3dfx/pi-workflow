@@ -139,7 +139,7 @@ async function piOnPath(t, version, status = 0) {
 	};
 }
 
-for (const version of ["1.4.0", "1.10.0", "2.0.0"]) {
+for (const version of ["1.4.0", "1.30.0", "2.0.0"]) {
 	test(`a child runs a Pi ${version} on PATH, inside the supported range though it differs from the parent's Pi`, async (t) => {
 		assert.notEqual(version, VERSION);
 		await piOnPath(t, version);
