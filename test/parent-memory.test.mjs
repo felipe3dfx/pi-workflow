@@ -21,12 +21,18 @@ function memoryTool(name) {
 		});
 }
 
-async function firstPrompt(t, extensionFactories) {
+async function memorySections(t, extensionFactories, inactive = []) {
 	const dir = withAgentDirectory(t);
 	seat();
 	const parent = await realParent(t, dir, [fauxAssistantMessage("Hello.")], {
 		extensionFactories,
 	});
+	if (inactive.length)
+		parent.session.setActiveToolsByName(
+			parent.session
+				.getActiveToolNames()
+				.filter((name) => !inactive.includes(name)),
+		);
 	await parent.session.prompt("Resume the work on this repository");
 	const [system] = parent.requests[0].messages;
 	assert.equal(system.role, "system");
@@ -35,9 +41,9 @@ async function firstPrompt(t, extensionFactories) {
 	);
 }
 
-for (const name of ["mem_search", "mcp__engram__mem_search"]) {
+for (const name of ["mem_search", "mcp__engram__mem_search", "mem_save"]) {
 	test(`with ${name} active, the parent's system prompt carries the memory contract`, async (t) => {
-		const found = await firstPrompt(t, [memoryTool(name)]);
+		const found = await memorySections(t, [memoryTool(name)]);
 		assert.equal(found.length, 1, "the parent has no memory contract");
 		const sentence = (...patterns) => assertSentence(found[0], ...patterns);
 
@@ -48,24 +54,29 @@ for (const name of ["mem_search", "mcp__engram__mem_search"]) {
 			/\bmem_search\b/,
 			/\bmem_context\b/,
 			/\bmem_review\b/,
+		);
+		sentence(/\bBefore the first write\b/, /\bmem_current_project\b/, /`cwd`/);
+		sentence(
+			/\bconfig or Git\b/,
 			/`cwd`/,
 			/\bmem_save\b/,
 			/\bmem_save_prompt\b/,
 			/\bmem_session_summary\b/,
 		);
 		sentence(
-			/\bBefore the first write\b/,
-			/\bmem_current_project\b/,
 			/\bproject_source\b/,
-			/\bambiguous\b/,
-			/\bdir_basename\b/,
+			/"ambiguous"/,
+			/"dir_basename"/,
 			/\bask the user\b/,
+			/\bchosen project as `project`/,
+			/\bno `cwd`/,
 			/\bnever save silently\b/,
 		);
-		sentence(/\bcancels\b/, /\bsession's project\b/);
+		sentence(/\bcancels\b/, /\bdo not save to the session's project\b/);
 		sentence(
 			/\barchitecture-sensitive\b/,
 			/\bresuming\b/,
+			/\bsearch that project's memory\b/,
 			/\bmem_review\b/,
 			/"list"/,
 		);
@@ -77,15 +88,19 @@ for (const name of ["mem_search", "mcp__engram__mem_search"]) {
 		);
 		sentence(/\bNever\b/, /"mark_reviewed"/, /\bexplicit confirmation\b/);
 		sentence(
-			/\bno memory tools\b/,
-			/\bverified conclusions\b/,
-			/\bobservation IDs\b/,
+			/\bdurable_findings\b/,
+			/\bdecide\b/,
+			/\bpersist\b/,
+			/\bsearch, full read, then update or save\b/,
 		);
-		sentence(/\bdurable_findings\b/, /\bdecide\b/, /\bpersist\b/);
+		assert.doesNotMatch(found[0], /\bno memory tools\b/);
 	});
 }
 
 test("without an active memory tool, the parent's system prompt carries no memory contract", async (t) => {
-	assert.deepEqual(await firstPrompt(t, []), []);
-	assert.deepEqual(await firstPrompt(t, [memoryTool("mem_save")]), []);
+	assert.deepEqual(await memorySections(t, []), []);
+	assert.deepEqual(
+		await memorySections(t, [memoryTool("mem_search")], ["mem_search"]),
+		[],
+	);
 });
