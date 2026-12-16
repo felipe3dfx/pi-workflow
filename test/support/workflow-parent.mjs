@@ -32,7 +32,7 @@ export function seat(on = capabilities) {
 
 export async function parentSession(
 	agentDirectory,
-	{ legacy = false, create, activeTools = [] } = {},
+	{ legacy = false, create, activeTools = [], schedule } = {},
 ) {
 	const handlers = new Map();
 	const tools = [];
@@ -75,7 +75,7 @@ export async function parentSession(
 						: {},
 			},
 			agentDirectory,
-			childSessions: create ? { create } : undefined,
+			childSessions: create ? { create, schedule } : undefined,
 		},
 	);
 	const fire = async (event, payload = {}, ctx = {}) => {

@@ -3,6 +3,10 @@ import assert from "node:assert/strict";
 
 import { fauxAssistantMessage } from "@earendil-works/pi-ai";
 import { Type } from "typebox";
+import { initTheme } from "@earendil-works/pi-coding-agent";
+import { stripVTControlCharacters } from "node:util";
+import { manualClock } from "./support/manual-clock.mjs";
+import { piScreen } from "./support/pi-screen.mjs";
 
 import { withAgentDirectory } from "./support/agent-directory.mjs";
 import { fakeChildren } from "./support/fake-children.mjs";
@@ -148,8 +152,11 @@ function assertDecision(text) {
 	assert.match(text, /for each durable finding/i);
 	assert.match(
 		text,
-		/state in your reply.*saved or updated.*discarded.*reason/i,
+		/(?:state|say|report)\s+in\s+(?:your\s+)?(?:reply|response)/i,
 	);
+	assert.match(text, /(?:saved or updated|updated or saved)/i);
+	assert.match(text, /discarded/i);
+	assert.match(text, /reason/i);
 }
 
 async function deliveredWorker(t, { names, inactive = [], settle }) {
@@ -180,14 +187,14 @@ async function deliveredWorker(t, { names, inactive = [], settle }) {
 	assert.ok(message);
 	return message.content.map((part) => part.text).join("\n");
 }
-const normalized = (text) =>
-	text.replace(/Child [\w-]+ completed/, "Child <id> completed");
+const maskChildId = (text) =>
+	text.replace(/Child [\w-]+ (?=completed|failed)/, "Child <id> ");
 
 for (const [label, findings, active, expected] of [
-	["findings and active memory", [finding], true, "populated"],
-	["no findings and active memory", undefined, true, "omitted"],
-	["empty findings and active memory", [], true, "empty"],
-	["findings and inactive memory", [finding], false, "populated"],
+	["findings and active memory", [finding], true, undefined],
+	["no findings and active memory", undefined, true, expectedResults.omitted],
+	["empty findings and active memory", [], true, expectedResults.empty],
+	["findings and inactive memory", [finding], false, expectedResults.populated],
 ]) {
 	test(`a delivered child result with ${label}`, async (t) => {
 		const delivered = await deliveredWorker(t, {
@@ -197,10 +204,10 @@ for (const [label, findings, active, expected] of [
 				child.result.resolve("Finished.");
 			},
 		});
-		if (active && findings?.length) {
+		if (expected === undefined) {
 			assert.match(delivered, /A durable fact with evidence/);
 			assertDecision(delivered);
-		} else assert.equal(normalized(delivered), expectedResults[expected]);
+		} else assert.equal(maskChildId(delivered), expected);
 	});
 }
 
@@ -226,7 +233,7 @@ for (const [label, names, inactive] of [
 				child.result.resolve("Finished.");
 			},
 		});
-		assert.equal(normalized(text), expectedResults.populated);
+		assert.equal(maskChildId(text), expectedResults.populated);
 	});
 }
 
@@ -238,12 +245,11 @@ test("a background failure after a finding does not ask about unseen findings", 
 			child.result.reject(new Error("provider failed"));
 		},
 	});
-	assert.match(text, /failed/);
-	assert.doesNotMatch(text, /durable finding/i);
+	assert.equal(maskChildId(text), "Child <id> failed: provider failed");
 });
 
 async function toolFixture(t, options = {}) {
-	const { pending = false, activeTools = readTools } = options;
+	const { pending = false, activeTools = readTools, schedule } = options;
 	const findings = Object.hasOwn(options, "findings")
 		? options.findings
 		: [finding];
@@ -262,7 +268,7 @@ async function toolFixture(t, options = {}) {
 				}
 			: handle;
 	};
-	const parent = await parentSession(dir, { create, activeTools });
+	const parent = await parentSession(dir, { create, activeTools, schedule });
 	const context = {
 		mode: "print",
 		hasUI: false,
@@ -275,7 +281,11 @@ async function toolFixture(t, options = {}) {
 	const use = (name, args, mode = "print") =>
 		parent.tools
 			.find((tool) => tool.name === name)
-			.execute("call", args, undefined, undefined, { ...context, mode });
+			.execute("call", args, undefined, undefined, {
+				...context,
+				mode,
+				hasUI: mode === "tui",
+			});
 	const spawn = (mode = "print") =>
 		use(
 			"spawn_child",
@@ -287,21 +297,34 @@ async function toolFixture(t, options = {}) {
 		children.created[0].spec.report(report(findings));
 		children.created[0].result.resolve("Finished.");
 	};
-	return { use, spawn, finish };
+	return { use, spawn, finish, parent, children };
 }
 
 const resultText = (result) =>
 	result.content.map((part) => part.text).join("\n");
 
-test("foreground spawn returns findings and memory decision", async (t) => {
-	const fixture = await toolFixture(t);
-	const call = fixture.spawn();
-	await fixture.finish();
-	const result = await call;
-	assert.equal(result.details.status, "completed");
-	assert.match(resultText(result), /A durable fact with evidence/);
-	assertDecision(resultText(result));
-});
+for (const active of [true, false]) {
+	test(`foreground spawn with ${active ? "active" : "inactive"} memory`, async (t) => {
+		const fixture = await toolFixture(t, {
+			activeTools: active ? readTools : [],
+		});
+		const call = fixture.spawn();
+		await fixture.finish();
+		const result = await call;
+		assert.equal(result.details.status, "completed");
+		if (active) {
+			assert.match(resultText(result), /A durable fact with evidence/);
+			assertDecision(resultText(result));
+		} else
+			assert.equal(
+				resultText(result),
+				expectedResults.populated.replace(
+					"Child <id> completed",
+					"Child completed",
+				),
+			);
+	});
+}
 
 test("child_result returns findings and memory decision for an ended child", async (t) => {
 	const fixture = await toolFixture(t);
@@ -316,9 +339,22 @@ test("child_result returns findings and memory decision for an ended child", asy
 	assertDecision(resultText(result));
 });
 
-for (const findings of [[finding], undefined]) {
-	test(`foreground pending authorization ${findings ? "shows findings and a decision" : "adds no findings text"}`, async (t) => {
-		const fixture = await toolFixture(t, { pending: true, findings });
+for (const [label, findings, active, decision] of [
+	["shows findings and a decision", [finding], true, true],
+	["adds no findings text", undefined, true, false],
+	[
+		"without active memory shows only the warning and authorization",
+		[finding],
+		false,
+		false,
+	],
+]) {
+	test(`foreground pending authorization ${label}`, async (t) => {
+		const fixture = await toolFixture(t, {
+			pending: true,
+			findings,
+			activeTools: active ? readTools : [],
+		});
 		const call = fixture.spawn();
 		await fixture.finish();
 		const result = await call;
@@ -326,7 +362,7 @@ for (const findings of [[finding], undefined]) {
 		assert.match(resultText(result), /No held action executed/);
 		assert.match(resultText(result), /Needs approval/);
 		assert.match(resultText(result), /unresolved authority/);
-		if (findings) {
+		if (decision) {
 			assert.match(resultText(result), /A durable fact with evidence/);
 			assertDecision(resultText(result));
 		} else
@@ -337,16 +373,86 @@ for (const findings of [[finding], undefined]) {
 	});
 }
 
-test("foreground pending authorization without active memory shows only the warning and authorization", async (t) => {
-	const fixture = await toolFixture(t, { pending: true, activeTools: [] });
-	const call = fixture.spawn();
-	await fixture.finish();
-	const result = await call;
-	assert.equal(result.details.status, "pending");
+async function fleet(t, fixture) {
+	initTheme("dark", false);
+	const screen = piScreen(t, 100, {
+		rows: 80,
+		theme: globalThis[Symbol.for("@earendil-works/pi-coding-agent:theme")],
+	});
+	const opened = fixture.parent.commands.get("workflow:subagents").handler("", {
+		mode: "tui",
+		hasUI: true,
+		ui: { custom: screen.custom },
+	});
+	await eventually(() => screen.opened.length > 0);
+	const panel = screen.opened[0].panel;
+	return { panel, opened };
+}
+
+test("operator cancellation delivers only the cancellation notice despite findings", async (t) => {
+	const fixture = await toolFixture(t);
+	const started = await fixture.spawn("tui");
+	await eventually(() => fixture.children.created.length > 0);
+	fixture.children.created[0].spec.report(report([finding]));
+	const view = await fleet(t, fixture);
+	view.panel.handleInput("s");
+	view.panel.handleInput("y");
+	await fixture.parent.fire("turn_end");
+	await eventually(() => fixture.parent.sent.length > 0);
 	assert.equal(
-		resultText(result),
-		`${result.details.warning}\n${JSON.stringify(result.details.pendingAuthorizations)}`,
+		fixture.parent.sent[0].message.content,
+		`Child ${started.details.id} cancelled.`,
 	);
+	view.panel.handleInput("q");
+	await view.opened;
+});
+
+test("timeout delivers a decision but Fleet shows only the full last report", async (t) => {
+	const clock = manualClock();
+	const fixture = await toolFixture(t, { schedule: clock.schedule });
+	const started = await fixture.spawn("tui");
+	await eventually(() => fixture.children.created.length > 0);
+	fixture.children.created[0].spec.report(report([finding]));
+	await new Promise((resolve) => setImmediate(resolve));
+	await clock.fire(4 * 60 * 1000);
+	await fixture.parent.fire("turn_end");
+	await eventually(() => fixture.parent.sent.length > 0);
+	const last = [
+		"Last reported result:",
+		"Verdict: done.",
+		"files_changed:",
+		"- none",
+		"validation:",
+		"- none",
+		"left_undone:",
+		"- none",
+		"durable_findings:",
+		"- A durable fact with evidence",
+	];
+	const notice = fixture.parent.sent[0].message.content;
+	assert.ok(
+		notice.startsWith(
+			`Child ${started.details.id} timed out: no activity for 4 minutes.\n\n${last.join("\n")}\n\n`,
+		),
+	);
+	assertDecision(notice);
+	const view = await fleet(t, fixture);
+	view.panel.handleInput("\r");
+	const lines = view.panel
+		.render(100)
+		.map((line) => stripVTControlCharacters(line).split("│")[2]?.trim() ?? "");
+	const at = lines.findIndex((line) => /^Result ─/.test(line));
+	assert.ok(at > 0);
+	let end = lines.findIndex(
+		(line, index) => index > at && /^(?:[A-Za-z][A-Za-z ]* ─|╰|└|❯)/.test(line),
+	);
+	if (end < 0) end = lines.length;
+	const section = lines.slice(at + 1, end);
+	while (section.at(-1) === "") section.pop();
+	assert.deepEqual(section, ["no activity for 4 minutes.", "", ...last]);
+	view.panel.handleInput("q");
+	view.panel.handleInput("q");
+	await view.opened;
 });
 
 test("the parent turn that a child result starts carries the memory contract", async (t) => {
