@@ -136,7 +136,12 @@ test("the verify contract independently checks work, gives a verdict per criteri
 		/\bunverified\b/,
 		/\bdo not ask the parent for its output\b/,
 	);
-	assertSentence(text, /\bnever ask the parent to save memory\b/);
+	assertSentence(
+		text,
+		/\bdurable_findings\b/,
+		/\beach with its evidence\b/,
+		/\bnever ask the parent to save memory\b/,
+	);
 	assertSentence(
 		text,
 		/\bgit archive \| tar\b[^.]*\boutside the worktree is not a worktree write\b/,
@@ -172,7 +177,12 @@ test("the worker contract reports through report_result and separates a decision
 		/\bleft_undone\b/,
 		/\bdo not ask the parent for its output\b/,
 	);
-	assertSentence(text, /\bnever ask the parent to save memory\b/);
+	assertSentence(
+		text,
+		/\bdurable_findings\b/,
+		/\beach with its evidence\b/,
+		/\bnever ask the parent to save memory\b/,
+	);
 	assert.doesNotMatch(text, /status: done \| partial \| blocked/);
 	assert.doesNotMatch(text, /interaction_required/);
 });

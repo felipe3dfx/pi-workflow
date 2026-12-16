@@ -37,6 +37,7 @@ import {
 import { type ChildAudit, createChildAudit } from "./child-audit.ts";
 import { createChildLauncher } from "./child-launcher.ts";
 import { registerAgentLanguage } from "./agent-language.ts";
+import { registerParentMemory } from "./parent-memory.ts";
 import { registerDelegationMode } from "./delegation-mode.ts";
 import { registerChildResultCards } from "./child-result-card.ts";
 import type { ChildSessionFactory } from "./child-handle.ts";
@@ -335,6 +336,7 @@ export default function piWorkflowExtension(
 	// The capture must see the Delegation mode section, so it registers after it.
 	advisor.capture(pi);
 	registerAgentLanguage(pi);
+	registerParentMemory(pi);
 	const explorationBudget = createExplorationBudget();
 	const contextBackstop = createContextBackstop();
 	registerExplorationBudgetCard(pi);

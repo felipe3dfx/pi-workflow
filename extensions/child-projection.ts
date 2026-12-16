@@ -39,6 +39,10 @@ export function childStep(child: { step?: string; task: string }) {
 const list = (description: string) =>
 	Type.Array(Type.String(), { description });
 
+const durableFindings = Type.Optional(
+	list("Each durable project fact worth remembering, with its evidence."),
+);
+
 const reason = Type.Optional(
 	Type.String({
 		description:
@@ -58,6 +62,7 @@ export const resultParameters = {
 			files_changed: list("Each changed path with its change."),
 			validation: list("Each exact command with its observed result."),
 			left_undone: list("What remains; empty when nothing does."),
+			durable_findings: durableFindings,
 		},
 		{ additionalProperties: false },
 	),
@@ -71,6 +76,7 @@ export const resultParameters = {
 			reason,
 			findings: list("Each finding with its evidence."),
 			unverified: list("What remained unverified."),
+			durable_findings: durableFindings,
 		},
 		{ additionalProperties: false },
 	),

@@ -2415,6 +2415,34 @@ test("a named implement skill selects no role; the parent's role launches", asyn
 	});
 });
 
+test("no child role receives a memory tool; the parent alone reads and writes memory", async () => {
+	await withWorkspace(async ({ worktree, agentDir }) => {
+		const children = fakeChildren();
+		const { tool } = await loadSpawnTool({
+			agentDir,
+			create: children.create,
+		});
+		for (const role of ["explore", "worker", "verify"])
+			await spawn(
+				tool,
+				{ role, task: "Look it up" },
+				toolContext("tui", worktree),
+			);
+		assert.deepEqual(
+			children.created.map(({ spec }) => spec.role),
+			["explore", "worker", "verify"],
+		);
+		for (const { spec } of children.created) {
+			assert.ok(spec.tools.includes("read"), spec.role);
+			assert.deepEqual(
+				spec.tools.filter((name) => /(^|__)mem_/.test(name)),
+				[],
+				spec.role,
+			);
+		}
+	});
+});
+
 async function stubWebAccess(agentDir) {
 	const root = join(agentDir, "npm", "node_modules", "pi-web-access");
 	await mkdir(root, { recursive: true });
@@ -2946,6 +2974,10 @@ test("spawn_child describes who decides the role and what each role can do", asy
 		assert.doesNotMatch(guidance, /specialist/i);
 		assert.doesNotMatch(guidance, /names a role|use that role/i);
 		assert.match(guidance, /parent chooses the role/i);
+		assert.match(
+			guidance,
+			/no memory tools[^.]*copy the verified memory conclusions[^.]*task[^.]*observation IDs/i,
+		);
 	});
 });
 
@@ -4835,6 +4867,51 @@ test("a worker on a real agent session reports done without a reason, and a bloc
 		assert.equal(message.details.result.reason, undefined);
 		assert.doesNotMatch(message.content, /Reason:/);
 	});
+});
+
+test("a worker or verifier on a real agent session may report durable findings, which the parent sees in the delivered result", async () => {
+	const durable =
+		"Engram v0.8.0 saves a dir_basename project silently: index.ts:2026";
+	for (const [role, result, fields] of [
+		[
+			"worker",
+			workerResult("done"),
+			"files_changed:\n- src/a.ts: fixed the parser\nvalidation:\n- npm test: 12 passed\nleft_undone:\n- none",
+		],
+		["verify", verifyResult("pass"), "findings:\n- none\nunverified:\n- none"],
+	]) {
+		for (const findings of [[durable], undefined]) {
+			await withWorkspace(async ({ worktree, agentDir }) => {
+				const reported = findings
+					? { ...result, durable_findings: findings }
+					: result;
+				const { parent, extension } = await realChild(agentDir, [
+					reporting(reported),
+					fauxAssistantMessage("Finished."),
+				]);
+
+				const delivered = await spawn(
+					extension.tool,
+					{ role, task: "Check the parser" },
+					{ ...toolContext("print", worktree), ...parent.context },
+				);
+
+				const reportedTool = parent.requests[1].messages.at(-1);
+				assert.equal(reportedTool.toolName, "report_result");
+				assert.equal(reportedTool.isError, false, role);
+				assert.deepEqual(delivered.details.result, reported);
+				const durableLines = findings
+					? `\ndurable_findings:\n- ${durable}`
+					: "";
+				assert.ok(
+					text(delivered).includes(
+						`Verdict: ${result.verdict}.\nReason: ${result.reason}\n${fields}${durableLines}\n\nFinished.`,
+					),
+					text(delivered),
+				);
+			});
+		}
+	}
 });
 
 test("a child on a real agent session that waits for a reply that never comes ends timed out by the watchdog, and a late reply is refused", async () => {
