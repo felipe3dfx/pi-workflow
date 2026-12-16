@@ -270,8 +270,6 @@ async function toolFixture(t, options = {}) {
 	};
 	const parent = await parentSession(dir, { create, activeTools, schedule });
 	const context = {
-		mode: "print",
-		hasUI: false,
 		cwd: worktree,
 		isProjectTrusted: () => false,
 		model: { provider: "session", id: "model", reasoning: true },
@@ -292,12 +290,20 @@ async function toolFixture(t, options = {}) {
 			{ role: "worker", task: "Check the parser", surfaces: ["parser"] },
 			mode,
 		);
-	const finish = async () => {
+	const waitAndReport = async () => {
 		await eventually(() => children.created.length > 0);
 		children.created[0].spec.report(report(findings));
+	};
+	const finish = async () => {
+		await waitAndReport();
 		children.created[0].result.resolve("Finished.");
 	};
-	return { use, spawn, finish, parent, children };
+	const spawnTuiWithReport = async () => {
+		const started = await spawn("tui");
+		await waitAndReport();
+		return started;
+	};
+	return { use, spawn, finish, spawnTuiWithReport, parent };
 }
 
 const resultText = (result) =>
@@ -379,21 +385,21 @@ async function fleet(t, fixture) {
 		rows: 80,
 		theme: globalThis[Symbol.for("@earendil-works/pi-coding-agent:theme")],
 	});
-	const opened = fixture.parent.commands.get("workflow:subagents").handler("", {
-		mode: "tui",
-		hasUI: true,
-		ui: { custom: screen.custom },
-	});
+	const commandDone = fixture.parent.commands
+		.get("workflow:subagents")
+		.handler("", {
+			mode: "tui",
+			hasUI: true,
+			ui: { custom: screen.custom },
+		});
 	await eventually(() => screen.opened.length > 0);
 	const panel = screen.opened[0].panel;
-	return { panel, opened };
+	return { panel, commandDone };
 }
 
 test("operator cancellation delivers only the cancellation notice despite findings", async (t) => {
 	const fixture = await toolFixture(t);
-	const started = await fixture.spawn("tui");
-	await eventually(() => fixture.children.created.length > 0);
-	fixture.children.created[0].spec.report(report([finding]));
+	const started = await fixture.spawnTuiWithReport();
 	const view = await fleet(t, fixture);
 	view.panel.handleInput("s");
 	view.panel.handleInput("y");
@@ -404,15 +410,13 @@ test("operator cancellation delivers only the cancellation notice despite findin
 		`Child ${started.details.id} cancelled.`,
 	);
 	view.panel.handleInput("q");
-	await view.opened;
+	await view.commandDone;
 });
 
 test("timeout delivers a decision but Fleet shows only the full last report", async (t) => {
 	const clock = manualClock();
 	const fixture = await toolFixture(t, { schedule: clock.schedule });
-	const started = await fixture.spawn("tui");
-	await eventually(() => fixture.children.created.length > 0);
-	fixture.children.created[0].spec.report(report([finding]));
+	const started = await fixture.spawnTuiWithReport();
 	await new Promise((resolve) => setImmediate(resolve));
 	await clock.fire(4 * 60 * 1000);
 	await fixture.parent.fire("turn_end");
@@ -452,7 +456,7 @@ test("timeout delivers a decision but Fleet shows only the full last report", as
 	assert.deepEqual(section, ["no activity for 4 minutes.", "", ...last]);
 	view.panel.handleInput("q");
 	view.panel.handleInput("q");
-	await view.opened;
+	await view.commandDone;
 });
 
 test("the parent turn that a child result starts carries the memory contract", async (t) => {
