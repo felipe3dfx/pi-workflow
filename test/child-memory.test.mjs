@@ -10,6 +10,7 @@ import {
 } from "@earendil-works/pi-ai";
 import { ModelRegistry, ModelRuntime } from "@earendil-works/pi-coding-agent";
 
+import { childOutcome } from "../extensions/child-projection.ts";
 import { withAgentDirectory } from "./support/agent-directory.mjs";
 import { fakeChildren } from "./support/fake-children.mjs";
 import { runtimeChild } from "./support/runtime-child.mjs";
@@ -19,6 +20,27 @@ import {
 	parentSession,
 	seat,
 } from "./support/workflow-parent.mjs";
+
+test("memory decisions accompany only displayed findings", () => {
+	const result = {
+		verdict: "done",
+		files_changed: [],
+		validation: [],
+		left_undone: [],
+		durable_findings: ["A durable fact with evidence"],
+	};
+	const completed = childOutcome(
+		{ role: "worker", state: "completed", result },
+		true,
+	);
+	assert.match(completed, /A durable fact with evidence/);
+	assert.match(completed, /saved or updated.*discarded.*reason/);
+	const failed = childOutcome(
+		{ role: "worker", state: "failed", result },
+		true,
+	);
+	assert.doesNotMatch(failed, /durable finding/i);
+});
 
 async function spawnTool(t, create) {
 	const agentDir = withAgentDirectory(t);

@@ -1,5 +1,8 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
+export const durableFindingInstruction =
+	"For each durable finding, decide whether to persist it through the memory protocol and state in your reply what you saved or updated and what you discarded, with a brief reason.";
+
 const memorySearch = /^((?:mcp__.+?__)?)mem_search$/;
 
 const parentMemory = [

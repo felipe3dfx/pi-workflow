@@ -234,7 +234,7 @@ export default function piWorkflowExtension(
 		send: (message) =>
 			pi.sendMessage(message, { deliverAs: "steer", triggerTurn: true }),
 		idle: () => currentCtx?.isIdle() ?? false,
-		memoryActive: () => hasActiveMemoryReadTools(pi.getActiveTools()),
+		memoryReadToolsActive: () => hasActiveMemoryReadTools(pi.getActiveTools()),
 		trace: (entry) => pi.appendEntry("pi-workflow-child-trace", entry),
 		report: (message) => {
 			if (currentCtx) report(currentCtx, message, "error");
