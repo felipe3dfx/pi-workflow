@@ -40,7 +40,7 @@ A parent may read memory without limit; only the context backstop (ADR 0029) bou
 
 A session with a partial memory toolset gets only Engram's own protocol, without the project-selection guidance.
 
-The section leaves prompt capture (`mem_save_prompt`) to Engram, and over MCP a save may not land where the section routes it: Engram's MCP `mem_save` and `mem_session_summary` take no `cwd` and resolve the project from the server's own working directory, and outside an ambiguous detection they honor an explicit `project` only when that project already exists in the store, the session already has a project, or it matches the server directory's config, rejecting any other name as an unknown project (`resolveSaveWriteProjectForSession` in Engram's `internal/mcp/mcp.go`).
+The section leaves prompt capture (`mem_save_prompt`) to Engram, and over MCP a save may not land where the section routes it: Engram's MCP `mem_save` and `mem_session_summary` take no `cwd`, and Engram's own resolution of the session, the process override, the server's directory and its checks on an explicit `project` decides their project, so a user-chosen project can be rejected or replaced (`resolveSaveWriteProjectForSession` in Engram's `internal/mcp/mcp.go`).
 
 A child keeps no memory of its own: durable facts it reports and the parent does not persist are lost when its result is consumed. `durable_findings` is optional, so a result without it is delivered as before.
 
