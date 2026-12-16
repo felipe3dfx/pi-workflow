@@ -17,7 +17,7 @@ const parentMemory = [
 	"You decide which durable_findings of a child result to persist, through the memory protocol's search, full read, then update or save.",
 ].join("\n");
 
-function readsMemory(active: string[]) {
+function hasActiveMemoryReadTools(active: string[]) {
 	const tools = new Set(active);
 	return active.some((name) => {
 		const prefix = memorySearch.exec(name)?.[1];
@@ -31,7 +31,7 @@ function readsMemory(active: string[]) {
 
 export function registerParentMemory(pi: ExtensionAPI) {
 	pi.on("before_agent_start", (event) => {
-		if (readsMemory(pi.getActiveTools()))
+		if (hasActiveMemoryReadTools(pi.getActiveTools()))
 			event.systemPromptOptions.sections["pi-workflow-memory"] = parentMemory;
 	});
 }

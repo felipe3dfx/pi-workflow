@@ -21,7 +21,7 @@ function memoryTool(name) {
 		});
 }
 
-async function memorySections(t, extensionFactories, inactive = []) {
+async function systemSections(t, extensionFactories, inactive = []) {
 	const dir = withAgentDirectory(t);
 	seat();
 	const parent = await realParent(t, dir, [fauxAssistantMessage("Hello.")], {
@@ -36,9 +36,7 @@ async function memorySections(t, extensionFactories, inactive = []) {
 	await parent.session.prompt("Resume the work on this repository");
 	const [system] = parent.requests[0].messages;
 	assert.equal(system.role, "system");
-	return Object.values(system.sections).filter((section) =>
-		/\bmem_current_project\b/.test(section),
-	);
+	return system.sections;
 }
 
 const readTools = ["mem_search", "mem_get_observation", "mem_current_project"];
@@ -46,8 +44,12 @@ const readTools = ["mem_search", "mem_get_observation", "mem_current_project"];
 for (const prefix of ["", "mcp__engram__"]) {
 	const names = readTools.map((name) => prefix + name);
 	test(`with ${names.join(", ")} active, the parent's system prompt carries the memory contract`, async (t) => {
-		const found = await memorySections(t, names.map(memoryTool));
+		const sections = await systemSections(t, names.map(memoryTool));
+		const found = Object.values(sections).filter((section) =>
+			/\bmem_current_project\b/.test(section),
+		);
 		assert.equal(found.length, 1, "the parent has no memory contract");
+		assert.equal(sections["pi-workflow-memory"], found[0]);
 		const sentence = (...patterns) => assertSentence(found[0], ...patterns);
 
 		sentence(
@@ -109,6 +111,8 @@ for (const [label, names, inactive] of [
 	["no memory tool", [], []],
 	["only mem_save", ["mem_save"], []],
 	["only mcp__engram__mem_save", ["mcp__engram__mem_save"], []],
+	["mem_search inactive", readTools, ["mem_search"]],
+	["mem_get_observation inactive", readTools, ["mem_get_observation"]],
 	["mem_current_project inactive", readTools, ["mem_current_project"]],
 	[
 		"the read tools from mixed sources",
@@ -119,11 +123,20 @@ for (const [label, names, inactive] of [
 		],
 		[],
 	],
+	[
+		"the read tools split across two MCP servers",
+		[
+			"mcp__engram__mem_search",
+			"mcp__other__mem_get_observation",
+			"mcp__other__mem_current_project",
+		],
+		[],
+	],
 ]) {
 	test(`with ${label}, the parent's system prompt carries no memory contract`, async (t) => {
-		assert.deepEqual(
-			await memorySections(t, names.map(memoryTool), inactive),
-			[],
-		);
+		const sections = await systemSections(t, names.map(memoryTool), inactive);
+		assert.equal(Object.hasOwn(sections, "pi-workflow-memory"), false);
+		for (const section of Object.values(sections))
+			assert.doesNotMatch(section, /^# Project memory$/m);
 	});
 }
