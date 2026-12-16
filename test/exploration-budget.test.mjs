@@ -133,13 +133,35 @@ test("a result whose tool name differs from its recorded call does not count", (
 	);
 });
 
-test("Engram memory reads and MCP-proxied discovery tools count", () => {
+test("Engram memory reads add no lookups and no bytes, direct, MCP-proxied or nested in codemode", () => {
+	const budget = started();
+	budget.call({ toolCallId: "script", toolName: "codemode" });
+	const big = "x".repeat(50_000);
 	for (const name of [
 		"mem_search",
 		"mem_get_observation",
 		"mem_context",
-		"mcp__plugin_engram_engram__mem_search",
+		"mcp__engram__mem_search",
 		"mcp__plugin_engram_engram__mem_get_observation",
+		"mcp__plugin_engram_engram__mem_context",
+	]) {
+		assert.equal(lookup(budget, name, { text: big }), undefined, name);
+		assert.equal(
+			lookup(budget, name, { parent: "script", text: big }),
+			undefined,
+			`${name} in codemode`,
+		);
+	}
+	for (let i = 0; i < 3; i++)
+		assert.equal(lookup(budget, "read", { text: "ab" }), undefined);
+	assert.deepEqual(lookup(budget, "read", { text: "ab" }), {
+		lookups: 4,
+		textBytes: 8,
+	});
+});
+
+test("MCP-proxied discovery tools count", () => {
+	for (const name of [
 		"mcp__codegraph__codegraph_query",
 		"mcp__codegraph__codegraph_explore",
 		"mcp__files__read",

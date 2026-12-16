@@ -21,9 +21,6 @@ const discoveryTools = new Set([
 	"ls",
 	"codegraph_query",
 	"codegraph_explore",
-	"mem_search",
-	"mem_get_observation",
-	"mem_context",
 ]);
 
 const neutralCommand = /^(cd|pushd|popd|echo|printf|true|false|export|set)\b/;

@@ -6,6 +6,8 @@ Acceptance: approval and merge of the introducing PR.
 
 Amended by [ADR 0029](0029-context-backstop.md): the context backstop joins the preparation contract and the exploration notice as a third, advisory guidance signal, only in `opportunistic`; the exploration notice does not change.
 
+Amended by [ADR 0036](0036-parent-owns-project-memory.md): the memory reads `mem_search`, `mem_get_observation` and `mem_context` leave the list of lookups, and the harness provides children no memory tools, so the parent is the session that reads and writes memory.
+
 ## Decision
 
 Issue: #356.

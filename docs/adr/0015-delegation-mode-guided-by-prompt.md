@@ -10,6 +10,8 @@ Amended by [ADR 0028](0028-parent-evidence-budget.md): the `spawn_child` prompt 
 
 Amended by [ADR 0030](0030-advisor-capability.md): in `orchestrator`, the parent also keeps consulting the advisor while the advisor tool is offered.
 
+Amended by [ADR 0036](0036-parent-owns-project-memory.md): in `orchestrator`, the parent also keeps the project memory calls that the project memory section asks for.
+
 ## Decision
 
 Delegation mode is a persistent choice, stored beside Jev routing, with the values `opportunistic` and `orchestrator`. It is `opportunistic` until the operator chooses otherwise. It is independent of who owns routing, so it applies with Jev routing on or off.

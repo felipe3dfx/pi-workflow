@@ -62,12 +62,12 @@ Every decision below was resolved by the developer in the #205 grilling session 
 ### The instruction
 
 - The instruction applies while the Delegation mode is `orchestrator` and the parent has the child tools: child session is seated and the child tools are offered, which a legacy subagent package can withhold. Otherwise the parent behaves as in `opportunistic`. Source: ADR 0015; review D3.
-- The harness adds the instruction to the parent's system prompt on every model call, including runs that a child result or question starts, through Pi's `context_with_system` event. `before_agent_start` is not enough: Pi fires it only for a prompt the user submits. Source: review D1.
+- The harness adds the instruction to the parent's system prompt on every model call, including runs that a child result or question starts, through Pi's `context_with_system` event. `before_agent_start` is not enough: when this was reviewed, Pi fired it only for a prompt the user submits; Pi 1.10.0 also fires it for a custom message that starts a turn. Source: review D1.
 - Pi sends the handler's result as returned, so the handler owns the prompt and the tool declarations. While the instruction does not apply, it returns nothing and leaves the messages untouched. While it applies, it keeps the leading system message and its tool declarations and adds the instruction to that system message, never as a later message in the conversation.
 - The instruction tells the parent to:
   - delegate all work to child sessions, reading included;
   - keep to conversing, launching, steering, answering, and reading children, and, only when each is seated, planning with the Todo and asking operator questions;
-  - keep in the parent the mutating and publishing `git` and `gh` operations (ADR 0013) and the `git` reads they need, and the context files the Tool gate already exempts;
+  - keep in the parent the mutating and publishing `git` and `gh` operations (ADR 0013) and the `git` reads they need, and the context files the Tool gate already exempts, and the project memory calls that the project memory section asks for (ADR 0036);
   - follow a refused launch, such as a Launch blocked or the Launch limit, and tell the operator why, without retrying silently or doing the work itself unannounced.
   Source: review D7, D9.
 - The instruction never reaches a child session's system prompt. Children never load the harness extension (ADR 0014).

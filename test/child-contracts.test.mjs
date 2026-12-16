@@ -136,6 +136,12 @@ test("the verify contract independently checks work, gives a verdict per criteri
 		/\bunverified\b/,
 		/\bdo not ask the parent for its output\b/,
 	);
+	assertSentence(
+		text,
+		/\bdurable_findings\b/,
+		/\breport_result\b/,
+		/\beach with its evidence\b/,
+	);
 	assertSentence(text, /\bnever ask the parent to save memory\b/);
 	assertSentence(
 		text,
@@ -171,6 +177,12 @@ test("the worker contract reports through report_result and separates a decision
 		/\breserved command is not a missing capability\b/,
 		/\bleft_undone\b/,
 		/\bdo not ask the parent for its output\b/,
+	);
+	assertSentence(
+		text,
+		/\bdurable_findings\b/,
+		/\breport_result\b/,
+		/\beach with its evidence\b/,
 	);
 	assertSentence(text, /\bnever ask the parent to save memory\b/);
 	assert.doesNotMatch(text, /status: done \| partial \| blocked/);

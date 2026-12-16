@@ -60,6 +60,7 @@ export async function parentSession(
 			registerToolRenderer() {},
 			registerProvider() {},
 			registerTool: (tool) => tools.push(tool),
+			getActiveTools: () => [],
 			sendMessage: (message, options) => sent.push({ message, options }),
 			appendEntry() {},
 			exec: async () => {
