@@ -6,7 +6,6 @@ import { Type } from "typebox";
 
 import { withAgentDirectory } from "./support/agent-directory.mjs";
 import { eventually } from "./support/eventually.mjs";
-import { assertSentence } from "./support/sentence.mjs";
 import { realParent, seat, spawnThenWait } from "./support/workflow-parent.mjs";
 
 function memoryTool(name) {
@@ -40,6 +39,22 @@ async function systemSections(t, extensionFactories, inactive = []) {
 	return system.sections;
 }
 
+const memoryContract = `<pi-workflow-memory>
+# Project memory
+
+These rules add to the memory protocol while its tools are active.
+Memory belongs to the project Engram resolves for the working folder, the work target, not the session's cwd.
+The memory reads are mem_search, mem_context, and mem_review; the memory saves are mem_save, mem_save_prompt, and mem_session_summary.
+Before the first read or write for a folder, call mem_current_project with that \`cwd\`.
+When it returns a \`project\` with project_source "config", "git_remote", "git_root", or "git_child", pass that \`project\` to the reads and the folder as \`cwd\` to the saves.
+Otherwise, as with project_source "ambiguous", "dir_basename", or "process_override", ask the user which project the folder belongs to, then pass the chosen project as \`project\` with no \`cwd\` to both the reads and the saves; never save silently.
+If the user cancels that choice, do not read or save that folder's memory, neither under the returned project nor under the session's project.
+Before architecture-sensitive work or when resuming work, search that project's memory and call mem_review with action "list".
+Treat a needs_review memory as stale: verify it against current evidence and tell the user before relying on it.
+Never call mem_review with action "mark_reviewed" without the user's explicit confirmation.
+You decide which durable_findings of a child result to persist, through the memory protocol's search, full read, then update or save.
+</pi-workflow-memory>`;
+
 const readTools = [
 	"mem_search",
 	"mem_get_observation",
@@ -55,71 +70,7 @@ for (const prefix of ["", "mcp__engram__"]) {
 			/\bmem_current_project\b/.test(section),
 		);
 		assert.equal(found.length, 1, "the parent has no memory contract");
-		assert.equal(sections["pi-workflow-memory"], found[0]);
-		const sentence = (...patterns) => assertSentence(found[0], ...patterns);
-
-		sentence(
-			/\bproject Engram resolves for the working folder\b/,
-			/\bwork target\b/,
-			/\bnot\b.*\bsession's cwd\b/,
-		);
-		assert.doesNotMatch(found[0], /\bGit root\b/);
-		sentence(
-			/\bBefore the first read or write\b/,
-			/\bmem_current_project\b/,
-			/`cwd`/,
-		);
-		sentence(
-			/\bdoes not resolve\b/,
-			/\bdo not guess one or fall back to the session's project\b/,
-		);
-		sentence(
-			/\bconfig or Git\b/,
-			/\breturned `project` to mem_search, mem_context, and mem_review\b/,
-			/`cwd`/,
-			/\bmem_save\b/,
-			/\bmem_save_prompt\b/,
-			/\bmem_session_summary\b/,
-		);
-		const chosenProjectSentence = sentence(
-			/\bproject_source\b/,
-			/"ambiguous"/,
-			/"dir_basename"/,
-			/\bask the user which project the folder belongs to before the first read or write\b/,
-			/\bchosen project as `project` to mem_search, mem_context, and mem_review\b/,
-			/\bas `project` with no `cwd` to mem_save, mem_save_prompt, and mem_session_summary\b/,
-			/\bnever save silently\b/,
-		);
-		assert.doesNotMatch(chosenProjectSentence, /\bmem_update\b/);
-		assert.doesNotMatch(chosenProjectSentence, /\bsession's project\b/);
-		assert.doesNotMatch(chosenProjectSentence, /\breturned `project`/);
-		sentence(
-			/\bcancels\b/,
-			/\bdo not read or save\b/,
-			/\breturned project\b/,
-			/\bsession's project\b/,
-		);
-		sentence(
-			/\barchitecture-sensitive\b/,
-			/\bresuming\b/,
-			/\bsearch that project's memory\b/,
-			/\bmem_review\b/,
-			/"list"/,
-		);
-		sentence(
-			/\bneeds_review\b/,
-			/\bstale\b/,
-			/\bcurrent evidence\b/,
-			/\btell the user\b/,
-		);
-		sentence(/\bNever\b/, /"mark_reviewed"/, /\bexplicit confirmation\b/);
-		sentence(
-			/\bdurable_findings\b/,
-			/\bdecide\b/,
-			/\bpersist\b/,
-			/\bsearch, full read, then update or save\b/,
-		);
-		assert.doesNotMatch(found[0], /\bno memory tools\b/);
+		assert.equal(sections["pi-workflow-memory"], memoryContract);
 	});
 }
 
