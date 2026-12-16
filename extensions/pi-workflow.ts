@@ -37,7 +37,10 @@ import {
 import { type ChildAudit, createChildAudit } from "./child-audit.ts";
 import { createChildLauncher } from "./child-launcher.ts";
 import { registerAgentLanguage } from "./agent-language.ts";
-import { registerParentMemory } from "./parent-memory.ts";
+import {
+	hasActiveMemoryReadTools,
+	registerParentMemory,
+} from "./parent-memory.ts";
 import { registerDelegationMode } from "./delegation-mode.ts";
 import { registerChildResultCards } from "./child-result-card.ts";
 import type { ChildSessionFactory } from "./child-handle.ts";
@@ -231,6 +234,7 @@ export default function piWorkflowExtension(
 		send: (message) =>
 			pi.sendMessage(message, { deliverAs: "steer", triggerTurn: true }),
 		idle: () => currentCtx?.isIdle() ?? false,
+		memoryActive: () => hasActiveMemoryReadTools(pi.getActiveTools()),
 		trace: (entry) => pi.appendEntry("pi-workflow-child-trace", entry),
 		report: (message) => {
 			if (currentCtx) report(currentCtx, message, "error");

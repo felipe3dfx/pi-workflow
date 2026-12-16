@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { fauxAssistantMessage } from "@earendil-works/pi-ai";
+import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai";
 import { Type } from "typebox";
 
 import { withAgentDirectory } from "./support/agent-directory.mjs";
@@ -49,7 +49,8 @@ Before the first read or write for a folder, call mem_current_project with that 
 When it returns a \`project\` with project_source "config", "git_remote", "git_root", or "git_child", pass that \`project\` to the reads and the folder as \`cwd\` to the saves.
 Otherwise, as with project_source "ambiguous", "dir_basename", or "process_override", ask the user which project the folder belongs to, then pass the chosen project as \`project\` with no \`cwd\` to both the reads and the saves; never save silently.
 If the user cancels that choice, do not read or save that folder's memory, neither under the returned project nor under the session's project.
-Before architecture-sensitive work or when resuming work, search that project's memory and call mem_review with action "list".
+When starting work on a ticket, PR, or repository, resolve the project and search its memory by topic, area, or modules and by identifier before your first exploration.
+Before architecture-sensitive work or when resuming work, search that project's memory and call mem_review with action "list" without a limit, or with one that does not truncate the list.
 Treat a needs_review memory as stale: verify it against current evidence and tell the user before relying on it.
 Never call mem_review with action "mark_reviewed" without the user's explicit confirmation.
 You decide which durable_findings of a child result to persist, through the memory protocol's search, full read, then update or save.
@@ -118,6 +119,52 @@ for (const [label, names, inactive] of [
 		assert.equal(Object.hasOwn(sections, "pi-workflow-memory"), false);
 		for (const section of Object.values(sections))
 			assert.doesNotMatch(section, /^# Project memory$/m);
+	});
+}
+
+for (const [label, findings, active] of [
+	["findings and active memory", ["A durable fact with evidence"], true],
+	["no findings and active memory", undefined, true],
+	["empty findings and active memory", [], true],
+	["findings and inactive memory", ["A durable fact with evidence"], false],
+]) {
+	test(`a delivered child result with ${label}`, async (t) => {
+		const dir = withAgentDirectory(t);
+		seat();
+		const responses = [
+			fauxAssistantMessage(
+				fauxToolCall("spawn_child", {
+					role: "worker",
+					task: "Check the parser",
+					surfaces: ["parser"],
+				}),
+				{ stopReason: "toolUse" },
+			),
+			fauxAssistantMessage("Waiting."),
+			fauxAssistantMessage("Finished."),
+		];
+		const { session, requests, children } = await realParent(
+			t,
+			dir,
+			responses,
+			{ extensionFactories: active ? readTools.map(memoryTool) : [] },
+		);
+		await session.prompt("Check the parser");
+		children.created[0].spec.report({
+			verdict: "done",
+			files_changed: [],
+			validation: [],
+			left_undone: [],
+			...(findings === undefined ? {} : { durable_findings: findings }),
+		});
+		children.created[0].result.resolve("Finished.");
+		await eventually(() => requests.length === 3);
+		const delivered = JSON.stringify(requests[2].messages.slice(1));
+		const instruction =
+			"For each durable finding, decide whether to persist it through the memory protocol and state in your reply what you saved or updated and what you discarded, with a brief reason.";
+		if (active && findings?.length)
+			assert.ok(delivered.includes(instruction), delivered);
+		else assert.ok(!delivered.includes(instruction), delivered);
 	});
 }
 

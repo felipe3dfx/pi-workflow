@@ -346,6 +346,7 @@ export function createChildSessions(options: {
 	create?: ChildSessionFactory;
 	send: (message: ChildMessage) => void;
 	idle: () => boolean;
+	memoryActive?: () => boolean;
 	trace: (entry: ChildTrace) => void;
 	report: (message: string) => void;
 	schedule?: Schedule;
@@ -1130,6 +1131,13 @@ export function createChildSessions(options: {
 			flush();
 	}
 
+	function outcome(record: Parameters<typeof childOutcome>[0]) {
+		const text = childOutcome(record);
+		if (!record.result?.durable_findings?.length || !options.memoryActive?.())
+			return text;
+		return `${text}\n\nFor each durable finding, decide whether to persist it through the memory protocol and state in your reply what you saved or updated and what you discarded, with a brief reason.`;
+	}
+
 	function flush() {
 		const results = [...pending];
 		if (results.length === 0) return;
@@ -1139,7 +1147,7 @@ export function createChildSessions(options: {
 				customType: "pi-workflow-child-result",
 				content: results
 					.map((record, index) =>
-						withNote(childOutcome(record), settled[index]?.note),
+						withNote(outcome(record), settled[index]?.note),
 					)
 					.join("\n\n"),
 				display: true,
@@ -1328,6 +1336,7 @@ export function createChildSessions(options: {
 	return {
 		start,
 		resume,
+		outcome,
 		reserve,
 		reply,
 		steer,
@@ -1538,7 +1547,13 @@ export function createSpawnChildTool(
 								result: started.result,
 							})
 						: undefined;
-				return launched(started, plan.warnings, { role: plan.role }, note);
+				return launched(
+					started,
+					plan.warnings,
+					{ role: plan.role },
+					note,
+					sessions.outcome,
+				);
 			} finally {
 				release();
 			}
@@ -1551,6 +1566,7 @@ function launched(
 	warnings: string[],
 	selection?: { role: string },
 	note?: string,
+	outcomeFor: typeof childOutcome = childOutcome,
 ) {
 	if (started.status === "pending" && "pendingAuthorizations" in started) {
 		const pendingAuthorizations = projectPendingAuthorizations(
@@ -1570,7 +1586,7 @@ function launched(
 		: undefined;
 	if (started.status === "completed") {
 		const outcome = selection
-			? childOutcome({
+			? outcomeFor({
 					...selection,
 					state: "completed",
 					text: started.text,
@@ -1735,7 +1751,7 @@ export function createChildQueryTools(
 					{ id: child.id, state: child.state },
 				);
 			}
-			const outcome = childOutcome(child);
+			const outcome = sessions.outcome(child);
 			return report([withNote(outcome, sessions.consume(child.id))], {
 				id: child.id,
 				state: child.state,
