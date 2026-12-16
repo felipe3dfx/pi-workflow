@@ -41,14 +41,12 @@ async function memorySections(t, extensionFactories, inactive = []) {
 	);
 }
 
-for (const name of [
-	"mem_search",
-	"mcp__engram__mem_search",
-	"mem_save",
-	"mcp__engram__mem_save",
-]) {
-	test(`with ${name} active, the parent's system prompt carries the memory contract`, async (t) => {
-		const found = await memorySections(t, [memoryTool(name)]);
+const readTools = ["mem_search", "mem_get_observation", "mem_current_project"];
+
+for (const prefix of ["", "mcp__engram__"]) {
+	const names = readTools.map((name) => prefix + name);
+	test(`with ${names.join(", ")} active, the parent's system prompt carries the memory contract`, async (t) => {
+		const found = await memorySections(t, names.map(memoryTool));
 		assert.equal(found.length, 1, "the parent has no memory contract");
 		const sentence = (...patterns) => assertSentence(found[0], ...patterns);
 
@@ -60,20 +58,6 @@ for (const name of [
 			/\bmem_context\b/,
 			/\bmem_review\b/,
 		);
-		const activeTools = sentence(
-			/\bonly\b.*\bactive\b/,
-			/\bcontinue\b/,
-			/\bpersist only when mem_search and mem_get_observation are active\b/,
-			/\bsearch and fully read first\b/,
-			/\botherwise do not persist\b/,
-			/\bwithout mem_current_project\b/,
-			/\bonly to a project the user names\b/,
-		);
-		assert.doesNotMatch(activeTools, /\bnot active\b/);
-		assert.doesNotMatch(
-			activeTools,
-			/\b(default|fall back|fallback|session's project)\b/,
-		);
 		sentence(/\bBefore the first write\b/, /\bmem_current_project\b/, /`cwd`/);
 		sentence(
 			/\bconfig or Git\b/,
@@ -82,7 +66,7 @@ for (const name of [
 			/\bmem_save_prompt\b/,
 			/\bmem_session_summary\b/,
 		);
-		const chosenProject = sentence(
+		const chosenProjectSentence = sentence(
 			/\bproject_source\b/,
 			/"ambiguous"/,
 			/"dir_basename"/,
@@ -94,7 +78,8 @@ for (const name of [
 			/\bmem_session_summary\b/,
 			/\bnever save silently\b/,
 		);
-		assert.doesNotMatch(chosenProject, /\bmem_update\b/);
+		assert.doesNotMatch(chosenProjectSentence, /\bmem_update\b/);
+		assert.doesNotMatch(chosenProjectSentence, /\bsession's project\b/);
 		sentence(/\bcancels\b/, /\bdo not save to the session's project\b/);
 		sentence(
 			/\barchitecture-sensitive\b/,
@@ -120,10 +105,25 @@ for (const name of [
 	});
 }
 
-test("without an active memory tool, the parent's system prompt carries no memory contract", async (t) => {
-	assert.deepEqual(await memorySections(t, []), []);
-	assert.deepEqual(
-		await memorySections(t, [memoryTool("mem_search")], ["mem_search"]),
+for (const [label, names, inactive] of [
+	["no memory tool", [], []],
+	["only mem_save", ["mem_save"], []],
+	["only mcp__engram__mem_save", ["mcp__engram__mem_save"], []],
+	["mem_current_project inactive", readTools, ["mem_current_project"]],
+	[
+		"the read tools from mixed sources",
+		[
+			"mem_search",
+			"mcp__engram__mem_get_observation",
+			"mcp__engram__mem_current_project",
+		],
 		[],
-	);
-});
+	],
+]) {
+	test(`with ${label}, the parent's system prompt carries no memory contract`, async (t) => {
+		assert.deepEqual(
+			await memorySections(t, names.map(memoryTool), inactive),
+			[],
+		);
+	});
+}

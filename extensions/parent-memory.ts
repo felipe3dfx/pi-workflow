@@ -1,12 +1,11 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
-const memoryTool = /^(mcp__.+?__)?mem_/;
+const memorySearch = /^((?:mcp__.+?__)?)mem_search$/;
 
 const parentMemory = [
 	"# Project memory",
 	"",
 	"These rules add to the memory protocol while its tools are active.",
-	"Apply only the steps whose memory tools are active and continue the rest of the work, but never skip a step a write requires: persist only when mem_search and mem_get_observation are active, so you search and fully read first, and otherwise do not persist; without mem_current_project, save only to a project the user names.",
 	"Memory belongs to the project of the working folder, the Git root of the work target, not to the session's cwd: pass that project as `project` to mem_search, mem_context, and mem_review.",
 	"Before the first write for a folder, call mem_current_project with that `cwd`.",
 	"When it resolves the project from config or Git, pass that folder as `cwd` to mem_save, mem_save_prompt, and mem_session_summary.",
@@ -18,9 +17,21 @@ const parentMemory = [
 	"You decide which durable_findings of a child result to persist, through the memory protocol's search, full read, then update or save.",
 ].join("\n");
 
+function readsMemory(active: string[]) {
+	const tools = new Set(active);
+	return active.some((name) => {
+		const prefix = memorySearch.exec(name)?.[1];
+		return (
+			prefix !== undefined &&
+			tools.has(`${prefix}mem_get_observation`) &&
+			tools.has(`${prefix}mem_current_project`)
+		);
+	});
+}
+
 export function registerParentMemory(pi: ExtensionAPI) {
 	pi.on("before_agent_start", (event) => {
-		if (pi.getActiveTools().some((name) => memoryTool.test(name)))
+		if (readsMemory(pi.getActiveTools()))
 			event.systemPromptOptions.sections["pi-workflow-memory"] = parentMemory;
 	});
 }
