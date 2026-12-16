@@ -44,7 +44,7 @@ const memoryContract = `<pi-workflow-memory>
 
 These rules add to the memory protocol while its tools are active.
 Memory belongs to the project Engram resolves for the working folder, the work target, not the session's cwd.
-The memory reads are mem_search, mem_context, and mem_review; the memory saves are mem_save, mem_save_prompt, and mem_session_summary.
+The memory reads are mem_search, mem_context, and mem_review; the memory saves are mem_save and mem_session_summary.
 Before the first read or write for a folder, call mem_current_project with that \`cwd\`.
 When it returns a \`project\` with project_source "config", "git_remote", "git_root", or "git_child", pass that \`project\` to the reads and the folder as \`cwd\` to the saves.
 Otherwise, as with project_source "ambiguous", "dir_basename", or "process_override", ask the user which project the folder belongs to, then pass the chosen project as \`project\` with no \`cwd\` to both the reads and the saves; never save silently.
