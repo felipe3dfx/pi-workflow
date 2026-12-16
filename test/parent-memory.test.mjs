@@ -5,8 +5,9 @@ import { fauxAssistantMessage } from "@earendil-works/pi-ai";
 import { Type } from "typebox";
 
 import { withAgentDirectory } from "./support/agent-directory.mjs";
+import { eventually } from "./support/eventually.mjs";
 import { assertSentence } from "./support/sentence.mjs";
-import { realParent, seat } from "./support/workflow-parent.mjs";
+import { realParent, seat, spawnThenWait } from "./support/workflow-parent.mjs";
 
 function memoryTool(name) {
 	return (pi) =>
@@ -39,7 +40,12 @@ async function systemSections(t, extensionFactories, inactive = []) {
 	return system.sections;
 }
 
-const readTools = ["mem_search", "mem_get_observation", "mem_current_project"];
+const readTools = [
+	"mem_search",
+	"mem_get_observation",
+	"mem_current_project",
+	"mem_review",
+];
 
 for (const prefix of ["", "mcp__engram__"]) {
 	const names = readTools.map((name) => prefix + name);
@@ -53,14 +59,21 @@ for (const prefix of ["", "mcp__engram__"]) {
 		const sentence = (...patterns) => assertSentence(found[0], ...patterns);
 
 		sentence(
-			/\bGit root\b/,
+			/\bproject Engram resolves for the working folder\b/,
+			/\bwork target\b/,
 			/\bnot\b.*\bsession's cwd\b/,
-			/`project`/,
+		);
+		assert.doesNotMatch(found[0], /\bGit root\b/);
+		sentence(
+			/\bBefore the first read or write\b/,
+			/\bmem_current_project\b/,
+			/`cwd`/,
+			/\breturned `project`/,
 			/\bmem_search\b/,
 			/\bmem_context\b/,
 			/\bmem_review\b/,
 		);
-		sentence(/\bBefore the first write\b/, /\bmem_current_project\b/, /`cwd`/);
+		sentence(/\bdoes not resolve\b/, /\bdo not guess\b/, /\bfall back\b/);
 		sentence(
 			/\bconfig or Git\b/,
 			/`cwd`/,
@@ -114,12 +127,24 @@ for (const [label, names, inactive] of [
 	["mem_search inactive", readTools, ["mem_search"]],
 	["mem_get_observation inactive", readTools, ["mem_get_observation"]],
 	["mem_current_project inactive", readTools, ["mem_current_project"]],
+	["mem_review inactive", readTools, ["mem_review"]],
+	[
+		"mem_review only from a different source",
+		[
+			"mcp__engram__mem_search",
+			"mcp__engram__mem_get_observation",
+			"mcp__engram__mem_current_project",
+			"mcp__other__mem_review",
+		],
+		[],
+	],
 	[
 		"the read tools from mixed sources",
 		[
 			"mem_search",
 			"mcp__engram__mem_get_observation",
 			"mcp__engram__mem_current_project",
+			"mcp__engram__mem_review",
 		],
 		[],
 	],
@@ -129,6 +154,7 @@ for (const [label, names, inactive] of [
 			"mcp__engram__mem_search",
 			"mcp__other__mem_get_observation",
 			"mcp__other__mem_current_project",
+			"mcp__other__mem_review",
 		],
 		[],
 	],
@@ -140,3 +166,27 @@ for (const [label, names, inactive] of [
 			assert.doesNotMatch(section, /^# Project memory$/m);
 	});
 }
+
+test("the parent turn that a child result starts carries the memory contract", async (t) => {
+	const dir = withAgentDirectory(t);
+	seat();
+	const { session, requests, children } = await realParent(
+		t,
+		dir,
+		spawnThenWait(),
+		{ extensionFactories: readTools.map(memoryTool) },
+	);
+	await session.prompt("Read README.md and tell me what it installs");
+	assert.equal(requests.length, 2);
+	children.created[0].result.resolve("README.md installs the harness.");
+	await eventually(() => requests.length === 3);
+
+	const woken = requests[2];
+	assert.match(
+		JSON.stringify(woken.messages.slice(1)),
+		/README\.md installs the harness\./,
+	);
+	const [system] = woken.messages;
+	assert.equal(system.role, "system");
+	assert.match(system.sections["pi-workflow-memory"], /^# Project memory$/m);
+});

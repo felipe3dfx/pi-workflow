@@ -6,8 +6,9 @@ const parentMemory = [
 	"# Project memory",
 	"",
 	"These rules add to the memory protocol while its tools are active.",
-	"Memory belongs to the project of the working folder, the Git root of the work target, not to the session's cwd: pass that project as `project` to mem_search, mem_context, and mem_review.",
-	"Before the first write for a folder, call mem_current_project with that `cwd`.",
+	"Memory belongs to the project Engram resolves for the working folder, the work target, not the session's cwd.",
+	"Before the first read or write for a folder, call mem_current_project with that `cwd`, and pass the returned `project` to mem_search, mem_context, and mem_review.",
+	"If it does not resolve a project, do not guess one or fall back to the session's project.",
 	"When it resolves the project from config or Git, pass that folder as `cwd` to mem_save, mem_save_prompt, and mem_session_summary.",
 	'When its project_source is "ambiguous" or "dir_basename", ask the user which project receives the write, then pass the chosen project as `project` and no `cwd` to mem_save, mem_save_prompt, and mem_session_summary; never save silently.',
 	"If the user cancels that choice, do not save to the session's project instead.",
@@ -24,7 +25,8 @@ function hasActiveMemoryReadTools(active: string[]) {
 		return (
 			prefix !== undefined &&
 			tools.has(`${prefix}mem_get_observation`) &&
-			tools.has(`${prefix}mem_current_project`)
+			tools.has(`${prefix}mem_current_project`) &&
+			tools.has(`${prefix}mem_review`)
 		);
 	});
 }

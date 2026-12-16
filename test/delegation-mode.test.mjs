@@ -330,6 +330,11 @@ test("in orchestrator with the child tools, the parent's leading system message 
 	assert.match(instruction, /AGENTS\.md/);
 	assert.doesNotMatch(instruction, /bounded discovery/);
 	assert.match(instruction, /GLOSSARY\.md, and docs\/agents/);
+	assertSentence(
+		instruction,
+		/^These stay with you\b/,
+		/\bproject memory calls that the project memory section asks for\b/,
+	);
 	assert.match(instruction, /todo/);
 	assert.match(instruction, /ask_user_question/);
 	assert.match(instruction, /refused/i);

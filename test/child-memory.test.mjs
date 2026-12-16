@@ -89,7 +89,7 @@ async function fauxChildModel(agentDir, responses) {
 
 const text = (result) => result.content.map((part) => part.text).join("\n");
 
-test("no child role receives a memory tool; the parent alone reads and writes memory", async (t) => {
+test("the harness's static tool allowlist gives no child role a mem_* tool", async (t) => {
 	const children = fakeChildren();
 	const { spawn } = await spawnTool(t, () => children.create);
 	for (const role of ["explore", "worker", "verify"])
@@ -117,7 +117,7 @@ test("spawn_child asks for the verified memory conclusions a child needs, with t
 		/\bverified memory conclusions\b/,
 		/\bobservation IDs\b/,
 	);
-	assert.match(guidance, /\bchildren have no memory tools\b/i);
+	assert.match(guidance, /\bharness provides children no memory tools\b/i);
 });
 
 const durable = [
