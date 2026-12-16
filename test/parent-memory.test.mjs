@@ -365,20 +365,15 @@ for (const [label, findings, active, decision] of [
 		await fixture.finish();
 		const result = await call;
 		assert.equal(result.details.status, "pending");
-		assert.match(resultText(result), /No held action executed/);
-		assert.match(resultText(result), /Needs approval/);
-		assert.match(resultText(result), /unresolved authority/);
+		assert.deepEqual(result.details.result, report(findings));
+		const prefix =
+			'The foreground child returned unresolved authority. No held action executed; consult the parent/user, then explicitly re-propose in a fresh authorized run. continue_child does not recover this foreground session.\n[{"call":"call-1","reason":"Needs approval"}]';
 		if (decision) {
 			assert.equal(
 				resultText(result),
-				`${result.details.warning}\n${JSON.stringify(result.details.pendingAuthorizations)}\ndurable_findings:\n- A durable fact with evidence\n\nFor each durable finding, decide whether to persist it through the memory protocol and state in your reply what you saved or updated and what you discarded, with a brief reason.`,
+				`${prefix}\ndurable_findings:\n- A durable fact with evidence\n\nFor each durable finding, decide whether to persist it through the memory protocol and state in your reply what you saved or updated and what you discarded, with a brief reason.`,
 			);
-			assertDecision(resultText(result));
-		} else
-			assert.equal(
-				resultText(result),
-				`${result.details.warning}\n${JSON.stringify(result.details.pendingAuthorizations)}`,
-			);
+		} else assert.equal(resultText(result), prefix);
 	});
 }
 

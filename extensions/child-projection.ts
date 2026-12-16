@@ -108,6 +108,13 @@ export function needsNoReason(
 	return state === "completed" && verdictNeedsNoReason(verdict);
 }
 
+function listFieldLines(field: string, items: string[]) {
+	return [
+		`${field}:`,
+		...(items.length > 0 ? items : ["none"]).map((item) => `- ${item}`),
+	];
+}
+
 export function resultFieldLines({
 	verdict: _verdict,
 	reason,
@@ -115,14 +122,13 @@ export function resultFieldLines({
 }: ChildResult) {
 	return [
 		...(reason ? [`Reason: ${reason}`] : []),
-		...Object.entries(fields).flatMap(([field, items]) => [
-			`${field}:`,
-			...(items.length > 0 ? items : ["none"]).map((item) => `- ${item}`),
-		]),
+		...Object.entries(fields).flatMap(([field, items]) =>
+			listFieldLines(field, items),
+		),
 	];
 }
 
-function hasVisibleFindings(
+function canRequestFindingDecisions(
 	result: ChildResult | undefined,
 	memoryReadToolsActive: boolean,
 ): result is ChildResult & { durable_findings: string[] } {
@@ -133,9 +139,9 @@ export function pendingFindingLines(
 	result: ChildResult | undefined,
 	memoryReadToolsActive: boolean,
 ) {
-	return hasVisibleFindings(result, memoryReadToolsActive)
+	return canRequestFindingDecisions(result, memoryReadToolsActive)
 		? [
-				`durable_findings:\n${result.durable_findings.map((finding) => `- ${finding}`).join("\n")}\n\n${durableFindingInstruction}`,
+				`${listFieldLines("durable_findings", result.durable_findings).join("\n")}\n\n${durableFindingInstruction}`,
 			]
 		: [];
 }
@@ -144,7 +150,7 @@ function resultLines(result: ChildResult, memoryReadToolsActive: boolean) {
 	return [
 		`Verdict: ${result.verdict}.`,
 		...resultFieldLines(result),
-		...(hasVisibleFindings(result, memoryReadToolsActive)
+		...(canRequestFindingDecisions(result, memoryReadToolsActive)
 			? ["", durableFindingInstruction]
 			: []),
 	].join("\n");
