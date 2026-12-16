@@ -60,11 +60,19 @@ for (const name of [
 			/\bmem_context\b/,
 			/\bmem_review\b/,
 		);
-		sentence(
+		const activeTools = sentence(
 			/\bonly\b.*\bactive\b/,
 			/\bcontinue\b/,
+			/\bpersist only when mem_search and mem_get_observation are active\b/,
+			/\bsearch and fully read first\b/,
+			/\botherwise do not persist\b/,
 			/\bwithout mem_current_project\b/,
-			/\bproject the user names\b/,
+			/\bonly to a project the user names\b/,
+		);
+		assert.doesNotMatch(activeTools, /\bnot active\b/);
+		assert.doesNotMatch(
+			activeTools,
+			/\b(default|fall back|fallback|session's project)\b/,
 		);
 		sentence(/\bBefore the first write\b/, /\bmem_current_project\b/, /`cwd`/);
 		sentence(
@@ -74,16 +82,19 @@ for (const name of [
 			/\bmem_save_prompt\b/,
 			/\bmem_session_summary\b/,
 		);
-		sentence(
+		const chosenProject = sentence(
 			/\bproject_source\b/,
 			/"ambiguous"/,
 			/"dir_basename"/,
 			/\bask the user\b/,
 			/\bchosen project as `project`/,
 			/\bno `cwd`/,
-			/\bto mem_save, mem_save_prompt, and mem_session_summary\b/,
+			/\bmem_save\b/,
+			/\bmem_save_prompt\b/,
+			/\bmem_session_summary\b/,
 			/\bnever save silently\b/,
 		);
+		assert.doesNotMatch(chosenProject, /\bmem_update\b/);
 		sentence(/\bcancels\b/, /\bdo not save to the session's project\b/);
 		sentence(
 			/\barchitecture-sensitive\b/,

@@ -32,7 +32,7 @@
 | `runtime-child.mjs` | `runtimeChild`, `runtimeChildSession` | Child session factory that installs the child runtime extension on an in-test agent session with a given model runtime, answering its channel requests from the spec and starting a continued child from the factory's session its `parentSession` names; for registry and authorization tests that need a real agent loop without a Pi binary. |
 | `select-keys.mjs` | `selectKeys`, `withSelectKeys` | Bind the select confirm and cancel keys (default `enter` and `escape`) for one test, or `enter` and `escape` for one `run` call, then restore the previous keybindings, so key hints do not follow a Pi version's defaults. |
 | `selection.mjs` | `selectionWith` | Build a stored selection. |
-| `sentence.mjs` | `assertSentence` | Assert that one sentence of a text matches every given pattern. |
+| `sentence.mjs` | `assertSentence` | Assert that one sentence of a text matches every given pattern and return that sentence. |
 | `signed-checkpoint.mjs` | `withCheckpoint`, `repository` | Temporary signed repositories/worktrees with isolated HOME/XDG and ephemeral SSH fixture key. |
 | `true-color.mjs` | `trueColor` | Pin truecolor and no hyperlinks for one test, cleared after it, so a theme initialised afterwards renders the wide fixtures' truecolor bytes whatever `COLORTERM`, `TERM` or `TERM_PROGRAM` say. |
 | `wide-input.mjs` | `sgrTheme`, `wideInput` | The base's raw wide bytes of the footer, editor and operator question from `test/fixtures/wide-input.json`, keyed by surface and terminal columns (60, 100), and the SGR theme they were captured with. |
