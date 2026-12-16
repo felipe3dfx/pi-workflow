@@ -1135,11 +1135,7 @@ export function createChildSessions(options: {
 	}
 
 	const outcome = (record: Parameters<typeof childOutcome>[0]) =>
-		childOutcome(
-			record,
-			!!record.result?.durable_findings?.length &&
-				options.memoryReadToolsActive?.(),
-		);
+		childOutcome(record, options.memoryReadToolsActive?.());
 
 	function flush() {
 		const results = [...pending];

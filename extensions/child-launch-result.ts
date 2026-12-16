@@ -2,7 +2,7 @@ import type { createChildSessions } from "./child-sessions.ts";
 import {
 	childOutcome,
 	projectPendingAuthorizations,
-	resultLines,
+	pendingFindingLines,
 } from "./child-projection.ts";
 
 type Outcome = {
@@ -61,10 +61,10 @@ export function launched(
 				...warnings,
 				started.warning,
 				JSON.stringify(pendingAuthorizations),
-				...(started.result?.durable_findings?.length &&
-				selection?.memoryReadToolsActive
-					? [resultLines(started.result, true)]
-					: []),
+				...pendingFindingLines(
+					started.result,
+					selection?.memoryReadToolsActive ?? false,
+				),
 			],
 			{ ...started, pendingAuthorizations, warnings },
 		);

@@ -122,14 +122,29 @@ export function resultFieldLines({
 	];
 }
 
-export function resultLines(
-	result: ChildResult,
+function hasVisibleFindings(
+	result: ChildResult | undefined,
+	memoryReadToolsActive: boolean,
+): result is ChildResult & { durable_findings: string[] } {
+	return !!(memoryReadToolsActive && result?.durable_findings?.length);
+}
+
+export function pendingFindingLines(
+	result: ChildResult | undefined,
 	memoryReadToolsActive: boolean,
 ) {
+	return hasVisibleFindings(result, memoryReadToolsActive)
+		? [
+				`durable_findings:\n${result.durable_findings.map((finding) => `- ${finding}`).join("\n")}\n\n${durableFindingInstruction}`,
+			]
+		: [];
+}
+
+function resultLines(result: ChildResult, memoryReadToolsActive: boolean) {
 	return [
 		`Verdict: ${result.verdict}.`,
 		...resultFieldLines(result),
-		...(memoryReadToolsActive && result.durable_findings?.length
+		...(hasVisibleFindings(result, memoryReadToolsActive)
 			? ["", durableFindingInstruction]
 			: []),
 	].join("\n");
