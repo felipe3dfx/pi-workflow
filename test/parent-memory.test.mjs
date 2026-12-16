@@ -41,7 +41,12 @@ async function memorySections(t, extensionFactories, inactive = []) {
 	);
 }
 
-for (const name of ["mem_search", "mcp__engram__mem_search", "mem_save"]) {
+for (const name of [
+	"mem_search",
+	"mcp__engram__mem_search",
+	"mem_save",
+	"mcp__engram__mem_save",
+]) {
 	test(`with ${name} active, the parent's system prompt carries the memory contract`, async (t) => {
 		const found = await memorySections(t, [memoryTool(name)]);
 		assert.equal(found.length, 1, "the parent has no memory contract");
@@ -54,6 +59,12 @@ for (const name of ["mem_search", "mcp__engram__mem_search", "mem_save"]) {
 			/\bmem_search\b/,
 			/\bmem_context\b/,
 			/\bmem_review\b/,
+		);
+		sentence(
+			/\bonly\b.*\bactive\b/,
+			/\bcontinue\b/,
+			/\bwithout mem_current_project\b/,
+			/\bproject the user names\b/,
 		);
 		sentence(/\bBefore the first write\b/, /\bmem_current_project\b/, /`cwd`/);
 		sentence(
@@ -70,6 +81,7 @@ for (const name of ["mem_search", "mcp__engram__mem_search", "mem_save"]) {
 			/\bask the user\b/,
 			/\bchosen project as `project`/,
 			/\bno `cwd`/,
+			/\bto mem_save, mem_save_prompt, and mem_session_summary\b/,
 			/\bnever save silently\b/,
 		);
 		sentence(/\bcancels\b/, /\bdo not save to the session's project\b/);
