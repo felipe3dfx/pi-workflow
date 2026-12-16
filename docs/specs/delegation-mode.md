@@ -67,7 +67,7 @@ Every decision below was resolved by the developer in the #205 grilling session 
 - The instruction tells the parent to:
   - delegate all work to child sessions, reading included;
   - keep to conversing, launching, steering, answering, and reading children, and, only when each is seated, planning with the Todo and asking operator questions;
-  - keep in the parent the mutating and publishing `git` and `gh` operations (ADR 0013) and the `git` reads they need, and the context files the Tool gate already exempts;
+  - keep in the parent the mutating and publishing `git` and `gh` operations (ADR 0013) and the `git` reads they need, and the context files the Tool gate already exempts, and the project memory calls that the project memory section asks for (ADR 0036);
   - follow a refused launch, such as a Launch blocked or the Launch limit, and tell the operator why, without retrying silently or doing the work itself unannounced.
   Source: review D7, D9.
 - The instruction never reaches a child session's system prompt. Children never load the harness extension (ADR 0014).

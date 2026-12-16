@@ -68,14 +68,14 @@ for (const prefix of ["", "mcp__engram__"]) {
 			/\bBefore the first read or write\b/,
 			/\bmem_current_project\b/,
 			/`cwd`/,
-			/\breturned `project`/,
-			/\bmem_search\b/,
-			/\bmem_context\b/,
-			/\bmem_review\b/,
 		);
-		sentence(/\bdoes not resolve\b/, /\bdo not guess\b/, /\bfall back\b/);
+		sentence(
+			/\bdoes not resolve\b/,
+			/\bdo not guess one or fall back to the session's project\b/,
+		);
 		sentence(
 			/\bconfig or Git\b/,
+			/\breturned `project` to mem_search, mem_context, and mem_review\b/,
 			/`cwd`/,
 			/\bmem_save\b/,
 			/\bmem_save_prompt\b/,
@@ -85,17 +85,20 @@ for (const prefix of ["", "mcp__engram__"]) {
 			/\bproject_source\b/,
 			/"ambiguous"/,
 			/"dir_basename"/,
-			/\bask the user\b/,
-			/\bchosen project as `project`/,
-			/\bno `cwd`/,
-			/\bmem_save\b/,
-			/\bmem_save_prompt\b/,
-			/\bmem_session_summary\b/,
+			/\bask the user which project the folder belongs to before the first read or write\b/,
+			/\bchosen project as `project` to mem_search, mem_context, and mem_review\b/,
+			/\bas `project` with no `cwd` to mem_save, mem_save_prompt, and mem_session_summary\b/,
 			/\bnever save silently\b/,
 		);
 		assert.doesNotMatch(chosenProjectSentence, /\bmem_update\b/);
 		assert.doesNotMatch(chosenProjectSentence, /\bsession's project\b/);
-		sentence(/\bcancels\b/, /\bdo not save to the session's project\b/);
+		assert.doesNotMatch(chosenProjectSentence, /\breturned `project`/);
+		sentence(
+			/\bcancels\b/,
+			/\bdo not read or save\b/,
+			/\breturned project\b/,
+			/\bsession's project\b/,
+		);
 		sentence(
 			/\barchitecture-sensitive\b/,
 			/\bresuming\b/,
