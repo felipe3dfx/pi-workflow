@@ -1024,6 +1024,7 @@ function loadExtension({
 	sendMessage,
 	schedule,
 	refresh,
+	activeTools = [],
 	branch = [],
 	session = {},
 }) {
@@ -1069,6 +1070,7 @@ function loadExtension({
 			registerToolRenderer() {},
 			registerProvider() {},
 			registerTool: (tool) => tools.push(tool),
+			getActiveTools: () => activeTools,
 			sendMessage: (message, options) => {
 				messages.push({ message, options });
 				sendMessage?.(message, options);
@@ -3642,6 +3644,12 @@ test("cancel_child and the children view leave a running child in the same cance
 		const extension = await loadSpawnTool({
 			agentDir,
 			create: children.create,
+			activeTools: [
+				"mem_search",
+				"mem_get_observation",
+				"mem_current_project",
+				"mem_review",
+			],
 		});
 		const byModel = await spawnBackground(extension, worktree);
 		const byOperator = await spawnBackground(extension, worktree);
@@ -3653,9 +3661,17 @@ test("cancel_child and the children view leave a running child in the same cance
 		assert.equal(children.created[0].disposals, 1);
 		assert.equal(extension.messages.length, 0);
 
+		children.created[1].spec.report({
+			...workerResult("partial"),
+			durable_findings: ["A durable fact with evidence"],
+		});
 		const view = openChildren(extension);
 		view.press("s", "y");
 		await settle();
+		assert.equal(
+			extension.messages[0].message.content,
+			`Child ${byOperator} cancelled.`,
+		);
 		assert.match(view.lines().join("\n"), /worker [0-9a-f]{4} cancelled\./);
 		assert.equal(children.created[1].disposals, 1);
 		assert.equal(extension.messages.length, 1);
@@ -6373,13 +6389,20 @@ test("a child that times out after reporting shows its last result in the Fleet 
 		const extension = await loadSpawnTool({
 			agentDir,
 			create: children.create,
+			activeTools: [
+				"mem_search",
+				"mem_get_observation",
+				"mem_current_project",
+				"mem_review",
+			],
 			schedule: clock.schedule,
 		});
 		const id = await spawnBackground(extension, worktree);
 		await settle();
-		children.created[0].spec.report(
-			workerResult("partial", "The parser half is fixed."),
-		);
+		children.created[0].spec.report({
+			...workerResult("partial", "The parser half is fixed."),
+			durable_findings: ["A durable fact with evidence"],
+		});
 		clock.fire(minutes(4));
 		await settle();
 
@@ -6394,11 +6417,18 @@ test("a child that times out after reporting shows its last result in the Fleet 
 			"- npm test: 12 passed",
 			"left_undone:",
 			"- none",
+			"durable_findings:",
+			"- A durable fact with evidence",
 		];
 		assert.equal(extension.messages.length, 1);
-		assert.equal(
+		assert.match(
 			extension.messages[0].message.content,
-			`Child ${id} timed out: no activity for 4 minutes.\n\n${last.join("\n")}`,
+			/state in your reply.*saved or updated.*discarded.*reason/i,
+		);
+		assert.ok(
+			extension.messages[0].message.content.startsWith(
+				`Child ${id} timed out: no activity for 4 minutes.\n\n${last.join("\n")}\n\n`,
+			),
 		);
 
 		const view = openChildren(extension, { rows: 80 });

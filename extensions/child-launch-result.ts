@@ -1,6 +1,6 @@
 import type { createChildSessions } from "./child-sessions.ts";
 import {
-	type childOutcome,
+	childOutcome,
 	projectPendingAuthorizations,
 	resultLines,
 } from "./child-projection.ts";
@@ -18,7 +18,10 @@ export function withNote(outcome: string, note: string | undefined) {
 	return note ? `${outcome}\n\n${note}` : outcome;
 }
 
-export function report(lines: string[], details: Record<string, unknown>) {
+export function textToolResult(
+	lines: string[],
+	details: Record<string, unknown>,
+) {
 	return {
 		content: [{ type: "text" as const, text: lines.join("\n") }],
 		details,
@@ -26,7 +29,7 @@ export function report(lines: string[], details: Record<string, unknown>) {
 }
 
 export function notLaunched(status: string, outcome: Outcome) {
-	return report(
+	return textToolResult(
 		[
 			...(outcome.warnings ?? []),
 			outcome.warning,
@@ -45,8 +48,7 @@ export function launched(
 	warnings: string[],
 	selection?: {
 		role: string;
-		outcome: typeof childOutcome;
-		memoryReadToolsActive?: () => boolean;
+		memoryReadToolsActive: boolean;
 	},
 	note?: string,
 ) {
@@ -54,13 +56,13 @@ export function launched(
 		const pendingAuthorizations = projectPendingAuthorizations(
 			started.pendingAuthorizations,
 		);
-		return report(
+		return textToolResult(
 			[
 				...warnings,
 				started.warning,
 				JSON.stringify(pendingAuthorizations),
 				...(started.result?.durable_findings?.length &&
-				selection?.memoryReadToolsActive?.()
+				selection?.memoryReadToolsActive
 					? [resultLines(started.result, true)]
 					: []),
 			],
@@ -76,15 +78,18 @@ export function launched(
 		: undefined;
 	if (started.status === "completed") {
 		const outcome = selection
-			? selection.outcome({
-					...selection,
-					state: "completed",
-					text: started.text,
-					result: started.result,
-					checkpoints: started.checkpoints,
-				})
+			? childOutcome(
+					{
+						role: selection.role,
+						state: "completed",
+						text: started.text,
+						result: started.result,
+						checkpoints: started.checkpoints,
+					},
+					selection.memoryReadToolsActive,
+				)
 			: started.text;
-		return report([...warnings, withNote(outcome, note)], {
+		return textToolResult([...warnings, withNote(outcome, note)], {
 			status: "completed",
 			...(selection
 				? { verdict: started.result?.verdict, result: started.result }
@@ -95,7 +100,7 @@ export function launched(
 			...selected,
 		});
 	}
-	return report(
+	return textToolResult(
 		[
 			...warnings,
 			`Child ${started.id} is queued in the background. Its result arrives later as a message. End your turn and do not poll; the result wakes you.`,

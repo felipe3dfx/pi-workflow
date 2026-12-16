@@ -36,7 +36,7 @@ import {
 	launched,
 	noStandInLine,
 	notLaunched,
-	report,
+	textToolResult,
 	withNote,
 } from "./child-launch-result.ts";
 import { hidden, outputText } from "./compact-tools.ts";
@@ -1421,7 +1421,7 @@ const unseatedMessage =
 
 function unseatedChild(...extra: string[]) {
 	if (seated("child-session", "overlay")) return undefined;
-	return report([unseatedMessage, ...extra], { status: "refused" });
+	return textToolResult([unseatedMessage, ...extra], { status: "refused" });
 }
 
 export function createSpawnChildTool(
@@ -1525,8 +1525,7 @@ export function createSpawnChildTool(
 					plan.warnings,
 					{
 						role: plan.role,
-						outcome: sessions.outcome,
-						memoryReadToolsActive: sessions.memoryReadToolsActive,
+						memoryReadToolsActive: !!sessions.memoryReadToolsActive?.(),
 					},
 					note,
 				);
@@ -1600,7 +1599,7 @@ const cancelChildParameters = Type.Object({
 });
 
 function unknownChild(id: string) {
-	return report([`No child ${id} in this session.`], { id });
+	return textToolResult([`No child ${id} in this session.`], { id });
 }
 
 export function createChildQueryTools(
@@ -1631,7 +1630,7 @@ export function createChildQueryTools(
 			const unseated = unseatedChild();
 			if (unseated) return unseated;
 			const children = sessions.list();
-			return report(describeChildren(children), {
+			return textToolResult(describeChildren(children), {
 				children: children.map(publicRecord),
 			});
 		},
@@ -1649,7 +1648,9 @@ export function createChildQueryTools(
 			if (unseated) return unseated;
 			const child = sessions.get(params.id);
 			if (!child) return unknownChild(params.id);
-			return report([describeChild(child)], { child: publicRecord(child) });
+			return textToolResult([describeChild(child)], {
+				child: publicRecord(child),
+			});
 		},
 	};
 	const childResult: ToolDefinition<
@@ -1667,13 +1668,13 @@ export function createChildQueryTools(
 			const child = sessions.get(params.id);
 			if (!child) return unknownChild(params.id);
 			if (child.text === undefined) {
-				return report(
+				return textToolResult(
 					[`Child ${child.id} is ${child.state} and has no result yet.`],
 					{ id: child.id, state: child.state },
 				);
 			}
 			const outcome = sessions.outcome(child);
-			return report([withNote(outcome, sessions.consume(child.id))], {
+			return textToolResult([withNote(outcome, sessions.consume(child.id))], {
 				id: child.id,
 				state: child.state,
 			});
@@ -1693,7 +1694,7 @@ export function createChildQueryTools(
 			const { cancelled, message } = sessions.cancel(params.id, false);
 			const note = cancelled ? sessions.consume(params.id) : undefined;
 			const child = sessions.get(params.id);
-			return report([withNote(message, note)], {
+			return textToolResult([withNote(message, note)], {
 				id: params.id,
 				state: child?.state,
 			});
@@ -1713,7 +1714,7 @@ export function createChildQueryTools(
 			if (child?.consultation && child.question === params.question)
 				consultationAnswer(child.consultation, params.answer);
 			sessions.reply(params.id, params.question, params.answer, "parent");
-			return report([`Reply sent to child ${params.id}.`], {
+			return textToolResult([`Reply sent to child ${params.id}.`], {
 				id: params.id,
 				question: params.question,
 			});

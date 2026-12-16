@@ -137,58 +137,70 @@ const report = (findings) => ({
 	left_undone: [],
 	...(findings === undefined ? {} : { durable_findings: findings }),
 });
-function plainResult(id, findings) {
-	return `Child ${id} completed. Verdict: done.\nfiles_changed:\n- none\nvalidation:\n- none\nleft_undone:\n- none${findings === undefined ? "" : `\ndurable_findings:\n${(findings.length ? findings : ["none"]).map((item) => `- ${item}`).join("\n")}`}\n\nFinished.`;
-}
+const resultPrefix =
+	"Child <id> completed. Verdict: done.\nfiles_changed:\n- none\nvalidation:\n- none\nleft_undone:\n- none";
+const expectedResults = {
+	omitted: `${resultPrefix}\n\nFinished.`,
+	empty: `${resultPrefix}\ndurable_findings:\n- none\n\nFinished.`,
+	populated: `${resultPrefix}\ndurable_findings:\n- A durable fact with evidence\n\nFinished.`,
+};
 function assertDecision(text) {
 	assert.match(text, /for each durable finding/i);
-	assert.match(text, /saved or updated/i);
-	assert.match(text, /discarded/i);
-	assert.match(text, /reason/i);
+	assert.match(
+		text,
+		/state in your reply.*saved or updated.*discarded.*reason/i,
+	);
 }
 
-for (const [label, findings, active] of [
-	["findings and active memory", ["A durable fact with evidence"], true],
-	["no findings and active memory", undefined, true],
-	["empty findings and active memory", [], true],
-	["findings and inactive memory", ["A durable fact with evidence"], false],
+async function deliveredWorker(t, { names, inactive = [], settle }) {
+	const dir = withAgentDirectory(t);
+	seat();
+	const { session, requests, children } = await realParent(
+		t,
+		dir,
+		spawnThenWait({
+			role: "worker",
+			task: "Check parser",
+			surfaces: ["parser"],
+		}),
+		{ extensionFactories: names.map(memoryTool) },
+	);
+	if (inactive.length)
+		session.setActiveToolsByName(
+			session.getActiveToolNames().filter((name) => !inactive.includes(name)),
+		);
+	await session.prompt("Check parser");
+	settle(children.created[0]);
+	await eventually(() => requests.length === 3);
+	const message = requests[2].messages.find(
+		(message) =>
+			message.role === "user" &&
+			JSON.stringify(message.content).includes("Child "),
+	);
+	assert.ok(message);
+	return message.content.map((part) => part.text).join("\n");
+}
+const normalized = (text) =>
+	text.replace(/Child [\w-]+ completed/, "Child <id> completed");
+
+for (const [label, findings, active, expected] of [
+	["findings and active memory", [finding], true, "populated"],
+	["no findings and active memory", undefined, true, "omitted"],
+	["empty findings and active memory", [], true, "empty"],
+	["findings and inactive memory", [finding], false, "populated"],
 ]) {
 	test(`a delivered child result with ${label}`, async (t) => {
-		const dir = withAgentDirectory(t);
-		seat();
-		const responses = spawnThenWait({
-			role: "worker",
-			task: "Check the parser",
-			surfaces: ["parser"],
+		const delivered = await deliveredWorker(t, {
+			names: active ? readTools : [],
+			settle(child) {
+				child.spec.report(report(findings));
+				child.result.resolve("Finished.");
+			},
 		});
-		const { session, requests, children } = await realParent(
-			t,
-			dir,
-			responses,
-			{ extensionFactories: active ? readTools.map(memoryTool) : [] },
-		);
-		await session.prompt("Check the parser");
-		children.created[0].spec.report(report(findings));
-		children.created[0].result.resolve("Finished.");
-		await eventually(() => requests.length === 3);
-		const deliveredMessage = requests[2].messages.find(
-			(message) =>
-				message.role === "user" &&
-				JSON.stringify(message.content).includes("Child ") &&
-				JSON.stringify(message.content).includes("Finished."),
-		);
-		assert.ok(deliveredMessage);
-		const delivered = deliveredMessage.content
-			.map((part) => part.text)
-			.join("\n");
 		if (active && findings?.length) {
 			assert.match(delivered, /A durable fact with evidence/);
 			assertDecision(delivered);
-		} else {
-			const id = /Child ([\w-]+) completed/.exec(delivered)?.[1];
-			assert.ok(id);
-			assert.equal(delivered, plainResult(id, findings));
-		}
+		} else assert.equal(normalized(delivered), expectedResults[expected]);
 	});
 }
 
@@ -206,63 +218,26 @@ for (const [label, names, inactive] of [
 	],
 ]) {
 	test(`delivery with ${label} carries findings without an instruction`, async (t) => {
-		const dir = withAgentDirectory(t);
-		seat();
-		const { session, requests, children } = await realParent(
-			t,
-			dir,
-			spawnThenWait({
-				role: "worker",
-				task: "Check parser",
-				surfaces: ["parser"],
-			}),
-			{ extensionFactories: names.map(memoryTool) },
-		);
-		if (inactive.length)
-			session.setActiveToolsByName(
-				session.getActiveToolNames().filter((name) => !inactive.includes(name)),
-			);
-		await session.prompt("Check parser");
-		children.created[0].spec.report(report([finding]));
-		children.created[0].result.resolve("Finished.");
-		await eventually(() => requests.length === 3);
-		const message = requests[2].messages.find(
-			(message) =>
-				message.role === "user" &&
-				JSON.stringify(message.content).includes(finding),
-		);
-		assert.ok(message);
-		const text = message.content.map((part) => part.text).join("\n");
-		const id = /Child ([\w-]+) completed/.exec(text)?.[1];
-		assert.ok(id);
-		assert.equal(text, plainResult(id, [finding]));
+		const text = await deliveredWorker(t, {
+			names,
+			inactive,
+			settle(child) {
+				child.spec.report(report([finding]));
+				child.result.resolve("Finished.");
+			},
+		});
+		assert.equal(normalized(text), expectedResults.populated);
 	});
 }
 
 test("a background failure after a finding does not ask about unseen findings", async (t) => {
-	const dir = withAgentDirectory(t);
-	seat();
-	const { session, requests, children } = await realParent(
-		t,
-		dir,
-		spawnThenWait({
-			role: "worker",
-			task: "Check parser",
-			surfaces: ["parser"],
-		}),
-		{ extensionFactories: readTools.map(memoryTool) },
-	);
-	await session.prompt("Check parser");
-	children.created[0].spec.report(report([finding]));
-	children.created[0].result.reject(new Error("provider failed"));
-	await eventually(() => requests.length === 3);
-	const message = requests[2].messages.find(
-		(message) =>
-			message.role === "user" &&
-			JSON.stringify(message.content).includes("provider failed"),
-	);
-	assert.ok(message);
-	const text = message.content.map((part) => part.text).join("\n");
+	const text = await deliveredWorker(t, {
+		names: readTools,
+		settle(child) {
+			child.spec.report(report([finding]));
+			child.result.reject(new Error("provider failed"));
+		},
+	});
 	assert.match(text, /failed/);
 	assert.doesNotMatch(text, /durable finding/i);
 });
@@ -312,7 +287,7 @@ async function toolFixture(t, options = {}) {
 		children.created[0].spec.report(report(findings));
 		children.created[0].result.resolve("Finished.");
 	};
-	return { ...parent, use, spawn, finish, children };
+	return { use, spawn, finish };
 }
 
 const resultText = (result) =>
@@ -361,6 +336,18 @@ for (const findings of [[finding], undefined]) {
 			);
 	});
 }
+
+test("foreground pending authorization without active memory shows only the warning and authorization", async (t) => {
+	const fixture = await toolFixture(t, { pending: true, activeTools: [] });
+	const call = fixture.spawn();
+	await fixture.finish();
+	const result = await call;
+	assert.equal(result.details.status, "pending");
+	assert.equal(
+		resultText(result),
+		`${result.details.warning}\n${JSON.stringify(result.details.pendingAuthorizations)}`,
+	);
+});
 
 test("the parent turn that a child result starts carries the memory contract", async (t) => {
 	const dir = withAgentDirectory(t);

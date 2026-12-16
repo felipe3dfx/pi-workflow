@@ -124,7 +124,7 @@ export function resultFieldLines({
 
 export function resultLines(
 	result: ChildResult,
-	memoryReadToolsActive = false,
+	memoryReadToolsActive: boolean,
 ) {
 	return [
 		`Verdict: ${result.verdict}.`,
