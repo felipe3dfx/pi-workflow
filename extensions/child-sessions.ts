@@ -32,6 +32,13 @@ import {
 } from "./child-checkpoint.ts";
 import type { createChildLauncher } from "./child-launcher.ts";
 import { answerCard } from "./child-result-card.ts";
+import {
+	launched,
+	noStandInLine,
+	notLaunched,
+	textToolResult,
+	withNote,
+} from "./child-launch-result.ts";
 import { hidden, outputText } from "./compact-tools.ts";
 import { type Schedule, scheduleTimer } from "./clock.ts";
 import { createChildUsage } from "./child-usage.ts";
@@ -331,10 +338,6 @@ function taskChange(todo: TodoLink, id: number, state: TaskState) {
 	};
 }
 
-function withNote(outcome: string, note: string | undefined) {
-	return note ? `${outcome}\n\n${note}` : outcome;
-}
-
 type TodoLink = {
 	has(id: number): boolean;
 	set(id: number, state: TaskState): void;
@@ -346,6 +349,7 @@ export function createChildSessions(options: {
 	create?: ChildSessionFactory;
 	send: (message: ChildMessage) => void;
 	idle: () => boolean;
+	memoryReadToolsActive?: () => boolean;
 	trace: (entry: ChildTrace) => void;
 	report: (message: string) => void;
 	schedule?: Schedule;
@@ -1130,6 +1134,9 @@ export function createChildSessions(options: {
 			flush();
 	}
 
+	const outcome = (record: Parameters<typeof childOutcome>[0]) =>
+		childOutcome(record, options.memoryReadToolsActive?.());
+
 	function flush() {
 		const results = [...pending];
 		if (results.length === 0) return;
@@ -1139,7 +1146,7 @@ export function createChildSessions(options: {
 				customType: "pi-workflow-child-result",
 				content: results
 					.map((record, index) =>
-						withNote(childOutcome(record), settled[index]?.note),
+						withNote(outcome(record), settled[index]?.note),
 					)
 					.join("\n\n"),
 				display: true,
@@ -1328,6 +1335,8 @@ export function createChildSessions(options: {
 	return {
 		start,
 		resume,
+		outcome,
+		memoryReadToolsActive: options.memoryReadToolsActive,
 		reserve,
 		reply,
 		steer,
@@ -1401,45 +1410,14 @@ const spawnChildParameters = Type.Object({
 	),
 });
 
-type Outcome = {
-	warning: string;
-	reason: string;
-	warnings?: string[];
-};
-
 const launchLimitReason = `The parent already has ${launchLimit} working children (queued, running, or waiting). Launch more after some of them end.`;
 
 const unseatedMessage =
 	"Child session is disabled. Enable it in /workflow:config.";
 
-const noStandInLine =
-	"Do not stand in for the child with another agent process, such as Pi or another model CLI started from the shell. Tell the operator that no child ran and why; any work you then do yourself is yours, not a child's or an independent agent's.";
-
 function unseatedChild(...extra: string[]) {
 	if (seated("child-session", "overlay")) return undefined;
-	return report([unseatedMessage, ...extra], { status: "refused" });
-}
-
-function report(lines: string[], details: Record<string, unknown>) {
-	return {
-		content: [{ type: "text" as const, text: lines.join("\n") }],
-		details,
-	};
-}
-
-function notLaunched(status: string, outcome: Outcome) {
-	return report(
-		[
-			...(outcome.warnings ?? []),
-			outcome.warning,
-			`Reason: ${outcome.reason}`,
-			noStandInLine,
-		],
-		{
-			status,
-			reason: outcome.reason,
-		},
-	);
+	return textToolResult([unseatedMessage, ...extra], { status: "refused" });
 }
 
 export function createSpawnChildTool(
@@ -1538,66 +1516,20 @@ export function createSpawnChildTool(
 								result: started.result,
 							})
 						: undefined;
-				return launched(started, plan.warnings, { role: plan.role }, note);
+				return launched(
+					started,
+					plan.warnings,
+					{
+						role: plan.role,
+						memoryReadToolsActive: !!sessions.memoryReadToolsActive?.(),
+					},
+					note,
+				);
 			} finally {
 				release();
 			}
 		},
 	};
-}
-
-function launched(
-	started: Awaited<ReturnType<ReturnType<typeof createChildSessions>["start"]>>,
-	warnings: string[],
-	selection?: { role: string },
-	note?: string,
-) {
-	if (started.status === "pending" && "pendingAuthorizations" in started) {
-		const pendingAuthorizations = projectPendingAuthorizations(
-			started.pendingAuthorizations,
-		);
-		return report(
-			[...warnings, started.warning, JSON.stringify(pendingAuthorizations)],
-			{ ...started, pendingAuthorizations, warnings },
-		);
-	}
-	if (started.status === "refused") {
-		return notLaunched(started.status, { ...started, warnings });
-	}
-	const selected = selection ? { role: selection.role } : {};
-	const selectionLine = selection
-		? `Launched as ${selection.role}.`
-		: undefined;
-	if (started.status === "completed") {
-		const outcome = selection
-			? childOutcome({
-					...selection,
-					state: "completed",
-					text: started.text,
-					result: started.result,
-					checkpoints: started.checkpoints,
-				})
-			: started.text;
-		return report([...warnings, withNote(outcome, note)], {
-			status: "completed",
-			...(selection
-				? { verdict: started.result?.verdict, result: started.result }
-				: {}),
-			...(started.checkpoints.length > 0
-				? { checkpoints: started.checkpoints }
-				: {}),
-			...selected,
-		});
-	}
-	return report(
-		[
-			...warnings,
-			`Child ${started.id} is queued in the background. Its result arrives later as a message. End your turn and do not poll; the result wakes you.`,
-			...(selectionLine ? [selectionLine] : []),
-			...(note ? [note] : []),
-		],
-		{ status: started.status, id: started.id, ...selected },
-	);
 }
 
 const continueChildParameters = Type.Object({
@@ -1663,7 +1595,7 @@ const cancelChildParameters = Type.Object({
 });
 
 function unknownChild(id: string) {
-	return report([`No child ${id} in this session.`], { id });
+	return textToolResult([`No child ${id} in this session.`], { id });
 }
 
 export function createChildQueryTools(
@@ -1694,7 +1626,7 @@ export function createChildQueryTools(
 			const unseated = unseatedChild();
 			if (unseated) return unseated;
 			const children = sessions.list();
-			return report(describeChildren(children), {
+			return textToolResult(describeChildren(children), {
 				children: children.map(publicRecord),
 			});
 		},
@@ -1712,7 +1644,9 @@ export function createChildQueryTools(
 			if (unseated) return unseated;
 			const child = sessions.get(params.id);
 			if (!child) return unknownChild(params.id);
-			return report([describeChild(child)], { child: publicRecord(child) });
+			return textToolResult([describeChild(child)], {
+				child: publicRecord(child),
+			});
 		},
 	};
 	const childResult: ToolDefinition<
@@ -1730,13 +1664,13 @@ export function createChildQueryTools(
 			const child = sessions.get(params.id);
 			if (!child) return unknownChild(params.id);
 			if (child.text === undefined) {
-				return report(
+				return textToolResult(
 					[`Child ${child.id} is ${child.state} and has no result yet.`],
 					{ id: child.id, state: child.state },
 				);
 			}
-			const outcome = childOutcome(child);
-			return report([withNote(outcome, sessions.consume(child.id))], {
+			const outcome = sessions.outcome(child);
+			return textToolResult([withNote(outcome, sessions.consume(child.id))], {
 				id: child.id,
 				state: child.state,
 			});
@@ -1756,7 +1690,7 @@ export function createChildQueryTools(
 			const { cancelled, message } = sessions.cancel(params.id, false);
 			const note = cancelled ? sessions.consume(params.id) : undefined;
 			const child = sessions.get(params.id);
-			return report([withNote(message, note)], {
+			return textToolResult([withNote(message, note)], {
 				id: params.id,
 				state: child?.state,
 			});
@@ -1776,7 +1710,7 @@ export function createChildQueryTools(
 			if (child?.consultation && child.question === params.question)
 				consultationAnswer(child.consultation, params.answer);
 			sessions.reply(params.id, params.question, params.answer, "parent");
-			return report([`Reply sent to child ${params.id}.`], {
+			return textToolResult([`Reply sent to child ${params.id}.`], {
 				id: params.id,
 				question: params.question,
 			});

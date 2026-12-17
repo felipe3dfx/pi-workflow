@@ -1067,7 +1067,7 @@ function loadExtension({
 			registerShortcut: (key, shortcut) => shortcuts.set(key, shortcut),
 			registerMessageRenderer() {},
 			registerToolRenderer() {},
-			registerProvider() {},
+			getActiveTools: () => [],
 			registerTool: (tool) => tools.push(tool),
 			sendMessage: (message, options) => {
 				messages.push({ message, options });

@@ -32,7 +32,7 @@ export function seat(on = capabilities) {
 
 export async function parentSession(
 	agentDirectory,
-	{ legacy = false, create } = {},
+	{ legacy = false, create, activeTools = [], schedule } = {},
 ) {
 	const handlers = new Map();
 	const tools = [];
@@ -60,7 +60,7 @@ export async function parentSession(
 			registerToolRenderer() {},
 			registerProvider() {},
 			registerTool: (tool) => tools.push(tool),
-			getActiveTools: () => [],
+			getActiveTools: () => activeTools,
 			sendMessage: (message, options) => sent.push({ message, options }),
 			appendEntry() {},
 			exec: async () => {
@@ -75,7 +75,7 @@ export async function parentSession(
 						: {},
 			},
 			agentDirectory,
-			childSessions: create ? { create } : undefined,
+			childSessions: create ? { create, schedule } : undefined,
 		},
 	);
 	const fire = async (event, payload = {}, ctx = {}) => {
@@ -106,15 +106,15 @@ export async function gitRepository(dir) {
 	return worktree;
 }
 
-export const spawnThenWait = () => [
-	fauxAssistantMessage(
-		fauxToolCall(
-			"spawn_child",
-			{ role: "explore", task: "Read README.md and report what it installs." },
-			{ id: "spawn" },
-		),
-		{ stopReason: "toolUse" },
-	),
+export const spawnThenWait = (
+	args = {
+		role: "explore",
+		task: "Read README.md and report what it installs.",
+	},
+) => [
+	fauxAssistantMessage(fauxToolCall("spawn_child", args, { id: "spawn" }), {
+		stopReason: "toolUse",
+	}),
 	fauxAssistantMessage("Waiting for the child."),
 	fauxAssistantMessage("It installs the harness."),
 ];

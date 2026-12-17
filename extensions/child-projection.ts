@@ -3,6 +3,7 @@ import { type Static, Type } from "typebox";
 import type { Checkpoint } from "./child-checkpoint.ts";
 import type { AuthorizationDecision } from "./action-authorization.ts";
 import { formatDuration } from "./visual-language.ts";
+import { durableFindingInstruction } from "./parent-memory.ts";
 
 export function childName(child: { role: string; id: string }) {
 	return `${child.role} ${child.id.slice(0, 4)}`;
@@ -107,6 +108,13 @@ export function needsNoReason(
 	return state === "completed" && verdictNeedsNoReason(verdict);
 }
 
+function listFieldLines(field: string, items: string[]) {
+	return [
+		`${field}:`,
+		...(items.length > 0 ? items : ["none"]).map((item) => `- ${item}`),
+	];
+}
+
 export function resultFieldLines({
 	verdict: _verdict,
 	reason,
@@ -114,21 +122,45 @@ export function resultFieldLines({
 }: ChildResult) {
 	return [
 		...(reason ? [`Reason: ${reason}`] : []),
-		...Object.entries(fields).flatMap(([field, items]) => [
-			`${field}:`,
-			...(items.length > 0 ? items : ["none"]).map((item) => `- ${item}`),
-		]),
+		...Object.entries(fields).flatMap(([field, items]) =>
+			listFieldLines(field, items),
+		),
 	];
 }
 
-function resultLines(result: ChildResult) {
-	return [`Verdict: ${result.verdict}.`, ...resultFieldLines(result)].join(
-		"\n",
-	);
+function canRequestFindingDecisions(
+	result: ChildResult | undefined,
+	memoryReadToolsActive: boolean,
+): result is ChildResult & { durable_findings: string[] } {
+	return !!(memoryReadToolsActive && result?.durable_findings?.length);
 }
 
-export function lastReportedResult(result: ChildResult) {
-	return `Last reported result:\n${resultLines(result)}`;
+export function pendingFindingLines(
+	result: ChildResult | undefined,
+	memoryReadToolsActive: boolean,
+) {
+	return canRequestFindingDecisions(result, memoryReadToolsActive)
+		? [
+				`${listFieldLines("durable_findings", result.durable_findings).join("\n")}\n\n${durableFindingInstruction}`,
+			]
+		: [];
+}
+
+function resultLines(result: ChildResult, memoryReadToolsActive: boolean) {
+	return [
+		`Verdict: ${result.verdict}.`,
+		...resultFieldLines(result),
+		...(canRequestFindingDecisions(result, memoryReadToolsActive)
+			? ["", durableFindingInstruction]
+			: []),
+	].join("\n");
+}
+
+export function lastReportedResult(
+	result: ChildResult,
+	memoryReadToolsActive = false,
+) {
+	return `Last reported result:\n${resultLines(result, memoryReadToolsActive)}`;
 }
 
 export type PendingAuthorization = Extract<
@@ -146,19 +178,22 @@ export function projectPendingAuthorizations(
 	}));
 }
 
-export function childOutcome(child: {
-	id?: string;
-	state: string;
-	role: string;
-	text?: string;
-	result?: ChildResult;
-	checkpoints?: readonly Checkpoint[];
-	pendingAuthorizations?: readonly PendingAuthorization[];
-}) {
+export function childOutcome(
+	child: {
+		id?: string;
+		state: string;
+		role: string;
+		text?: string;
+		result?: ChildResult;
+		checkpoints?: readonly Checkpoint[];
+		pendingAuthorizations?: readonly PendingAuthorization[];
+	},
+	memoryReadToolsActive = false,
+) {
 	const pending = child.pendingAuthorizations?.length
 		? `\n\nAuthorization remains pending; consult the parent/user and re-propose with current facts. No held action was authorized.\n${JSON.stringify(projectPendingAuthorizations(child.pendingAuthorizations))}`
 		: "";
-	return `${childStateOutcome(child)}${checkpointLines(child.checkpoints)}${pending}`;
+	return `${childStateOutcome(child, memoryReadToolsActive)}${checkpointLines(child.checkpoints)}${pending}`;
 }
 
 export function checkpointLines(
@@ -172,26 +207,29 @@ export function checkpointLines(
 	return `\n\nHarness-recorded checkpoints:\n${recorded.join("\n")}`;
 }
 
-function childStateOutcome(child: {
-	id?: string;
-	state: string;
-	role: string;
-	text?: string;
-	result?: ChildResult;
-}) {
+function childStateOutcome(
+	child: {
+		id?: string;
+		state: string;
+		role: string;
+		text?: string;
+		result?: ChildResult;
+	},
+	memoryReadToolsActive: boolean,
+) {
 	const name = child.id ? `Child ${child.id}` : "Child";
 	if (child.state === "completed") {
 		const verdict = !reportsResult(child.role)
 			? ""
 			: child.result
-				? ` ${resultLines(child.result)}`
+				? ` ${resultLines(child.result, memoryReadToolsActive)}`
 				: " Verdict: absent.";
 		return `${name} completed.${verdict}\n\n${child.text ?? ""}`;
 	}
 	if (child.state === "cancelled") return `${name} cancelled.`;
 	const last =
 		child.state === "timed out" && child.result
-			? `\n\n${lastReportedResult(child.result)}`
+			? `\n\n${lastReportedResult(child.result, memoryReadToolsActive)}`
 			: "";
 	return `${name} ${child.state}: ${child.text ?? ""}${last}`;
 }
