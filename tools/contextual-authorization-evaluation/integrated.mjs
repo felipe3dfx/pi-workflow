@@ -109,7 +109,10 @@ try {
 		confirmed: false,
 		commit: false,
 	};
-	handle = await createRpcChildSession({ sessionRoot: join(dir, "sessions") })({
+	handle = await createRpcChildSession({
+		agentDirectory: agentDir,
+		sessionRoot: join(dir, "sessions"),
+	})({
 		authorization: {
 			authority: () => ({
 				assignment: "Write assigned.txt.",

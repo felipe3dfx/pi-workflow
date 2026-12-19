@@ -37,12 +37,6 @@ export async function parent(
 	bind = true,
 ) {
 	const agentDir = withAgentDirectory(t);
-	const priorAgent = process.env.PI_CODING_AGENT_DIR;
-	process.env.PI_CODING_AGENT_DIR = agentDir;
-	t.after(() => {
-		if (priorAgent === undefined) delete process.env.PI_CODING_AGENT_DIR;
-		else process.env.PI_CODING_AGENT_DIR = priorAgent;
-	});
 	const runtime = await ModelRuntime.create({
 		authPath: join(agentDir, "auth.json"),
 		modelsPath: null,
@@ -82,7 +76,7 @@ export async function parent(
 					}),
 			]),
 			(pi) => pi.registerTool(tool),
-			...afterWorkflow,
+			...afterWorkflow.map((factory) => (pi) => factory(pi, agentDir)),
 		],
 	});
 	await loader.reload();

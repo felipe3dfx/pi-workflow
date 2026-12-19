@@ -160,7 +160,7 @@ try {
 		refreshOnCreate: false,
 	});
 	const settings = SettingsManager.inMemory({}, { projectTrusted: false });
-	const rpc = createRpcChildSession();
+	const rpc = createRpcChildSession({ agentDirectory: agentDir });
 	const recipe = contextualWorkflowSources({
 		agentDirectory: agentDir,
 		sources: {},

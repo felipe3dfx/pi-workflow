@@ -4,8 +4,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import process from "node:process";
 import { parseArgs } from "node:util";
-import { SettingsManager } from "@earendil-works/pi-coding-agent";
-import { resolveAgentDirectory } from "../extensions/agent-directory.ts";
+import { getAgentDir, SettingsManager } from "@earendil-works/pi-coding-agent";
 
 const largeResultBytes = 20 * 1024;
 const childTools = new Set([
@@ -357,7 +356,7 @@ function main() {
 	if (values.since && values.until && values.since > values.until) {
 		throw new Error("--since must not be after --until.");
 	}
-	const agentDirectory = resolveAgentDirectory();
+	const agentDirectory = getAgentDir();
 	const report = measure({
 		sessions: resolve(values.sessions ?? sessionDirectory(agentDirectory)),
 		audit: resolve(values.audit ?? join(agentDirectory, "pi-workflow-audit")),

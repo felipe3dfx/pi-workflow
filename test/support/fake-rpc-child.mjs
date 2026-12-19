@@ -54,6 +54,7 @@ export async function fakeChild(t, scenario, spec = {}, options = {}) {
 	const events = [];
 	const notes = [];
 	const create = createRpcChildSession({
+		agentDirectory: dir,
 		command: [process.execPath, fakePi],
 		sessionRoot: join(dir, "sessions"),
 		...options,

@@ -8,12 +8,6 @@ import process from "node:process";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import {
-	DefaultPackageManager,
-	getAgentDir,
-	SettingsManager,
-} from "@earendil-works/pi-coding-agent";
-
 import { createChildAudit } from "../extensions/child-audit.ts";
 import { shutdownDeadline } from "../extensions/child-handle.ts";
 import { createChildLauncher } from "../extensions/child-launcher.ts";
@@ -27,6 +21,7 @@ import {
 	companionMetadataPath,
 	loadCompanionsFromPath,
 } from "../extensions/companion-workflow.ts";
+import { companionsSkip, operatorAgentDir } from "./support/child-session.mjs";
 import { eventually } from "./support/eventually.mjs";
 import {
 	pi as installedPi,
@@ -46,12 +41,15 @@ import { selectionWith } from "./support/selection.mjs";
 import { withCheckpoint } from "./support/signed-checkpoint.mjs";
 
 function launch(
-	{ dir, endpoint, after },
+	{ dir, agentDir, endpoint, after },
 	cwd,
 	project,
 	tools = ["read", "mcp__*"],
 ) {
-	const create = createRpcChildSession({ sessionRoot: join(dir, "sessions") });
+	const create = createRpcChildSession({
+		agentDirectory: agentDir,
+		sessionRoot: join(dir, "sessions"),
+	});
 	return create({
 		cwd,
 		project,
@@ -170,6 +168,7 @@ test("a real Pi child resolves its MCP servers' working directories against its 
 				route === "inherited"
 					? await launch(scene, worktree, project)
 					: await createRpcChildSession({
+							agentDirectory: scene.agentDir,
 							sessionRoot: join(scene.dir, "sessions"),
 						})({
 							authorization: {
@@ -264,7 +263,10 @@ test("a background child runs as a real Pi process and reaches the registry comp
 	const repo = await repository(scene.dir, "repo", {});
 	const sent = [];
 	const core = createChildSessions({
-		create: createRpcChildSession({ sessionRoot: join(scene.dir, "sessions") }),
+		create: createRpcChildSession({
+			agentDirectory: scene.agentDir,
+			sessionRoot: join(scene.dir, "sessions"),
+		}),
 		send: (message) => sent.push(message),
 		idle: () => true,
 		trace() {},
@@ -400,6 +402,7 @@ test("a real Pi child, its MCP server and its shell descendants end within the t
 			const repo = await repository(scene.dir, "repo", {});
 			const tree = await descendantTree(scene);
 			const started = await parent(t, {
+				agentDirectory: scene.agentDir,
 				sessionRoot: join(scene.dir, "sessions"),
 				cwd: repo,
 				model: scene.endpoint.model,
@@ -462,29 +465,16 @@ test("a real Pi child that ends cleanly leaves no background process of its shel
 	);
 });
 
-const realAgentDir = getAgentDir();
-const installedPackage = (name) =>
-	new DefaultPackageManager({
-		cwd: process.cwd(),
-		agentDir: realAgentDir,
-		settingsManager: SettingsManager.create(process.cwd(), realAgentDir, {
-			projectTrusted: false,
-		}),
-	}).getInstalledPath(`npm:${name}`, "user");
-
 async function install(scene) {
 	await mkdir(join(scene.agentDir, "npm"), { recursive: true });
 	await symlink(
-		join(realAgentDir, "npm", "node_modules"),
+		join(operatorAgentDir, "npm", "node_modules"),
 		join(scene.agentDir, "npm", "node_modules"),
 		"dir",
 	);
 }
 
-const webSkip =
-	skip ||
-	(!installedPackage("pi-web-access") &&
-		"pi-web-access is not installed in the Pi agent directory.");
+const webSkip = skip || companionsSkip;
 
 test("a real Pi explorer child offers the pi-web-access tools to its model", {
 	skip: webSkip,
@@ -498,6 +488,7 @@ test("a real Pi explorer child offers the pi-web-access tools to its model", {
 	);
 	const repo = await repository(scene.dir, "repo", {});
 	const create = createRpcChildSession({
+		agentDirectory: scene.agentDir,
 		sessionRoot: join(scene.dir, "sessions"),
 	});
 	const handle = await create({
@@ -540,10 +531,7 @@ test("a real Pi explorer child offers the pi-web-access tools to its model", {
 	t.diagnostic(`offered: ${offered.join(", ")}`);
 });
 
-const bridgeSkip =
-	skip ||
-	(!installedPackage("pi-claude-bridge") &&
-		"pi-claude-bridge is not installed in the Pi agent directory.");
+const bridgeSkip = skip || companionsSkip;
 
 test("a real Pi child with a Claude Bridge model loads the provider and a missing package fails the launch", {
 	skip: bridgeSkip,
@@ -567,6 +555,7 @@ test("a real Pi child with a Claude Bridge model loads the provider and a missin
 		checkpointed() {},
 	};
 	const create = createRpcChildSession({
+		agentDirectory: scene.agentDir,
 		sessionRoot: join(scene.dir, "sessions"),
 	});
 	await assert.rejects(
@@ -650,6 +639,7 @@ test("a real Pi child withdraws a question when its call is aborted", {
 	const repo = await repository(scene.dir, "repo", {});
 	const signals = [];
 	const handle = await createRpcChildSession({
+		agentDirectory: scene.agentDir,
 		sessionRoot: join(scene.dir, "sessions"),
 	})({
 		cwd: repo,
@@ -1216,6 +1206,7 @@ test("a real Pi contextual child continues an authorized call, holds an uncertai
 		const questions = [];
 		const recorded = [];
 		const handle = await createRpcChildSession({
+			agentDirectory: scene.agentDir,
 			sessionRoot: join(scene.dir, "sessions"),
 		})({
 			authorization: {
@@ -1357,6 +1348,7 @@ test("a real Pi contextual child surfaces a scope violation after commit and ref
 			await withCheckpoint(async ({ worktree, grant }) => {
 				await prepare(worktree);
 				const handle = await createRpcChildSession({
+					agentDirectory: scene.agentDir,
 					sessionRoot: join(scene.dir, "sessions"),
 				})({
 					authorization: {
@@ -1419,6 +1411,7 @@ test("a real Pi child reports its own context occupancy and capacity, and a succ
 	const events = [];
 	const started = Date.now();
 	const handle = await createRpcChildSession({
+		agentDirectory: scene.agentDir,
 		sessionRoot: join(scene.dir, "sessions"),
 	})({
 		cwd: repo,
@@ -1516,6 +1509,7 @@ test("a real Pi child of every packaged contract, launched and continued, receiv
 				assert.equal(plan.kind, "ready", plan.reason);
 				const core = createChildSessions({
 					create: createRpcChildSession({
+						agentDirectory: scene.agentDir,
 						sessionRoot: join(scene.dir, "sessions"),
 					}),
 					...(contextual

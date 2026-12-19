@@ -40,6 +40,7 @@ function fakePiExtensionApi() {
 			registerToolRenderer() {},
 			registerProvider() {},
 			registerTool() {},
+			getSettings: () => ({}),
 			exec: async () => {
 				throw new Error("must not run commands");
 			},
@@ -1131,6 +1132,7 @@ async function withSelectionExtension(selection, run) {
 				registerToolRenderer() {},
 				registerProvider() {},
 				registerTool() {},
+				getSettings: () => ({}),
 				sendMessage() {},
 				exec: async () => {
 					throw new Error("must not run commands");

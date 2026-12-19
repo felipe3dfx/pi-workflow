@@ -57,9 +57,7 @@ import {
 	reportsResult,
 	verdictSucceeded,
 } from "./child-projection.ts";
-import { shellOptions } from "./shell-settings.ts";
 import { type CommonToolSources, defaultActiveTools } from "./tool-sources.ts";
-import { createRpcChildSession } from "./rpc-child.ts";
 import {
 	askParentTool,
 	consultationAnswer,
@@ -346,7 +344,7 @@ type TodoLink = {
 export function createChildSessions(options: {
 	authorization?: ActionAuthorization;
 	sources?: CommonToolSources;
-	create?: ChildSessionFactory;
+	create: ChildSessionFactory;
 	send: (message: ChildMessage) => void;
 	idle: () => boolean;
 	memoryReadToolsActive?: () => boolean;
@@ -357,8 +355,7 @@ export function createChildSessions(options: {
 	audit: ChildAudit;
 	usage?: (record: UsageRecord) => void;
 }) {
-	const create =
-		options.create ?? createRpcChildSession({ schedule: options.schedule });
+	const { create } = options;
 	const schedule = options.schedule ?? scheduleTimer;
 	const children = new Map<string, Child>();
 	const queue: Child[] = [];
@@ -1424,6 +1421,7 @@ export function createSpawnChildTool(
 	launcher: ReturnType<typeof createChildLauncher>,
 	sessions: ReturnType<typeof createChildSessions>,
 	todo: { claim(id: number): TodoClaim },
+	shell: () => ChildShell,
 	contextual = false,
 ): ToolDefinition<typeof spawnChildParameters, Record<string, unknown>> {
 	return {
@@ -1491,7 +1489,7 @@ export function createSpawnChildTool(
 						background,
 						signal,
 						project: () => parentProject(ctx),
-						shell: () => shellOptions(ctx),
+						shell,
 						onLaunch: (id) => {
 							child = id;
 						},
@@ -1541,6 +1539,7 @@ const continueChildParameters = Type.Object({
 
 export function createContinueChildTool(
 	sessions: ReturnType<typeof createChildSessions>,
+	shell: () => ChildShell,
 ): ToolDefinition<typeof continueChildParameters, Record<string, unknown>> {
 	return {
 		name: "continue_child",
@@ -1557,7 +1556,7 @@ export function createContinueChildTool(
 			const started = await sessions.resume(params.id, params.task, {
 				signal,
 				project: () => parentProject(ctx),
-				shell: () => shellOptions(ctx),
+				shell,
 			});
 			return launched(
 				started,

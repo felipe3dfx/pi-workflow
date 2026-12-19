@@ -11,56 +11,16 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import test from "node:test";
 
-import {
-	resolveAgentDirectory,
-	writeJsonAtomically,
-} from "../extensions/agent-directory.ts";
+import { writeJsonAtomically } from "../extensions/agent-directory.ts";
 
 function withDirectory(t) {
 	const dir = mkdtempSync(join(tmpdir(), "pi-workflow-agent-directory-"));
 	t.after(() => rmSync(dir, { recursive: true, force: true }));
 	return dir;
 }
-
-function withEnvironment(t, values) {
-	const previous = {};
-	for (const [key, value] of Object.entries(values)) {
-		previous[key] = process.env[key];
-		if (value === undefined) delete process.env[key];
-		else process.env[key] = value;
-	}
-	t.after(() => {
-		for (const [key, value] of Object.entries(previous)) {
-			if (value === undefined) delete process.env[key];
-			else process.env[key] = value;
-		}
-	});
-}
-
-test("an injected directory wins over the environment", (t) => {
-	withEnvironment(t, { PI_CODING_AGENT_DIR: "/from/environment" });
-	assert.equal(resolveAgentDirectory("/injected/agent"), "/injected/agent");
-});
-
-test("without an injected directory the environment decides", (t) => {
-	withEnvironment(t, {
-		PI_CODING_AGENT_DIR: "/coding/agent",
-		PI_AGENT_HOME: "/agent/home",
-		HOME: "/home/operator",
-	});
-	assert.equal(resolveAgentDirectory(), "/coding/agent");
-	delete process.env.PI_CODING_AGENT_DIR;
-	assert.equal(resolveAgentDirectory(), "/agent/home");
-	delete process.env.PI_AGENT_HOME;
-	assert.equal(resolveAgentDirectory(), "/home/operator/.pi/agent");
-});
-
-test("a relative injected directory resolves to an absolute path", () => {
-	assert.equal(resolveAgentDirectory("agent"), resolve("agent"));
-});
 
 test("a write creates the document and its directory", (t) => {
 	const path = join(withDirectory(t), "nested", "doc.json");

@@ -48,7 +48,7 @@ test("an RPC child refuses construction when Pi is not installed", async (t) => 
 	t.after(() => {
 		process.env.PATH = previous;
 	});
-	const create = createRpcChildSession();
+	const create = createRpcChildSession({ agentDirectory: await scratch(t) });
 	await assert.rejects(
 		create({
 			cwd: "/tmp",
@@ -181,6 +181,7 @@ test("one factory checks the Pi each child's worktree resolves, refuses an older
 	const record = join(dir, "record.json");
 	scenario(t, "complete", record);
 	const create = createRpcChildSession({
+		agentDirectory: dir,
 		sessionRoot: join(dir, "sessions"),
 	});
 
@@ -203,6 +204,7 @@ test("one factory checks the Pi each child's worktree resolves, refuses an older
 test("a readiness timeout names the executable and its version", async (t) => {
 	const { pi } = await piOnPath(t, "1.10.0");
 	const create = createRpcChildSession({
+		agentDirectory: await scratch(t),
 		sessionRoot: join(await scratch(t), "sessions"),
 		schedule(run, ms) {
 			if (ms === readinessDeadline) setImmediate(run);

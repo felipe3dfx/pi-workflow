@@ -22,10 +22,8 @@ import {
 
 async function spawnTool(t, create) {
 	const agentDir = withAgentDirectory(t);
-	process.env.PI_CODING_AGENT_DIR = agentDir;
 	process.env.npm_config_prefix = join(agentDir, "global");
 	t.after(() => {
-		delete process.env.PI_CODING_AGENT_DIR;
 		delete process.env.npm_config_prefix;
 	});
 	seat();

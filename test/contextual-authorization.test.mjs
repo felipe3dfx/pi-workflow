@@ -4769,8 +4769,8 @@ test("a same-name pi-workflow factory loaded first cannot spoof workflow message
 	assert.deepEqual(classified, ["reply_child"]);
 });
 
-const chooseAdvisorModel = () =>
-	writeAdvisorModel(process.env.PI_CODING_AGENT_DIR, {
+const chooseAdvisorModel = (_pi, agentDir) =>
+	writeAdvisorModel(agentDir, {
 		model: "absent/advisor",
 		thinking: "off",
 	});

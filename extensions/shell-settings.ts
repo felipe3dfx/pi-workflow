@@ -1,21 +1,16 @@
 import {
-	type ExtensionContext,
-	getAgentDir,
+	type ExtensionAPI,
 	SettingsManager,
 } from "@earendil-works/pi-coding-agent";
 
-export function settings(
-	ctx: Pick<ExtensionContext, "cwd" | "isProjectTrusted">,
-) {
-	return SettingsManager.create(ctx.cwd, getAgentDir(), {
-		projectTrusted: ctx.isProjectTrusted(),
-	});
+type SessionSettings = Pick<ExtensionAPI, "getSettings">;
+
+export function settings(pi: SessionSettings) {
+	return SettingsManager.inMemory(pi.getSettings());
 }
 
-export function shellOptions(
-	ctx: Pick<ExtensionContext, "cwd" | "isProjectTrusted">,
-) {
-	const user = settings(ctx);
+export function shellOptions(pi: SessionSettings) {
+	const user = settings(pi);
 	return {
 		commandPrefix: user.getShellCommandPrefix(),
 		shellPath: user.getShellPath(),

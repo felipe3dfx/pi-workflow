@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import childProcess from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { mkdir, realpath, writeFile } from "node:fs/promises";
+import { mkdir, realpath } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { syncBuiltinESMExports } from "node:module";
 import { join } from "node:path";
@@ -157,6 +157,7 @@ test("a late answer to a question the child withdrew is refused", async (t) => {
 	});
 	const core = createChildSessions({
 		create: createRpcChildSession({
+			agentDirectory: dir,
 			command: [process.execPath, fakePi],
 			sessionRoot: join(dir, "sessions"),
 		}),
@@ -211,6 +212,7 @@ test("a child's session directory outlives the child for continue_child and is r
 	});
 	const core = createChildSessions({
 		create: createRpcChildSession({
+			agentDirectory: dir,
 			command: [process.execPath, fakePi],
 			sessionRoot: sessions,
 		}),
@@ -248,18 +250,12 @@ test("a child's session directory outlives the child for continue_child and is r
 
 test("pruning removes the child session directories of parents that are gone and keeps those of live parents", async (t) => {
 	const agentDir = await scratch(t);
-	const previous = process.env.PI_CODING_AGENT_DIR;
-	process.env.PI_CODING_AGENT_DIR = agentDir;
-	t.after(() => {
-		if (previous === undefined) delete process.env.PI_CODING_AGENT_DIR;
-		else process.env.PI_CODING_AGENT_DIR = previous;
-	});
 	const root = join(agentDir, "pi-workflow-children");
 	const gone = String(childProcess.spawnSync(process.execPath, ["-e", ""]).pid);
 	const kept = [String(process.pid), String(process.ppid)];
 	for (const name of [...kept, gone, "6f1c2b8e-legacy"])
 		await mkdir(join(root, name, "child"), { recursive: true });
-	await pruneChildSessions();
+	await pruneChildSessions(agentDir);
 	assert.deepEqual(readdirSync(root).sort(), kept.sort());
 });
 
@@ -688,6 +684,7 @@ test("a parent that exits or is killed leaves no RPC child or descendant within 
 				delete process.env.FAKE_PI_RECORD;
 			});
 			const started = await parent(t, {
+				agentDirectory: dir,
 				command: [process.execPath, fakePi],
 				sessionRoot: join(dir, "sessions"),
 				cwd: dir,
@@ -834,115 +831,6 @@ test("a granted RPC worker receives its checkpoint grant", async (t) => {
 	assert.deepEqual(
 		JSON.parse(argv[argv.indexOf("--pi-workflow-child") + 1]).checkpoint,
 		grant,
-	);
-});
-
-async function agentWith(t, packages) {
-	const agentDir = await scratch(t);
-	const previous = process.env.PI_CODING_AGENT_DIR;
-	const previousPrefix = process.env.npm_config_prefix;
-	process.env.PI_CODING_AGENT_DIR = agentDir;
-	process.env.npm_config_prefix = join(agentDir, "global");
-	t.after(() => {
-		if (previous === undefined) delete process.env.PI_CODING_AGENT_DIR;
-		else process.env.PI_CODING_AGENT_DIR = previous;
-		if (previousPrefix === undefined) delete process.env.npm_config_prefix;
-		else process.env.npm_config_prefix = previousPrefix;
-	});
-	const modules = join(agentDir, "npm", "node_modules");
-	for (const [name, manifest] of Object.entries(packages)) {
-		await mkdir(join(modules, name, "src"), { recursive: true });
-		await writeFile(
-			join(modules, name, "package.json"),
-			JSON.stringify({ name, ...manifest }),
-		);
-		if (manifest.pi)
-			await writeFile(
-				join(modules, name, "src", "index.ts"),
-				"export default () => {};\n",
-			);
-	}
-	await writeFile(
-		join(agentDir, "settings.json"),
-		JSON.stringify({
-			packages: Object.keys(packages).map((name) => `npm:${name}`),
-		}),
-	);
-	return { modules };
-}
-
-const bridgeManifest = {
-	version: "0.9.3",
-	repository: {
-		type: "git",
-		url: "git+https://github.com/elidickinson/pi-claude-bridge.git",
-	},
-	pi: { extensions: ["./src/index.ts"] },
-};
-const extensionsOf = (argv) =>
-	argv.flatMap((arg, index) =>
-		arg === "--extension" ? [argv[index + 1]] : [],
-	);
-
-test("an explorer RPC child receives the pi-web-access extension and other roles do not", async (t) => {
-	const { modules } = await agentWith(t, {
-		"pi-web-access": { pi: { extensions: ["./src/index.ts"] } },
-	});
-	const explorer = await fakeChild(t, "complete", { role: "explore" });
-	await explorer.handle.run("Say done.");
-	assert.deepEqual(extensionsOf(explorer.launched().argv).slice(1), [
-		join(modules, "pi-web-access", "src", "index.ts"),
-		childRuntime,
-	]);
-	const worker = await fakeChild(t, "complete");
-	await worker.handle.run("Say done.");
-	assert.deepEqual(extensionsOf(worker.launched().argv), [
-		"builtin:mcp",
-		childRuntime,
-	]);
-});
-
-test("a Claude Bridge RPC child receives the official provider extension and a native model child does not", async (t) => {
-	const { modules } = await agentWith(t, {
-		"pi-claude-bridge": bridgeManifest,
-	});
-	const bridge = await fakeChild(t, "complete", {
-		role: "worker",
-		model: "claude-bridge/claude-haiku-4-5",
-	});
-	await bridge.handle.run("Say done.");
-	assert.deepEqual(extensionsOf(bridge.launched().argv).slice(1), [
-		await realpath(join(modules, "pi-claude-bridge", "src", "index.ts")),
-		childRuntime,
-	]);
-	const native = await fakeChild(t, "complete");
-	await native.handle.run("Say done.");
-	assert.deepEqual(extensionsOf(native.launched().argv), [
-		"builtin:mcp",
-		childRuntime,
-	]);
-});
-
-test("a missing pi-web-access or Claude Bridge package fails the launch with its cause", async (t) => {
-	await agentWith(t, {});
-	await assert.rejects(
-		fakeChild(t, "complete", { role: "explore" }),
-		/pi-web-access is not installed locally, so the explorer has no web tools/,
-	);
-	await assert.rejects(
-		fakeChild(t, "complete", {
-			role: "worker",
-			model: "claude-bridge/claude-haiku-4-5",
-		}),
-		/official pi-claude-bridge package is not installed and configured/,
-	);
-});
-
-test("a pi-web-access package without an extension fails the launch with its cause", async (t) => {
-	await agentWith(t, { "pi-web-access": {} });
-	await assert.rejects(
-		fakeChild(t, "complete", { role: "explore" }),
-		/pi-web-access could not be loaded, so the explorer has no web tools/,
 	);
 });
 

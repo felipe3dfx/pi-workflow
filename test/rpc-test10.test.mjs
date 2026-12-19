@@ -5,11 +5,11 @@ import { spawn } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { operatorAgentDir as agentDir } from "./support/child-session.mjs";
+
 const live = process.env.PI_WORKFLOW_RPC_TEST10 === "1";
 const deadlineMs = 110_000;
 const repo = new URL("..", import.meta.url).pathname.replace(/\/$/, "");
-const agentDir =
-	process.env.PI_CODING_AGENT_DIR ?? join(process.env.HOME, ".pi", "agent");
 const bridge = join(
 	agentDir,
 	"npm",
@@ -57,6 +57,7 @@ test("TEST10: real Bridge parent receives configured child via RPC", {
 	];
 	const child = spawn(command, args, {
 		cwd: repo,
+		env: { ...process.env, PI_CODING_AGENT_DIR: agentDir },
 		stdio: ["pipe", "pipe", "pipe"],
 		detached: true,
 	});

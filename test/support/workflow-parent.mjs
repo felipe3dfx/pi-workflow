@@ -61,6 +61,7 @@ export async function parentSession(
 			registerProvider() {},
 			registerTool: (tool) => tools.push(tool),
 			getActiveTools: () => activeTools,
+			getSettings: () => ({}),
 			sendMessage: (message, options) => sent.push({ message, options }),
 			appendEntry() {},
 			exec: async () => {
