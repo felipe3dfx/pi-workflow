@@ -50,6 +50,12 @@ export function blockMargin(
 	};
 }
 
+export function sameLines(a: readonly string[], b: readonly string[]) {
+	return (
+		a === b || (a.length === b.length && a.every((line, i) => line === b[i]))
+	);
+}
+
 export function lane() {
 	return narrowScreen() ? "  " : "";
 }
@@ -100,6 +106,8 @@ export class Framed implements Component {
 	narrowRight: number;
 	placement?: Placement;
 	stampGroup?: StampGroup;
+	inside?: { key: unknown[]; lines: string[]; placement?: Placement };
+	outside?: { left: number; inside: string[]; lines: string[] };
 
 	constructor(child: Component, frame: () => Frame, edge = 0, narrowRight = 0) {
 		this.child = child;
@@ -111,8 +119,17 @@ export class Framed implements Component {
 
 	render(outer: number) {
 		const { left, width } = blockMargin(this.edge, outer, this.narrowRight);
-		const margin = " ".repeat(left);
-		return this.renderInside(width).map((line) => margin + line);
+		const inside = this.renderInside(width);
+		if (left === 0) return inside;
+		if (this.outside?.left !== left || this.outside.inside !== inside) {
+			const margin = " ".repeat(left);
+			this.outside = {
+				left,
+				inside,
+				lines: inside.map((line) => margin + line),
+			};
+		}
+		return this.outside.lines;
 	}
 
 	// Rendering and clicks share this geometry: the content starts after the
@@ -133,13 +150,19 @@ export class Framed implements Component {
 
 	renderInside(width: number) {
 		const frame = this.geometry(width);
-		const { first, rest, stamp, trail, fits, offset, inner } = frame;
-		this.placement = undefined;
-		const floats = frame.narrow && fits && stamp !== "";
+		const { first, rest, stamp, trail, fits, offset, inner, narrow } = frame;
+		const floats = narrow && fits && stamp !== "";
 		const { rows, carries } =
 			floats && this.stampGroup
 				? this.stampGroup.take(this, width)
 				: { rows: this.child.render(inner), carries: true };
+		const key = [width, narrow, first, rest, stamp, trail, rows, carries];
+		const cached = this.inside;
+		if (cached?.key.every((part, i) => part === key[i])) {
+			this.placement = cached.placement;
+			return cached.lines;
+		}
+		this.placement = undefined;
 		const lines = rows.map((line, i) =>
 			fits ? (i === 0 ? first : rest) + line : line,
 		);
@@ -151,7 +174,12 @@ export class Framed implements Component {
 			const x = width - visibleWidth(tail);
 			if (x >= 0) this.placement = placeFloatingStamp(lines, tail, x, width);
 		}
-		return lines.map((line) => truncateToWidth(line, width));
+		this.inside = {
+			key,
+			lines: lines.map((line) => truncateToWidth(line, width)),
+			placement: this.placement,
+		};
+		return this.inside.lines;
 	}
 
 	handleMouse(event: TuiMouseEvent) {
@@ -176,6 +204,8 @@ export class Framed implements Component {
 	}
 
 	invalidate() {
+		this.inside = undefined;
+		this.outside = undefined;
 		this.child.invalidate?.();
 	}
 }
@@ -241,6 +271,7 @@ export class DensityAwareBox extends Box {
 	widePaddingX: number;
 	appliedPaddingX: number;
 	prompt: Framed;
+	trimmed?: { from: readonly string[]; lines: readonly string[] };
 
 	constructor(
 		widePaddingX: number,
@@ -262,22 +293,31 @@ export class DensityAwareBox extends Box {
 		}
 		const lines = super.render(width);
 		// A stamp on a row of its own takes the bottom background row's place.
-		return this.prompt.placement?.ownRow
-			? lines.slice(0, lines.length - userBand)
-			: lines;
+		if (!this.prompt.placement?.ownRow) return lines;
+		if (this.trimmed?.from !== lines)
+			this.trimmed = {
+				from: lines,
+				lines: lines.slice(0, lines.length - userBand),
+			};
+		return this.trimmed.lines;
 	}
 }
 
 export class PromptText implements Component {
-	text: string;
+	readonly text: string;
+	cache?: { width: number; lines: string[] };
 
 	constructor(text: string) {
 		this.text = text;
 	}
 
 	render(width: number) {
-		return promptLines(this.text, width);
+		if (this.cache?.width !== width)
+			this.cache = { width, lines: promptLines(this.text, width) };
+		return this.cache.lines;
 	}
 
-	invalidate() {}
+	invalidate() {
+		this.cache = undefined;
+	}
 }

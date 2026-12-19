@@ -16,6 +16,7 @@ import {
 	visibleWidth,
 } from "@earendil-works/pi-tui";
 import type { Margin } from "./chrome-messages.ts";
+import { sameLines } from "./chrome-message-layout.ts";
 import { compactToolLabel, isCompactToolView } from "./compact-tools.ts";
 import { terminalSafeLine } from "./terminal-safe-text.ts";
 import {
@@ -761,6 +762,7 @@ export function patchChat(
 		childLines?: ChildLines;
 		children: Component[];
 	};
+	let shown: readonly string[] = [];
 	target.render = (width: number) => {
 		try {
 			const chat = renderChat(target.children, width, indent);
@@ -788,7 +790,7 @@ export function patchChat(
 			const point = hovered.get(container);
 			const cursor = heads[cursorAt(container)]?.row;
 			const paint = narrowScreen() ? margin.left + margin.width : width;
-			return chat.lines.map((line, i) => {
+			const lines = chat.lines.map((line, i) => {
 				if (i === cursor)
 					return selected(
 						pointAt(line, chat.heads.get(i)?.kind ?? "row"),
@@ -802,6 +804,8 @@ export function patchChat(
 					? pointAt(line, chat.heads.get(i)?.kind ?? "row")
 					: line;
 			});
+			if (!sameLines(shown, lines)) shown = lines;
+			return shown;
 		} catch {
 			delete (target as Partial<typeof target>).render;
 			patched.delete(container);
