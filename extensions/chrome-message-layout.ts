@@ -56,6 +56,17 @@ export function sameLines(a: readonly string[], b: readonly string[]) {
 	);
 }
 
+export function steady<Lines extends readonly string[]>(
+	render: (width: number) => Lines,
+) {
+	let last: Lines | undefined;
+	return (width: number) => {
+		const lines = render(width);
+		if (!last || !sameLines(last, lines)) last = lines;
+		return last;
+	};
+}
+
 export function lane() {
 	return narrowScreen() ? "  " : "";
 }

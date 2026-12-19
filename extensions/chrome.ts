@@ -18,6 +18,7 @@ import { createChromeEditor, marginFor } from "./chrome-editor.ts";
 import { transcriptCursor } from "./chrome-groups.ts";
 import { displayKey } from "./chrome-key-hints.ts";
 import { patchMenus, restoreMenus } from "./chrome-menus.ts";
+import { steady } from "./chrome-message-layout.ts";
 import {
 	patchMessages,
 	registerMessages,
@@ -512,7 +513,7 @@ export function registerChrome(
 		ui.setHeader((tui, theme) => {
 			renders.add(tui);
 			const header = {
-				render: (width: number) =>
+				render: steady((width: number) =>
 					renderHeader(
 						theme,
 						{
@@ -524,6 +525,7 @@ export function registerChrome(
 						},
 						width,
 					),
+				),
 				invalidate() {},
 			};
 			fixed?.stop();

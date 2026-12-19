@@ -41,6 +41,7 @@ import {
 	type Pointer,
 	PromptText,
 	sameLines,
+	steady,
 	stamp,
 	StampGroup,
 } from "./chrome-message-layout.ts";
@@ -245,11 +246,11 @@ class ThinkingHeader implements Component {
 		this.narrowRight = narrowRight;
 	}
 
-	render(outer: number) {
+	readonly render = steady((outer: number) => {
 		const { left, width } = blockMargin(this.edge, outer, this.narrowRight);
 		const line = `${" ".repeat(left)}${truncateToWidth(thinkingHeader(this.parts, width), width)}`;
 		return [`${line}${" ".repeat(Math.max(0, outer - visibleWidth(line)))}`];
-	}
+	});
 
 	invalidate() {}
 }
