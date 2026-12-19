@@ -308,6 +308,14 @@ function segments(child: Component, lines: readonly string[]): Seg[] {
 	];
 }
 
+// A plain block first is never compact, hidden, a head or a run member, so
+// only the dropped gaps' carry and the latest thought's hint cross the line
+// before it.
+export function opensWindow(child: Component, lines: readonly string[]) {
+	const first = segments(child, lines).find((seg) => seg.role !== "gap");
+	return first?.role === "block" && !first.clickable;
+}
+
 function step(seg: Seg) {
 	return seg.role === "thought" || (seg.role === "tool" && !seg.breaker)
 		? "member"
@@ -437,6 +445,7 @@ export function renderChat(
 	parts: readonly (readonly string[])[],
 	width: number,
 	indent: Indent,
+	hint: boolean,
 ) {
 	const rendered = new Map<Component, readonly string[]>();
 	const segs: Seg[] = [];
@@ -457,7 +466,7 @@ export function renderChat(
 	const hidden = new Set<Seg>();
 	const members = new Set<Seg>();
 	const headers = new Map<Seg, Component>();
-	let spinning = false;
+	const spinning = new Set<Seg>();
 	for (const span of spans(items)) {
 		const first = items[span.start];
 		headers.set(
@@ -469,14 +478,15 @@ export function renderChat(
 				indent,
 			),
 		);
-		if (span.members.some((k) => items[k].running)) spinning = true;
+		if (span.members.some((k) => items[k].running)) spinning.add(first);
 		if (!expandedGroups.get(first.child)?.has(ordinals.get(first) ?? 0))
 			for (const k of span.claimed) hidden.add(items[k]);
 		else for (const k of span.members) members.add(items[k]);
 	}
-	const latestThought = items.findLast(
+	const candidate = items.findLast(
 		(seg) => seg.role === "thought" && !seg.open && !hidden.has(seg),
 	);
+	const latestThought = hint ? candidate : undefined;
 	for (const seg of items) {
 		if (!seg.thoughtRegion) continue;
 		const thought = thoughts.get(seg.thoughtRegion);
@@ -519,6 +529,7 @@ export function renderChat(
 			kind,
 		});
 	const bodies = new Set<number>();
+	const running: { row: number; prefix: string; label: Component }[] = [];
 	let carry = "";
 	let last: { child: Component; next: number } | undefined;
 	const emit = (seg: Seg) => {
@@ -590,6 +601,8 @@ export function renderChat(
 		const label = headers.get(seg);
 		if (label) {
 			head(seg, "group");
+			if (spinning.has(seg))
+				running.push({ row: lines.length, prefix: carry, label });
 			lines.push(carry + label.render(width)[0]);
 			carry = "";
 			mouse.push({ component: label, height: 1 });
@@ -597,6 +610,20 @@ export function renderChat(
 		}
 		if (!hidden.has(seg)) emit(seg);
 	});
-	if (carry && lines.length > 0) lines[lines.length - 1] += carry;
-	return { lines, mouse, heads, bodies, spinning };
+	const waiting = children.some(
+		(child) =>
+			child instanceof ToolExecutionComponent &&
+			(child as unknown as ToolState).isPartial &&
+			!shared.startedTools?.has(child),
+	);
+	return {
+		lines,
+		mouse,
+		heads,
+		bodies,
+		running,
+		carry,
+		candidate: candidate !== undefined,
+		waiting,
+	};
 }

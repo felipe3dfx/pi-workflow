@@ -1,7 +1,16 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { initTheme } from "@earendil-works/pi-coding-agent";
-import { Spacer } from "@earendil-works/pi-tui";
+import {
+	AssistantMessageComponent,
+	initTheme,
+} from "@earendil-works/pi-coding-agent";
+import {
+	KeybindingsManager,
+	Spacer,
+	setKeybindings,
+	TUI_KEYBINDINGS,
+} from "@earendil-works/pi-tui";
+import { transcriptCursor } from "../extensions/chrome-groups.ts";
 import { Framed, PromptText } from "../extensions/chrome-message-layout.ts";
 import { spinnerMs } from "../extensions/visual-language.ts";
 import { densityTerminal } from "./support/density-terminal.mjs";
@@ -9,8 +18,10 @@ import {
 	at1155,
 	chat,
 	click,
+	mouse,
 	openRun,
 	said,
+	thought,
 } from "./support/chrome-groups.mjs";
 import { answer, transcript } from "./support/transcript.mjs";
 
@@ -216,6 +227,146 @@ test("a frame after a running tool finishes matches a fresh render", (t) => {
 	const after = warm.container.render(120);
 	assert.notDeepEqual(after, before);
 	assert.deepEqual(after, cold.container.render(120));
+});
+
+function stream(session) {
+	const message = session.container.children.find(
+		(child) => child instanceof AssistantMessageComponent,
+	);
+	message.updateContent(
+		{
+			role: "assistant",
+			content: [
+				thought("Thinking about turn 0"),
+				said(`${answer}\n\nA streamed line.\n\nAnother streamed line.`),
+			],
+			stopReason: "toolUse",
+			timestamp: at1155,
+		},
+		true,
+	);
+}
+
+const lastRun = (lines, glyph = "+") =>
+	lines.findLastIndex((line) => line.includes(`${glyph} 1 read, 1 command`));
+
+test("a frame after a streamed delta into an earlier message matches a fresh render, and a later Run line still hovers and opens", (t) => {
+	const { warm, cold } = twins(t);
+	for (const session of [warm, cold]) stream(session);
+	assert.deepEqual(warm.container.render(120), cold.container.render(120));
+	assert.deepEqual(
+		warm.container.childLines.lines,
+		cold.container.childLines.lines,
+	);
+	const row = lastRun(warm.render(120));
+	assert.ok(lastRun(warm.render(120).slice(0, row)) >= 0, "no earlier run");
+	mouse(warm.container, 120, "move", row);
+	assert.match(warm.render(120)[row], /▸ 1 read, 1 command/);
+	mouse(warm.container, 120, "move", 0);
+	assert.ok(click(warm.container, 120, row)?.handled);
+	const lines = warm.render(120);
+	assert.equal(lastRun(lines, "−"), row);
+	assert.ok(lastRun(lines) >= 0 && lastRun(lines) < row);
+});
+
+test("the transcript cursor opens a later Run line after a streamed delta into an earlier message", (t) => {
+	const { container, render } = transcript(t);
+	container.render(120);
+	container.render(120);
+	stream({ container });
+	const row = lastRun(render(120));
+	t.after(() => transcriptCursor.leave());
+	for (let moves = 0; moves < 20; moves++) {
+		transcriptCursor.move(-1);
+		if (/▸ 1 read, 1 command/.test(render(120)[row])) break;
+	}
+	assert.match(render(120)[row], /▸ 1 read, 1 command/);
+	assert.ok(transcriptCursor.toggle());
+	transcriptCursor.leave();
+	assert.equal(lastRun(render(120), "−"), row);
+});
+
+test("a frame after a spinner tick matches a fresh render at the same time", (t) => {
+	t.mock.timers.enable({ apis: ["Date"], now: 0 });
+	const { warm, cold } = twins(t);
+	for (const { tool } of [warm, cold])
+		tool("bash", { command: "make" }, { done: false }).markExecutionStarted();
+	warm.container.render(120);
+	const before = warm.container.render(120);
+	t.mock.timers.tick(spinnerMs);
+	const after = warm.container.render(120);
+	assert.notDeepEqual(after, before);
+	assert.deepEqual(after, cold.container.render(120));
+	assert.deepEqual(
+		warm.container.childLines.lines,
+		cold.container.childLines.lines,
+	);
+});
+
+test("a frame where a later thought takes and gives back the thought hint matches a fresh render", (t) => {
+	setKeybindings(
+		new KeybindingsManager({
+			...TUI_KEYBINDINGS,
+			"app.thinking.toggle": { defaultKeys: "ctrl+t" },
+		}),
+	);
+	t.after(() => setKeybindings(new KeybindingsManager(TUI_KEYBINDINGS)));
+	const build = () => {
+		const session = chat(t);
+		session.say([thought("first")]);
+		session.say([said("Between.")], "stop");
+		session.say([thought("second")]);
+		return session;
+	};
+	const press = ({ mode, render }, width, pick) =>
+		assert.ok(click(mode.chatContainer, width, pick(render(width)))?.handled);
+	const openRuns = (session, width) => {
+		for (const _ of [0, 1])
+			press(session, width, (lines) =>
+				lines.findIndex((line) => line.includes("+ 1 thought")),
+			);
+	};
+	const toggleSecond = (session, width) =>
+		press(session, width, (lines) =>
+			lines.findLastIndex((line) => line.includes("◆ Thought")),
+		);
+	const hints = (lines) =>
+		lines
+			.filter((line) => line.includes("◆ Thought"))
+			.map((line) => /ctrl\+t to expand/.test(line));
+	const warm = build();
+	const cold = build();
+	openRuns(warm, 120);
+	openRuns(cold, 100);
+	warm.render(120);
+	assert.deepEqual(hints(warm.render(120)), [false, true]);
+	toggleSecond(warm, 120);
+	toggleSecond(cold, 100);
+	assert.deepEqual(hints(warm.render(120)), [true, false]);
+	assert.deepEqual(warm.render(120), cold.render(120));
+	toggleSecond(warm, 120);
+	toggleSecond(cold, 100);
+	assert.deepEqual(hints(warm.render(120)), [false, true]);
+	assert.deepEqual(warm.render(120), cold.render(120));
+});
+
+test("a frame after a tool starts in a Work run before a Breaker matches a fresh render", (t) => {
+	t.mock.timers.enable({ apis: ["Date"], now: 0 });
+	const build = () => {
+		const session = chat(t);
+		session.say([thought("plan")]);
+		const row = session.tool("bash", { command: "make" }, { done: false });
+		session.say([said("Later.")], "stop");
+		return { ...session, row };
+	};
+	const warm = build();
+	const cold = build();
+	warm.render(120);
+	assert.ok(!warm.render(120).some((line) => line.includes("· ⠋ Run make")));
+	for (const { row } of [warm, cold]) row.markExecutionStarted();
+	const lines = warm.render(120);
+	assert.ok(lines.some((line) => line.includes("· ⠋ Run make")));
+	assert.deepEqual(lines, cold.render(120));
 });
 
 test("a group header's spinner advances while its member runs", (t) => {

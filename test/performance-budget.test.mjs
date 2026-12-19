@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { AssistantMessageComponent } from "@earendil-works/pi-coding-agent";
 import { Spacer, TruncatedText } from "@earendil-works/pi-tui";
 
 import { registerChrome } from "../extensions/chrome.ts";
@@ -7,9 +8,9 @@ import {
 	theme as activeTheme,
 	spinnerMs,
 } from "../extensions/visual-language.ts";
-import { at1155 } from "./support/chrome-groups.mjs";
+import { at1155, said, thought } from "./support/chrome-groups.mjs";
 import { densityTerminal } from "./support/density-terminal.mjs";
-import { transcript } from "./support/transcript.mjs";
+import { answer, transcript } from "./support/transcript.mjs";
 
 const theme = {
 	fg: (_color, text) => text,
@@ -178,6 +179,83 @@ test("an unchanged frame at 400 turns, however long after the last, paints no gr
 		{ labels: framed - children, layout: container.childLines === layout },
 		{ labels: 0, layout: true },
 	);
+});
+
+function runLinePaints(t, container, frame) {
+	const bold = t.mock.method(activeTheme(), "bold");
+	frame();
+	const framed = bold.mock.callCount();
+	for (const child of container.children) child.render(120);
+	const children = bold.mock.callCount() - framed;
+	bold.mock.restore();
+	return framed - children;
+}
+
+function rebuiltParts(container, frame) {
+	const before = new Set(container.childLines.parts);
+	frame();
+	return container.childLines.parts.filter((part) => !before.has(part)).length;
+}
+
+function streamedDelta(t, turns) {
+	const { container, tools } = transcript(t, turns);
+	const turn = Math.floor(turns / 2);
+	const message = container.children.findLast(
+		(child, i) =>
+			i < container.children.indexOf(tools[turn * 2]) &&
+			child instanceof AssistantMessageComponent,
+	);
+	container.render(120);
+	container.render(120);
+	message.updateContent(
+		{
+			role: "assistant",
+			content: [thought(`Thinking about turn ${turn}`), said(`${answer} more`)],
+			stopReason: "toolUse",
+			timestamp: at1155,
+		},
+		true,
+	);
+	message.render(120);
+	let runLines;
+	const parts = rebuiltParts(container, () => {
+		runLines = runLinePaints(t, container, () => container.render(120));
+	});
+	return { runLines, parts };
+}
+
+test("a streamed delta into one message of a Work run paints as many Run lines and rebuilds as many parts at 400 turns as at 12", (t) => {
+	t.mock.timers.enable({ apis: ["Date"], now: at1155 });
+	const small = streamedDelta(t, 12);
+	assert.ok(small.runLines > 0, "the delta painted no Run line");
+	assert.ok(small.parts > 0, "the delta rebuilt no part");
+	assert.deepEqual(streamedDelta(t, 400), small);
+});
+
+function spinnerTick(t, turns) {
+	const session = transcript(t, turns);
+	const { container } = session;
+	session
+		.tool("bash", { command: "make" }, { done: false })
+		.markExecutionStarted();
+	const runLine = () =>
+		container.childLines.lines.find((line) => line.includes("Run make"));
+	container.render(120);
+	container.render(120);
+	const before = runLine();
+	t.mock.timers.tick(spinnerMs);
+	let runLines;
+	const parts = rebuiltParts(container, () => {
+		runLines = runLinePaints(t, container, () => container.render(120));
+	});
+	return { runLines, parts, ticked: runLine() !== before };
+}
+
+test("a spinner tick of a running Work run paints only its Run line and rebuilds only its part, at 12 and at 400 turns", (t) => {
+	t.mock.timers.enable({ apis: ["Date"], now: at1155 });
+	const expected = { runLines: 1, parts: 1, ticked: true };
+	assert.deepEqual(spinnerTick(t, 12), expected);
+	assert.deepEqual(spinnerTick(t, 400), expected);
 });
 
 test("an unchanged frame repaints no tool label, at any history length", (t) => {
