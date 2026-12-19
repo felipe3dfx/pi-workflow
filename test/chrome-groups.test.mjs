@@ -13,7 +13,8 @@ import {
 	TUI_KEYBINDINGS,
 	visibleWidth,
 } from "@earendil-works/pi-tui";
-import { toolKind, transcriptCursor } from "../extensions/chrome-groups.ts";
+import { toolKind } from "../extensions/chrome-group-render.ts";
+import { transcriptCursor } from "../extensions/chrome-groups.ts";
 import { restoreMessages } from "../extensions/chrome-messages.ts";
 import {
 	at1155,

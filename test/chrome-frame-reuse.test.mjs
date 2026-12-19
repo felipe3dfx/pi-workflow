@@ -3,8 +3,15 @@ import assert from "node:assert/strict";
 import { initTheme } from "@earendil-works/pi-coding-agent";
 import { Spacer } from "@earendil-works/pi-tui";
 import { Framed, PromptText } from "../extensions/chrome-message-layout.ts";
+import { spinnerMs } from "../extensions/visual-language.ts";
 import { densityTerminal } from "./support/density-terminal.mjs";
-import { at1155, openRun, said } from "./support/chrome-groups.mjs";
+import {
+	at1155,
+	chat,
+	click,
+	openRun,
+	said,
+} from "./support/chrome-groups.mjs";
 import { answer, transcript } from "./support/transcript.mjs";
 
 function descendants(component, found = []) {
@@ -169,6 +176,59 @@ test("a frame after expanding and collapsing matches a fresh render", (t) => {
 	assert.deepEqual(collapsed, cold.container.render(120));
 });
 
+test("a frame after opening and closing a group from its header matches a fresh render", (t) => {
+	const { warm, cold } = twins(t);
+	const closed = warm.container.render(120);
+	openRun(warm.container, warm.render, "1 read, 1 command", 120);
+	openRun(cold.container, cold.render, "1 read, 1 command", 100);
+	const opened = warm.container.render(120);
+	assert.notDeepEqual(opened, closed);
+	assert.deepEqual(opened, cold.container.render(120));
+	for (const [{ container, render }, width] of [
+		[warm, 120],
+		[cold, 100],
+	]) {
+		const row = render(width).indexOf("   − 1 read, 1 command");
+		assert.ok(click(container, width, row)?.handled);
+	}
+	assert.deepEqual(warm.container.render(120), cold.container.render(120));
+	assert.deepEqual(warm.container.render(120), closed);
+});
+
+test("a frame after a new message matches a fresh render", (t) => {
+	const { warm, cold } = twins(t);
+	for (const { say } of [warm, cold]) say([said("A late answer.")], "stop");
+	assert.deepEqual(warm.container.render(120), cold.container.render(120));
+	assert.ok(warm.render(120).some((line) => line.includes("A late answer.")));
+});
+
+test("a frame after a running tool finishes matches a fresh render", (t) => {
+	t.mock.timers.enable({ apis: ["Date"], now: 0 });
+	const { warm, cold } = twins(t);
+	const running = [warm, cold].map(({ tool }) =>
+		tool("bash", { command: "make" }, { done: false }),
+	);
+	for (const row of running) row.markExecutionStarted();
+	warm.container.render(120);
+	const before = warm.container.render(120);
+	const output = { content: [{ type: "text", text: "built" }], isError: false };
+	for (const row of running) row.updateResult(output, false);
+	const after = warm.container.render(120);
+	assert.notDeepEqual(after, before);
+	assert.deepEqual(after, cold.container.render(120));
+});
+
+test("a group header's spinner advances while its member runs", (t) => {
+	t.mock.timers.enable({ apis: ["Date"], now: 0 });
+	const { tool, render } = chat(t);
+	tool("bash", { command: "make" }, { done: false }).markExecutionStarted();
+	const line = () => render().find((row) => row.includes("+ 1 command"));
+	render();
+	assert.equal(line(), "   + 1 command · ⠋ Run make");
+	t.mock.timers.tick(spinnerMs);
+	assert.equal(line(), "   + 1 command · ⠙ Run make");
+});
+
 test("a frame's width change re-lays-out a child that returns the same rows", () => {
 	const rows = ["hi"];
 	const child = { render: () => rows, invalidate() {} };
@@ -176,4 +236,24 @@ test("a frame's width change re-lays-out a child that returns the same rows", ()
 	const warm = new Framed(child, frame);
 	warm.render(80);
 	assert.deepEqual(warm.render(100), new Framed(child, frame).render(100));
+});
+
+test("a frame at a new width whose rows do not change matches a fresh render", (t) => {
+	const build = () => {
+		const session = chat(t);
+		for (const name of ["one", "two"])
+			session.tool("read", {
+				path: `/very/long/path/${name}/${"nested/".repeat(8)}file.ts`,
+			});
+		const { children } = session.mode.chatContainer;
+		for (const child of children) {
+			const rows = child.render(120);
+			child.render = () => rows;
+		}
+		return session.mode.chatContainer;
+	};
+	const warm = build();
+	const cold = build();
+	warm.render(120);
+	assert.deepEqual(warm.render(9), cold.render(9));
 });
