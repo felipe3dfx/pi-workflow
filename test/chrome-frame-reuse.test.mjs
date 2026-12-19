@@ -174,9 +174,6 @@ test("a frame's width change re-lays-out a child that returns the same rows", ()
 	const child = { render: () => rows, invalidate() {} };
 	const frame = () => ({ first: "> ", rest: "  ", stamp: "12:00" });
 	const warm = new Framed(child, frame);
-	warm.renderInside(80);
-	assert.deepEqual(
-		warm.renderInside(100),
-		new Framed(child, frame).renderInside(100),
-	);
+	warm.render(80);
+	assert.deepEqual(warm.render(100), new Framed(child, frame).render(100));
 });
