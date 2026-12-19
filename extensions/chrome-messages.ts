@@ -40,6 +40,8 @@ import {
 	lane,
 	type Pointer,
 	PromptText,
+	sameLines,
+	steady,
 	stamp,
 	StampGroup,
 } from "./chrome-message-layout.ts";
@@ -244,11 +246,11 @@ class ThinkingHeader implements Component {
 		this.narrowRight = narrowRight;
 	}
 
-	render(outer: number) {
+	readonly render = steady((outer: number) => {
 		const { left, width } = blockMargin(this.edge, outer, this.narrowRight);
 		const line = `${" ".repeat(left)}${truncateToWidth(thinkingHeader(this.parts, width), width)}`;
 		return [`${line}${" ".repeat(Math.max(0, outer - visibleWidth(line)))}`];
-	}
+	});
 
 	invalidate() {}
 }
@@ -721,21 +723,40 @@ function inLane<T>(row: BashRow, run: () => T) {
 	}
 }
 
+const rowLines = new WeakMap<
+	object,
+	{ outer: number; left: number; from: readonly string[]; lines: string[] }
+>();
+
 function wrapRowRender(original: PatchMethod) {
 	const render = original as (this: unknown, width: number) => string[];
 	return function (this: unknown, outer: number) {
 		const { left, width } = blockMargin(assistantInset, outer);
 		const bash = narrowBash(this);
-		if (bash)
-			return width === 0 ? [] : inLane(bash, () => render.call(this, width));
-		const lines = render.call(this, width);
-		if (left === 0) return lines;
+		const lines = !bash
+			? render.call(this, width)
+			: width === 0
+				? []
+				: inLane(bash, () => render.call(this, width));
+		const row = this as object;
+		const cached = rowLines.get(row);
+		if (
+			cached?.outer === outer &&
+			cached.left === left &&
+			sameLines(cached.from, lines)
+		)
+			return cached.lines;
 		const margin = " ".repeat(left);
-		return lines.map((line) =>
-			imageLine.test(line) || line === ""
-				? line
-				: truncateToWidth(margin + line, outer),
-		);
+		const shown =
+			left === 0
+				? lines
+				: lines.map((line) =>
+						imageLine.test(line) || line === ""
+							? line
+							: truncateToWidth(margin + line, outer),
+					);
+		rowLines.set(row, { outer, left, from: lines, lines: shown });
+		return shown;
 	} as PatchMethod;
 }
 

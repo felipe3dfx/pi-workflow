@@ -21,6 +21,7 @@ import {
 import type { ChildDetails, ChildRecord } from "./child-sessions.ts";
 import { markCard } from "./chrome-groups.ts";
 import type { Capability } from "./configure.ts";
+import { steady } from "./chrome-message-layout.ts";
 import { assistantInset, blockMargin } from "./chrome-messages.ts";
 import {
 	childElapsed,
@@ -290,15 +291,15 @@ class ResultCard implements Component {
 		return this.expanded || opened.get(this.key) === true;
 	}
 
-	render(outer: number) {
-		return paintCard(
+	readonly render = steady((outer: number) =>
+		paintCard(
 			"child-session",
 			outer,
 			this.fallback,
 			(width) => this.cardLines(width),
 			() => this.plain(),
-		);
-	}
+		),
+	);
 
 	plain() {
 		const open = this.open();

@@ -13,6 +13,7 @@ import {
 	narrowScreen,
 	pinRight,
 	runStateMark,
+	spinnerClock,
 	spinnerMs,
 	spread,
 	workingFrames,
@@ -161,6 +162,7 @@ export function registerChildrenBox(
 	requestRender: () => void,
 	schedule: Schedule = scheduleTimer,
 ) {
+	const animate = spinnerClock(schedule);
 	let unsubscribe: (() => void) | undefined;
 	let tick: (() => void) | undefined;
 	let tickWait = 0;
@@ -186,11 +188,6 @@ export function registerChildrenBox(
 		}, coalesceMs);
 	}
 
-	function animate() {
-		requestRender();
-		spin = schedule(animate, spinnerMs);
-	}
-
 	function update() {
 		render();
 		const now = Date.now();
@@ -198,7 +195,7 @@ export function registerChildrenBox(
 		if (!records.some((child) => child.state === "running")) {
 			spin?.();
 			spin = undefined;
-		} else if (!spin) spin = schedule(animate, spinnerMs);
+		} else spin ??= animate(requestRender);
 		const wait = records.some((child) => isWorking(child.state))
 			? tickMs
 			: Math.min(

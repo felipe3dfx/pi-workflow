@@ -18,6 +18,7 @@ import {
 	visibleWidth,
 } from "@earendil-works/pi-tui";
 
+import { steady } from "./chrome-message-layout.ts";
 import { seated } from "./shell.ts";
 import { settings, shellOptions } from "./shell-settings.ts";
 import {
@@ -79,14 +80,14 @@ class View implements Component {
 		this.bands = bands;
 	}
 
-	render(width: number) {
+	readonly render = steady((width: number) => {
 		if (this.bar === undefined) return this.closed.render(width);
 		const inner = Math.max(1, width - 2);
 		const lines = this.own.render(inner);
 		return (this.bands ? bandDiff(lines, inner) : lines).map(
 			(line) => `${this.bar} ${line}`,
 		);
-	}
+	});
 
 	invalidate() {
 		this.own.invalidate();
@@ -257,7 +258,7 @@ function compact<
 // follows the density of the width it is drawn at after a resize (NS-02).
 function live(paint: () => string): Component {
 	return {
-		render: (width) => new TruncatedText(paint()).render(width),
+		render: steady((width) => new TruncatedText(paint()).render(width)),
 		invalidate() {},
 	};
 }

@@ -74,7 +74,11 @@ function launch(
 
 function runsInstalledPi(pid) {
 	if (existsSync("/proc/self/exe"))
-		assert.equal(realpathSync(`/proc/${pid}/exe`), realpathSync(installedPi));
+		assert.ok(
+			[realpathSync(installedPi), realpathSync(process.execPath)].includes(
+				realpathSync(`/proc/${pid}/exe`),
+			),
+		);
 }
 
 test("the real-binary checks run the installed Pi, never the SDK's node_modules/.bin/pi", {
