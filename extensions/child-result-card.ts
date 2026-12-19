@@ -19,7 +19,7 @@ import {
 } from "@earendil-works/pi-tui";
 
 import type { ChildDetails, ChildRecord } from "./child-sessions.ts";
-import { markCard } from "./chrome-groups.ts";
+import { markCard } from "./chrome-group-render.ts";
 import type { Capability } from "./configure.ts";
 import { steady } from "./chrome-message-layout.ts";
 import { assistantInset, blockMargin } from "./chrome-messages.ts";

@@ -11,7 +11,7 @@ import {
 	wrapTextWithAnsi,
 } from "@earendil-works/pi-tui";
 
-import { markToggle } from "./chrome-groups.ts";
+import { markToggle } from "./chrome-group-render.ts";
 import { assistantInset, blockMargin } from "./chrome-messages.ts";
 import { terminalSafeBlock } from "./terminal-safe-text.ts";
 import {

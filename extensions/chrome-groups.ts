@@ -18,14 +18,6 @@ import type { Margin } from "./chrome-messages.ts";
 import { sameLines, steady } from "./chrome-message-layout.ts";
 import { narrowScreen, spinnerMs, theme } from "./visual-language.ts";
 
-export {
-	markCard,
-	markThought,
-	markToggle,
-	markToolStarted,
-	toolKind,
-} from "./chrome-group-render.ts";
-
 const patched = new Set<Container>();
 const hovered = new WeakMap<Container, number>();
 

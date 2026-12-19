@@ -237,3 +237,23 @@ test("a frame's width change re-lays-out a child that returns the same rows", ()
 	warm.render(80);
 	assert.deepEqual(warm.render(100), new Framed(child, frame).render(100));
 });
+
+test("a frame at a new width whose rows do not change matches a fresh render", (t) => {
+	const build = () => {
+		const session = chat(t);
+		for (const name of ["one", "two"])
+			session.tool("read", {
+				path: `/very/long/path/${name}/${"nested/".repeat(8)}file.ts`,
+			});
+		const { children } = session.mode.chatContainer;
+		for (const child of children) {
+			const rows = child.render(120);
+			child.render = () => rows;
+		}
+		return session.mode.chatContainer;
+	};
+	const warm = build();
+	const cold = build();
+	warm.render(120);
+	assert.deepEqual(warm.render(9), cold.render(9));
+});

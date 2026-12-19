@@ -47,13 +47,8 @@ import {
 } from "./chrome-message-layout.ts";
 export { assistantInset, blockMargin } from "./chrome-message-layout.ts";
 export type { Margin } from "./chrome-message-layout.ts";
-import {
-	markThought,
-	markToolStarted,
-	patchChat,
-	restoreChat,
-	type Viewport,
-} from "./chrome-groups.ts";
+import { markThought, markToolStarted } from "./chrome-group-render.ts";
+import { patchChat, restoreChat, type Viewport } from "./chrome-groups.ts";
 import {
 	createPatchSet,
 	type PatchMethod,
