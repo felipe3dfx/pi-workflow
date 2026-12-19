@@ -30,7 +30,7 @@ import { terminalSafeLine } from "./terminal-safe-text.ts";
 import {
 	formatDuration,
 	narrowScreen,
-	spinnerMs,
+	spinnerClock,
 	spread,
 	setDensityTerminal,
 	workingFrames,
@@ -413,6 +413,7 @@ export function registerChrome(
 	schedule: Schedule = scheduleTimer,
 ) {
 	let ctx: ExtensionContext | undefined;
+	const animate = spinnerClock(schedule);
 	const renders = new Set<{ requestRender(): void }>();
 	let branch: () => string | null | undefined = () => undefined;
 	let working = false;
@@ -454,15 +455,6 @@ export function registerChrome(
 				if (transcriptCursor.move(delta)) requestRender();
 			},
 		});
-
-	function tick() {
-		stopTick?.();
-		stopTick = undefined;
-		if (!ctx || !working) return;
-		frame += 1;
-		requestRender();
-		stopTick = schedule(tick, spinnerMs);
-	}
 
 	function step(next: string, nextTool?: string) {
 		label = next;
@@ -516,6 +508,7 @@ export function registerChrome(
 		patchMenus();
 		const ui = startCtx.ui;
 		ui.setWorkingVisible(false);
+		const usage = contextUsage(startCtx);
 		ui.setHeader((tui, theme) => {
 			renders.add(tui);
 			const header = {
@@ -527,7 +520,7 @@ export function registerChrome(
 							cwd: startCtx.cwd,
 							home: homedir(),
 							working: readHeader(),
-							usage: startCtx.getContextUsage(),
+							usage: usage(),
 						},
 						width,
 					),
@@ -597,7 +590,11 @@ export function registerChrome(
 		liveTokens = 0;
 		step("Waiting for response…");
 		turnStart = stepStart;
-		tick();
+		if (ctx)
+			stopTick ??= animate(() => {
+				frame += 1;
+				requestRender();
+			});
 	});
 	pi.on("message_update", async (event) => {
 		const update = event.assistantMessageEvent;
@@ -625,6 +622,8 @@ export function registerChrome(
 	});
 	pi.on("agent_end", async () => {
 		working = false;
+		stopTick?.();
+		stopTick = undefined;
 		running.clear();
 		tool = undefined;
 		requestRender();
@@ -642,6 +641,18 @@ export function registerChrome(
 		ctx?.ui.setWorkingMessage();
 		ctx = undefined;
 	});
+}
+
+function contextUsage(ctx: ExtensionContext) {
+	let key: unknown[] | undefined;
+	let usage: ReturnType<ExtensionContext["getContextUsage"]>;
+	return () => {
+		const next = [ctx.sessionManager.getLeafId(), ctx.model];
+		if (key?.every((part, i) => part === next[i])) return usage;
+		key = next;
+		usage = ctx.getContextUsage();
+		return usage;
+	};
 }
 
 function userHistory(

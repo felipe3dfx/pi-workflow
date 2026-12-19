@@ -1106,6 +1106,7 @@ function loadExtension({
 				sessionManager: {
 					getBranch: () => branch,
 					getEntries: () => [],
+					getLeafId: () => null,
 					...session,
 				},
 			});
@@ -1127,9 +1128,7 @@ function loadExtension({
 		ui,
 		fire,
 		command,
-		busy: (value) => {
-			idle = !value;
-		},
+		busy: (value) => (idle = !value),
 		installLegacy: () => {
 			legacy = true;
 		},

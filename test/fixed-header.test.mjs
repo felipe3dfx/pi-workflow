@@ -146,7 +146,11 @@ function startChrome() {
 		mode: "tui",
 		cwd: "/tmp",
 		getContextUsage: () => undefined,
-		sessionManager: { buildContextEntries: () => [], getEntries: () => [] },
+		sessionManager: {
+			buildContextEntries: () => [],
+			getEntries: () => [],
+			getLeafId: () => null,
+		},
 		ui: {
 			theme,
 			setWorkingVisible() {},

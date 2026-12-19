@@ -4,6 +4,7 @@ import type { Theme, ThemeColor } from "@earendil-works/pi-coding-agent";
 import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 
 import type { ChildRecord } from "./child-sessions.ts";
+import type { Schedule } from "./clock.ts";
 import type { TaskState } from "./todo-list.ts";
 
 const THEME_KEY = Symbol.for("@earendil-works/pi-coding-agent:theme");
@@ -39,6 +40,32 @@ export function narrowScreen() {
 
 export const spinnerMs = 133;
 export const workingFrames = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧"];
+
+const clocks = new WeakMap<Schedule, (frame: () => void) => () => void>();
+
+export function spinnerClock(schedule: Schedule) {
+	const known = clocks.get(schedule);
+	if (known) return known;
+	const frames = new Set<() => void>();
+	let cancel: (() => void) | undefined;
+	const tick = () => {
+		cancel = schedule(tick, spinnerMs);
+		for (const frame of frames) frame();
+	};
+	const subscribe = (frame: () => void) => {
+		const entry = () => frame();
+		frames.add(entry);
+		cancel ??= schedule(tick, spinnerMs);
+		return () => {
+			frames.delete(entry);
+			if (frames.size > 0) return;
+			cancel?.();
+			cancel = undefined;
+		};
+	};
+	clocks.set(schedule, subscribe);
+	return subscribe;
+}
 
 export function initializedTheme() {
 	return (globalThis as Record<symbol, Theme | undefined>)[THEME_KEY];
