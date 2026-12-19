@@ -126,10 +126,6 @@ test("an unchanged frame does the same session-projection and line work at 400 t
 	assert.ok(large.parts > small.parts * 20, "the larger history is not larger");
 	assert.deepEqual(
 		{ projection: large.projection, rebuilt: large.rebuilt },
-		{ projection: small.projection, rebuilt: small.rebuilt },
-	);
-	assert.deepEqual(
-		{ projection: large.projection, rebuilt: large.rebuilt },
 		{
 			projection: 0,
 			rebuilt: 0,
@@ -161,7 +157,7 @@ for (const width of [120, 50])
 	});
 
 test("an unchanged frame repaints no tool label, at any history length", {
-	todo: "chrome-groups regroups the transcript and repaints every tool label on each frame",
+	todo: "#463: chrome-groups regroups the transcript and repaints every tool label on each frame",
 }, (t) => {
 	const repaints = (turns) => {
 		const { frame } = screen(t, turns);

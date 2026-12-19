@@ -179,7 +179,7 @@ interface Capture {
 	created: boolean;
 	journal?: AuditFile;
 	streaming?: boolean;
-	resting?: () => void;
+	idleClose?: () => void;
 	pending: Pending[];
 	size: number;
 	written: number;
@@ -479,8 +479,9 @@ export function createChildAudit(options: {
 					: `Audit capture failed: ${errorMessage(error)}.`,
 			);
 		} finally {
-			if (!record.streaming || record.fenced || record.cause) void shut(record);
-			else rest(record);
+			if (!record.streaming || record.fenced || record.cause)
+				void closeJournal(record);
+			else closeJournalWhenIdle(record);
 		}
 		if (record.fenced) return;
 		for (const item of record.pending) {
@@ -673,17 +674,17 @@ export function createChildAudit(options: {
 		}
 	}
 
-	function rest(record: Capture) {
-		record.resting?.();
-		record.resting = timer(() => {
-			record.resting = undefined;
-			if (!record.draining) void shut(record);
+	function closeJournalWhenIdle(record: Capture) {
+		record.idleClose?.();
+		record.idleClose = timer(() => {
+			record.idleClose = undefined;
+			if (!record.draining) void closeJournal(record);
 		}, limits.linger);
 	}
 
-	async function shut(record: Capture) {
-		record.resting?.();
-		record.resting = undefined;
+	async function closeJournal(record: Capture) {
+		record.idleClose?.();
+		record.idleClose = undefined;
 		const file = record.journal;
 		record.journal = undefined;
 		await file?.close().catch(() => {});
@@ -749,7 +750,7 @@ export function createChildAudit(options: {
 	}
 
 	async function mark(record: Capture) {
-		await shut(record);
+		await closeJournal(record);
 		if (!record.created) {
 			record.marker = "failed";
 			return;
@@ -799,7 +800,7 @@ export function createChildAudit(options: {
 			...(record.verdict === undefined ? {} : { verdict: record.verdict }),
 			...(record.context === undefined ? {} : { context: record.context }),
 		};
-		record.sealing = shut(record)
+		record.sealing = closeJournal(record)
 			.then(() =>
 				record.page.dirty ? flushIndex(record, record.page) : undefined,
 			)

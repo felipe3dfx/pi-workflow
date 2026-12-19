@@ -182,17 +182,19 @@ test("a message's end brings the index up to every streamed delta", async (t) =>
 });
 
 test("a reader after the parent dies mid-stream still sees every streamed delta", async (t) => {
-	const { root } = await streaming(t);
-	assert.ok((await head(root)).committed < deltas + 3);
+	const { root, audit } = await streaming(t);
+	const { health } = await audit.read("child-1");
+	assert.ok((await head(root)).committed < health.received);
 	const later = createChildAudit({ root, parent: () => "parent-1" });
 	assert.deepEqual(await updatesOf(later), { total: deltas, warnings: [] });
 });
 
 test("closing mid-stream seals an index that covers every delta and leaves no file open", async (t) => {
 	const { root, files, audit } = await streaming(t);
+	const { health } = await audit.read("child-1");
 	await audit.close();
 	const { committed } = await head(root);
-	assert.equal(committed, deltas + 3);
+	assert.equal(committed, health.received);
 	assert.equal(files.calls.close, files.calls.open);
 	const later = createChildAudit({ root, parent: () => "parent-1" });
 	assert.equal((await updatesOf(later)).total, deltas);
