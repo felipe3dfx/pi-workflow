@@ -868,6 +868,7 @@ test("the bash tool runs with the session's shell command prefix, not the settin
 	await writeFile(
 		settingsFile,
 		JSON.stringify({ shellCommandPrefix: "echo FROM_FILE" }),
+		{ flag: "wx" },
 	);
 	t.after(() => rm(settingsFile, { force: true }));
 	await withWorkspace(async (cwd) => {

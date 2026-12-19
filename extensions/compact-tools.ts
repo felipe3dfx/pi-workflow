@@ -197,18 +197,15 @@ function compact<
 	TState,
 >(
 	name: string,
-	create: (
-		cwd: string,
-		ctx?: ExtensionContext,
-	) => ToolDefinition<TParams, TDetails, TState>,
+	create: (cwd: string) => ToolDefinition<TParams, TDetails, TState>,
 	session: ExtensionContext,
 ): ToolDefinition<TParams, TDetails, TState> {
-	const builtIn = create(session.cwd, session);
+	const builtIn = create(session.cwd);
 	return {
 		...builtIn,
 		renderShell: "self",
 		execute: (toolCallId, params, signal, onUpdate, ctx) =>
-			create(ctx.cwd, ctx).execute(toolCallId, params, signal, onUpdate, ctx),
+			create(ctx.cwd).execute(toolCallId, params, signal, onUpdate, ctx),
 		renderCall(args, theme, context) {
 			if (!seated("compact-rendering", "message-stream")) {
 				return builtIn.renderCall?.(args, theme, context) ?? hidden;
@@ -409,14 +406,11 @@ export function compactToolRenderers(
 export function syncCompactTools(pi: ExtensionAPI, ctx?: ExtensionContext) {
 	if (!ctx?.cwd) return;
 	const on = seated("compact-rendering", "message-stream");
-	const register = (
-		name: string,
-		create: (cwd: string, ctx?: ExtensionContext) => object,
-	) => {
+	const register = (name: string, create: (cwd: string) => object) => {
 		const tool = (
 			on
 				? compact(name, create as Parameters<typeof compact>[1], ctx)
-				: create(ctx.cwd, ctx)
+				: create(ctx.cwd)
 		) as Parameters<ExtensionAPI["registerTool"]>[0];
 		pi.registerTool(tool);
 	};

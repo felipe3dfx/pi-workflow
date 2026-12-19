@@ -19,5 +19,5 @@ test("the quality gate runs the tests through npm test", () => {
 	const { scripts } = JSON.parse(
 		readFileSync(new URL("../package.json", import.meta.url), "utf8"),
 	);
-	assert.match(scripts.check, /&& npm test &&/);
+	assert.match(scripts.check, /(?:^|&&\s*)npm test(?:\s*&&|$)/);
 });

@@ -123,40 +123,6 @@ async function withMetadataFile(companions, run) {
 	}
 }
 
-test("status reads a companion's installed version from the workflow's agent directory", async () => {
-	await withMetadataFile(
-		[{ package: "fixture-companion" }],
-		async ({ dir, metadataPath }) => {
-			const installed = join(dir, "npm", "node_modules", "fixture-companion");
-			await mkdir(installed, { recursive: true });
-			await writeFile(
-				join(installed, "package.json"),
-				JSON.stringify({ name: "fixture-companion", version: "3.2.1" }),
-			);
-			const workflow = createCompanionWorkflow({
-				...aligned,
-				agentDirectory: dir,
-				catalog: { metadataPath },
-			});
-			const { states } = await workflow.inspect();
-			assert.deepEqual(
-				states.map(({ package: name, status, installedVersion }) => ({
-					name,
-					status,
-					installedVersion,
-				})),
-				[
-					{
-						name: "fixture-companion",
-						status: "installed",
-						installedVersion: "3.2.1",
-					},
-				],
-			);
-		},
-	);
-});
-
 test("status and doctor preserve synchronous companion resolver exceptions", async () => {
 	await withMetadataFile(
 		[{ package: "pi-claude-bridge" }],

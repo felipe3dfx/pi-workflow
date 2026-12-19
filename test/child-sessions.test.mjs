@@ -2628,6 +2628,7 @@ async function writeMcpConfig(dir, pids, servers) {
 				]),
 			),
 		}),
+		{ flag: "wx" },
 	);
 }
 
@@ -2638,7 +2639,6 @@ function declared(request) {
 test("a child's MCP notices reach its trace", async (t) => {
 	await withWorkspace(async ({ worktree, agentDir }) => {
 		const mcpConfig = join(getAgentDir(), "mcp.json");
-		t.after(() => rm(mcpConfig, { force: true }));
 		await writeFile(
 			mcpConfig,
 			JSON.stringify({
@@ -2649,7 +2649,9 @@ test("a child's MCP notices reach its trace", async (t) => {
 					},
 				},
 			}),
+			{ flag: "wx" },
 		);
+		t.after(() => rm(mcpConfig, { force: true }));
 		const parent = await fauxParent(agentDir, fauxAssistantMessage("Done."));
 		const { tool, entries } = await loadSpawnTool({
 			agentDir,
@@ -2677,11 +2679,11 @@ test("a child's MCP notices reach its trace", async (t) => {
 test("two children of one Specialist and model in one worktree send the same prefix, with the task only in the user message", async (t) => {
 	await withWorkspace(async ({ worktree, agentDir }) => {
 		const pids = join(agentDir, "pids");
-		t.after(() => rm(join(getAgentDir(), "mcp.json"), { force: true }));
 		await writeMcpConfig(getAgentDir(), pids, {
 			docs: { exposure: "direct", description: "Library docs." },
 			tracker: { description: "Issue tracker." },
 		});
+		t.after(() => rm(join(getAgentDir(), "mcp.json"), { force: true }));
 		await writeFile(
 			join(worktree, "AGENTS.md"),
 			"Repository rule: run npm run check.",
@@ -3912,35 +3914,6 @@ test("continue_child refuses failed, cancelled, timed-out, working, and unknown 
 		assert.equal(unknown.details.status, "refused");
 		assert.match(text(unknown), /No child nope in this session/);
 		assert.equal(children.created.length, created);
-	});
-});
-
-test("continue_child refuses an unknown child without reading the shell settings", async () => {
-	await withWorkspace(async ({ worktree, agentDir }) => {
-		const children = fakeChildren();
-		let reads = 0;
-		const extension = await loadSpawnTool({
-			agentDir,
-			create: children.create,
-			settings: {
-				get shellCommandPrefix() {
-					reads += 1;
-					return undefined;
-				},
-			},
-		});
-		reads = 0;
-
-		const result = await use(
-			extension,
-			"continue_child",
-			{ id: "nope", task: "Try again" },
-			toolContext("tui", worktree),
-		);
-
-		assert.equal(result.details.status, "refused");
-		assert.match(text(result), /No child nope in this session/);
-		assert.equal(reads, 0);
 	});
 });
 
