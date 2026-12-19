@@ -10,6 +10,7 @@ import {
 	contextReading,
 	shutdownDeadline,
 } from "./child-handle.ts";
+import { snapshot } from "./child-audit-snapshot.ts";
 import { errorMessage } from "./error-message.ts";
 
 export interface AuditIdentity {
@@ -176,6 +177,9 @@ interface Capture {
 	identity: AuditIdentity;
 	path?: string;
 	created: boolean;
+	journal?: AuditFile;
+	streaming?: boolean;
+	resting?: () => void;
 	pending: Pending[];
 	size: number;
 	written: number;
@@ -230,6 +234,7 @@ const defaultLimits = {
 	cacheEntries: 512,
 	catalog: 32,
 	drain: shutdownDeadline,
+	linger: 1000,
 };
 
 const version = 1;
@@ -431,7 +436,7 @@ export function createChildAudit(options: {
 	}
 
 	async function drain(record: Capture) {
-		let file: AuditFile | undefined;
+		let file = record.journal;
 		try {
 			while (record.pending.length > 0) {
 				const item = record.pending[0];
@@ -448,6 +453,7 @@ export function createChildAudit(options: {
 						record.created ? "a" : "wx",
 						0o600,
 					);
+					record.journal = file;
 					record.created = true;
 				}
 				const start = record.size;
@@ -455,6 +461,8 @@ export function createChildAudit(options: {
 				if (record.fenced) return;
 				record.pending.shift();
 				release(record, item);
+				record.streaming =
+					(item.value as { phase?: unknown }).phase === "update";
 				await commit(record, item.ordinal, start);
 				if (record.fenced) return;
 			}
@@ -471,7 +479,8 @@ export function createChildAudit(options: {
 					: `Audit capture failed: ${errorMessage(error)}.`,
 			);
 		} finally {
-			void file?.close().catch(() => {});
+			if (!record.streaming || record.fenced || record.cause) void shut(record);
+			else rest(record);
 		}
 		if (record.fenced) return;
 		for (const item of record.pending) {
@@ -664,6 +673,22 @@ export function createChildAudit(options: {
 		}
 	}
 
+	function rest(record: Capture) {
+		record.resting?.();
+		record.resting = timer(() => {
+			record.resting = undefined;
+			if (!record.draining) void shut(record);
+		}, limits.linger);
+	}
+
+	async function shut(record: Capture) {
+		record.resting?.();
+		record.resting = undefined;
+		const file = record.journal;
+		record.journal = undefined;
+		await file?.close().catch(() => {});
+	}
+
 	async function commit(record: Capture, ordinal: number, start: number) {
 		record.written += 1;
 		record.committed = ordinal + 1;
@@ -676,7 +701,8 @@ export function createChildAudit(options: {
 		if (previous !== record.page && previous.dirty) {
 			await flushIndex(record, previous);
 		}
-		if (ordinal - n * size === size - 1 || record.pending.length === 0) {
+		const idle = record.pending.length === 0 && !record.streaming;
+		if (ordinal - n * size === size - 1 || idle) {
 			await flushIndex(record, record.page);
 		}
 	}
@@ -723,6 +749,7 @@ export function createChildAudit(options: {
 	}
 
 	async function mark(record: Capture) {
+		await shut(record);
 		if (!record.created) {
 			record.marker = "failed";
 			return;
@@ -764,16 +791,19 @@ export function createChildAudit(options: {
 		if (!record.path || !record.created || record.fenced || record.sealed)
 			return;
 		record.sealed = true;
-		record.sealing = appendMarker(record, {
-			close: {
-				committed: record.committed,
-				written: record.written,
-				complete: !record.cause && record.written === record.admitted,
-				...(record.state === undefined ? {} : { state: record.state }),
-				...(record.verdict === undefined ? {} : { verdict: record.verdict }),
-				...(record.context === undefined ? {} : { context: record.context }),
-			},
-		});
+		const close = {
+			committed: record.committed,
+			written: record.written,
+			complete: !record.cause && record.written === record.admitted,
+			...(record.state === undefined ? {} : { state: record.state }),
+			...(record.verdict === undefined ? {} : { verdict: record.verdict }),
+			...(record.context === undefined ? {} : { context: record.context }),
+		};
+		record.sealing = shut(record)
+			.then(() =>
+				record.page.dirty ? flushIndex(record, record.page) : undefined,
+			)
+			.then(() => appendMarker(record, { close }));
 		await record.sealing;
 	}
 
@@ -2327,66 +2357,6 @@ type ToolEvent = Extract<
 >;
 
 type Content = string | readonly { type: string; text?: string }[];
-
-// Copies synchronously inside Pi's callback because Pi keeps mutating streamed objects after delivery; this single traversal is the unavoidable capture cost.
-function snapshot(value: unknown, bound: number) {
-	let bytes = 0;
-	const ancestors = new Set<object>();
-	function copy(value: unknown): unknown {
-		if (bytes > bound) return undefined;
-		if (typeof value === "string") {
-			bytes += 2 * value.length;
-			return value;
-		}
-		if (
-			value === undefined ||
-			typeof value === "function" ||
-			typeof value === "symbol"
-		) {
-			return undefined;
-		}
-		bytes += 8;
-		if (value === null || typeof value !== "object") {
-			if (typeof value === "bigint") {
-				throw new TypeError("a BigInt cannot be recorded");
-			}
-			return typeof value === "number" && !Number.isFinite(value)
-				? null
-				: value;
-		}
-		const json = (value as { toJSON?: () => unknown }).toJSON;
-		if (typeof json === "function") return copy(json.call(value));
-		if (ancestors.has(value)) {
-			throw new TypeError("a circular structure cannot be recorded");
-		}
-		ancestors.add(value);
-		bytes += 8;
-		let copied: unknown;
-		if (Array.isArray(value)) {
-			const items: unknown[] = [];
-			for (let index = 0; index < value.length && bytes <= bound; index++) {
-				bytes += 8;
-				const kept = copy(value[index]);
-				items.push(kept === undefined ? null : kept);
-			}
-			copied = items;
-		} else {
-			const fields: Record<string, unknown> = {};
-			for (const key in value) {
-				if (bytes > bound) break;
-				if (!Object.hasOwn(value, key)) continue;
-				bytes += 2 * key.length + 8;
-				const kept = copy((value as Record<string, unknown>)[key]);
-				if (kept !== undefined) fields[key] = kept;
-			}
-			copied = fields;
-		}
-		ancestors.delete(value);
-		return copied;
-	}
-	const copied = copy(value);
-	return { value: copied, bytes };
-}
 
 type Piece = { text: string; field?: string };
 
