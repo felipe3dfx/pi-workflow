@@ -254,8 +254,14 @@ function compact<
 // Painted on every render, never cached at call time, so an existing row
 // follows the density of the width it is drawn at after a resize (NS-02).
 function live(paint: () => string): Component {
+	let last: { width: number; text: string; lines: string[] } | undefined;
 	return {
-		render: steady((width) => new TruncatedText(paint()).render(width)),
+		render(width) {
+			const text = paint();
+			if (last?.width !== width || last.text !== text)
+				last = { width, text, lines: new TruncatedText(text).render(width) };
+			return last.lines;
+		},
 		invalidate() {},
 	};
 }

@@ -3,6 +3,11 @@ import assert from "node:assert/strict";
 import { Spacer, TruncatedText } from "@earendil-works/pi-tui";
 
 import { registerChrome } from "../extensions/chrome.ts";
+import {
+	theme as activeTheme,
+	spinnerMs,
+} from "../extensions/visual-language.ts";
+import { at1155 } from "./support/chrome-groups.mjs";
 import { densityTerminal } from "./support/density-terminal.mjs";
 import { transcript } from "./support/transcript.mjs";
 
@@ -156,9 +161,26 @@ for (const width of [120, 50])
 		assert.deepEqual(rebuilt(first, second), []);
 	});
 
-test("an unchanged frame repaints no tool label, at any history length", {
-	todo: "#463: chrome-groups regroups the transcript and repaints every tool label on each frame",
-}, (t) => {
+test("an unchanged frame at 400 turns, however long after the last, paints no group label and keeps the transcript layout", (t) => {
+	t.mock.timers.enable({ apis: ["Date"], now: at1155 });
+	const { container } = transcript(t, 400);
+	container.render(120);
+	container.render(120);
+	const layout = container.childLines;
+	t.mock.timers.tick(spinnerMs * 3);
+	const bold = t.mock.method(activeTheme(), "bold");
+	container.render(120);
+	const framed = bold.mock.callCount();
+	for (const child of container.children) child.render(120);
+	const children = bold.mock.callCount() - framed;
+	assert.ok(children > 0, "no child paints bold text");
+	assert.deepEqual(
+		{ labels: framed - children, layout: container.childLines === layout },
+		{ labels: 0, layout: true },
+	);
+});
+
+test("an unchanged frame repaints no tool label, at any history length", (t) => {
 	const repaints = (turns) => {
 		const { frame } = screen(t, turns);
 		frame(120);
