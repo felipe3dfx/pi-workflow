@@ -865,6 +865,7 @@ test("turning compact rendering off registers the seven tools with the session c
 
 test("the bash tool runs with the session's shell command prefix, not the settings file's", async (t) => {
 	const settingsFile = join(process.env.PI_CODING_AGENT_DIR, "settings.json");
+	assert.ok(settingsFile.startsWith(tmpdir()));
 	await writeFile(
 		settingsFile,
 		JSON.stringify({ shellCommandPrefix: "echo FROM_FILE" }),

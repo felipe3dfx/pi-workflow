@@ -2638,6 +2638,7 @@ function declared(request) {
 
 test("a child's MCP notices reach its trace", async (t) => {
 	await withWorkspace(async ({ worktree, agentDir }) => {
+		assert.ok(getAgentDir().startsWith(tmpdir()));
 		const mcpConfig = join(getAgentDir(), "mcp.json");
 		await writeFile(
 			mcpConfig,
@@ -2678,6 +2679,7 @@ test("a child's MCP notices reach its trace", async (t) => {
 
 test("two children of one Specialist and model in one worktree send the same prefix, with the task only in the user message", async (t) => {
 	await withWorkspace(async ({ worktree, agentDir }) => {
+		assert.ok(getAgentDir().startsWith(tmpdir()));
 		const pids = join(agentDir, "pids");
 		await writeMcpConfig(getAgentDir(), pids, {
 			docs: { exposure: "direct", description: "Library docs." },
