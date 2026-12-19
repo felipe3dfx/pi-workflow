@@ -60,7 +60,7 @@ import {
 	userEntry,
 } from "./support/fake-children.mjs";
 import {
-	installedPackagePath,
+	installedCompanion,
 	spawnedTools,
 	workerTools,
 } from "./support/child-session.mjs";
@@ -97,11 +97,8 @@ async function officialManifest(installed) {
 }
 
 test("the installed Claude Bridge npm package resolves to its declared official extension", async (t) => {
-	const installed = installedPackagePath(getAgentDir(), "npm:pi-claude-bridge");
-	if (!installed) {
-		t.skip("pi-claude-bridge is not installed in the Pi agent directory");
-		return;
-	}
+	const installed = installedCompanion(t, "pi-claude-bridge");
+	if (!installed) return;
 	await withWorkspace(async ({ worktree, agentDir, dir }) => {
 		const source = join(agentDir, "npm", "node_modules", "pi-claude-bridge");
 		await mkdir(join(agentDir, "npm", "node_modules"), { recursive: true });
@@ -120,15 +117,8 @@ test("the installed Claude Bridge npm package resolves to its declared official 
 });
 
 test("Claude Bridge discovery maps an installed package to git-shaped and local source identities (fixtures only)", async (t) => {
-	const sourceAgentDir = getAgentDir();
-	const installed = installedPackagePath(
-		sourceAgentDir,
-		"npm:pi-claude-bridge",
-	);
-	if (!installed) {
-		t.skip("pi-claude-bridge is not installed in the Pi agent directory");
-		return;
-	}
+	const installed = installedCompanion(t, "pi-claude-bridge");
+	if (!installed) return;
 	for (const kind of ["git-shaped-fixture", "local"]) {
 		await withWorkspace(async ({ worktree, agentDir }) => {
 			let source;
@@ -161,11 +151,8 @@ test("Claude Bridge discovery maps an installed package to git-shaped and local 
 });
 
 test("Pi's public autoload:false resource metadata selects the Bridge runtime and companion package root", async (t) => {
-	const installed = installedPackagePath(getAgentDir(), "npm:pi-claude-bridge");
-	if (!installed) {
-		t.skip("pi-claude-bridge is not installed in the Pi agent directory");
-		return;
-	}
+	const installed = installedCompanion(t, "pi-claude-bridge");
+	if (!installed) return;
 	await withWorkspace(async ({ worktree, agentDir }) => {
 		const userNodeModules = join(agentDir, "npm", "node_modules");
 		await mkdir(userNodeModules, { recursive: true });
@@ -396,11 +383,8 @@ test("Bridge inventory follows Pi's public resolution across project delta and s
 });
 
 test("an autoload:false Bridge resource filter blocks runtime loading but not the installed companion", async (t) => {
-	const installed = installedPackagePath(getAgentDir(), "npm:pi-claude-bridge");
-	if (!installed) {
-		t.skip("pi-claude-bridge is not installed in the Pi agent directory");
-		return;
-	}
+	const installed = installedCompanion(t, "pi-claude-bridge");
+	if (!installed) return;
 	await withWorkspace(async ({ worktree, agentDir }) => {
 		await mkdir(join(agentDir, "npm", "node_modules"), { recursive: true });
 		await symlink(
@@ -522,11 +506,8 @@ test("an unavailable configured package version is not installed or replaced by 
 });
 
 test("an untrusted project package cannot shadow the configured user Bridge package", async (t) => {
-	const installed = installedPackagePath(getAgentDir(), "npm:pi-claude-bridge");
-	if (!installed) {
-		t.skip("pi-claude-bridge is not installed in the Pi agent directory");
-		return;
-	}
+	const installed = installedCompanion(t, "pi-claude-bridge");
+	if (!installed) return;
 	await withWorkspace(async ({ worktree, agentDir }) => {
 		const userPackage = join(
 			agentDir,
@@ -559,11 +540,8 @@ test("an untrusted project package cannot shadow the configured user Bridge pack
 });
 
 test("a missing trusted project source shadows a valid user Bridge source", async (t) => {
-	const installed = installedPackagePath(getAgentDir(), "npm:pi-claude-bridge");
-	if (!installed) {
-		t.skip("pi-claude-bridge is not installed in the Pi agent directory");
-		return;
-	}
+	const installed = installedCompanion(t, "pi-claude-bridge");
+	if (!installed) return;
 	await withWorkspace(async ({ worktree, agentDir }) => {
 		await mkdir(join(agentDir, "npm", "node_modules"), { recursive: true });
 		await symlink(
@@ -592,11 +570,8 @@ test("a missing trusted project source shadows a valid user Bridge source", asyn
 });
 
 test("an unrelated configured local index.ts package does not block Bridge resolution", async (t) => {
-	const installed = installedPackagePath(getAgentDir(), "npm:pi-claude-bridge");
-	if (!installed) {
-		t.skip("pi-claude-bridge is not installed in the Pi agent directory");
-		return;
-	}
+	const installed = installedCompanion(t, "pi-claude-bridge");
+	if (!installed) return;
 	await withWorkspace(async ({ worktree, agentDir }) => {
 		const source = join(agentDir, "npm", "node_modules", "pi-claude-bridge");
 		const unrelated = join(worktree, "local-extension");
@@ -633,11 +608,8 @@ test("a configured missing Bridge package uses a no-install policy", async () =>
 });
 
 test("an official manifest pointing outside its package is rejected as an invalid resource", async (t) => {
-	const installed = installedPackagePath(getAgentDir(), "npm:pi-claude-bridge");
-	if (!installed) {
-		t.skip("pi-claude-bridge is not installed in the Pi agent directory");
-		return;
-	}
+	const installed = installedCompanion(t, "pi-claude-bridge");
+	if (!installed) return;
 	await withWorkspace(async ({ worktree, agentDir }) => {
 		const root = join(agentDir, "npm", "node_modules", "pi-claude-bridge");
 		await mkdir(root, { recursive: true });
@@ -660,11 +632,8 @@ test("an official manifest pointing outside its package is rejected as an invali
 });
 
 test("a configured but missing extension file fails visibly without fallback", async (t) => {
-	const installed = installedPackagePath(getAgentDir(), "npm:pi-claude-bridge");
-	if (!installed) {
-		t.skip("pi-claude-bridge is not installed in the Pi agent directory");
-		return;
-	}
+	const installed = installedCompanion(t, "pi-claude-bridge");
+	if (!installed) return;
 	await withWorkspace(async ({ worktree, agentDir }) => {
 		const root = join(agentDir, "npm", "node_modules", "pi-claude-bridge");
 		await mkdir(root, { recursive: true });
@@ -683,11 +652,8 @@ test("a configured but missing extension file fails visibly without fallback", a
 });
 
 test("an official package source with a mismatched package identity is rejected", async (t) => {
-	const installed = installedPackagePath(getAgentDir(), "npm:pi-claude-bridge");
-	if (!installed) {
-		t.skip("pi-claude-bridge is not installed in the Pi agent directory");
-		return;
-	}
+	const installed = installedCompanion(t, "pi-claude-bridge");
+	if (!installed) return;
 	await withWorkspace(async ({ worktree, agentDir }) => {
 		const root = join(agentDir, "npm", "node_modules", "pi-claude-bridge");
 		await mkdir(root, { recursive: true });
@@ -711,11 +677,8 @@ test("an official package source with a mismatched package identity is rejected"
 });
 
 test("parent project resolution ignores a poisoned child cwd and unrelated child resource", async (t) => {
-	const installed = installedPackagePath(getAgentDir(), "npm:pi-claude-bridge");
-	if (!installed) {
-		t.skip("pi-claude-bridge is not installed in the Pi agent directory");
-		return;
-	}
+	const installed = installedCompanion(t, "pi-claude-bridge");
+	if (!installed) return;
 	await withWorkspace(async ({ worktree, agentDir }) => {
 		const parentCwd = join(worktree, "parent");
 		const childCwd = join(worktree, "child");
@@ -749,11 +712,8 @@ test("parent project resolution ignores a poisoned child cwd and unrelated child
 });
 
 test("duplicate configured Bridge sources at the same effective scope and root are not ambiguous", async (t) => {
-	const installed = installedPackagePath(getAgentDir(), "npm:pi-claude-bridge");
-	if (!installed) {
-		t.skip("pi-claude-bridge is not installed in the Pi agent directory");
-		return;
-	}
+	const installed = installedCompanion(t, "pi-claude-bridge");
+	if (!installed) return;
 	await withWorkspace(async ({ worktree, agentDir }) => {
 		await mkdir(join(agentDir, "npm", "node_modules"), { recursive: true });
 		await symlink(
@@ -780,11 +740,8 @@ test("duplicate configured Bridge sources at the same effective scope and root a
 });
 
 test("two effective official resources are rejected as ambiguous", async (t) => {
-	const installed = installedPackagePath(getAgentDir(), "npm:pi-claude-bridge");
-	if (!installed) {
-		t.skip("pi-claude-bridge is not installed in the Pi agent directory");
-		return;
-	}
+	const installed = installedCompanion(t, "pi-claude-bridge");
+	if (!installed) return;
 	await withWorkspace(async ({ worktree, agentDir }) => {
 		const userPackage = join(
 			agentDir,
@@ -813,11 +770,8 @@ test("two effective official resources are rejected as ambiguous", async (t) => 
 });
 
 test("a trusted project Bridge package wins before a malformed shadowed user package is validated", async (t) => {
-	const installed = installedPackagePath(getAgentDir(), "npm:pi-claude-bridge");
-	if (!installed) {
-		t.skip("pi-claude-bridge is not installed in the Pi agent directory");
-		return;
-	}
+	const installed = installedCompanion(t, "pi-claude-bridge");
+	if (!installed) return;
 	await withWorkspace(async ({ worktree, agentDir }) => {
 		const userPackage = join(
 			agentDir,
@@ -861,11 +815,8 @@ test("a trusted project Bridge package wins before a malformed shadowed user pac
 });
 
 test("a filtered trusted project source does not validate its shadowed malformed user package", async (t) => {
-	const installed = installedPackagePath(getAgentDir(), "npm:pi-claude-bridge");
-	if (!installed) {
-		t.skip("pi-claude-bridge is not installed in the Pi agent directory");
-		return;
-	}
+	const installed = installedCompanion(t, "pi-claude-bridge");
+	if (!installed) return;
 	await withWorkspace(async ({ worktree, agentDir }) => {
 		const userPackage = join(
 			agentDir,
@@ -909,11 +860,8 @@ test("a filtered trusted project source does not validate its shadowed malformed
 });
 
 test("Claude Bridge discovery follows parent trust and project package filters", async (t) => {
-	const installed = installedPackagePath(getAgentDir(), "npm:pi-claude-bridge");
-	if (!installed) {
-		t.skip("pi-claude-bridge is not installed in the Pi agent directory");
-		return;
-	}
+	const installed = installedCompanion(t, "pi-claude-bridge");
+	if (!installed) return;
 	await withWorkspace(async ({ worktree, agentDir }) => {
 		const userPackage = join(
 			agentDir,
@@ -1006,11 +954,9 @@ async function withWorkspace(run) {
 		await mkdir(worktree);
 		await mkdir(agentDir);
 		execFileSync("git", ["init", "--quiet"], { cwd: worktree });
-		process.env.PI_CODING_AGENT_DIR = agentDir;
 		process.env.npm_config_prefix = join(dir, "global");
 		return await run({ worktree, agentDir, dir });
 	} finally {
-		delete process.env.PI_CODING_AGENT_DIR;
 		delete process.env.npm_config_prefix;
 		await rm(dir, { recursive: true, force: true });
 	}
@@ -1026,6 +972,7 @@ function loadExtension({
 	refresh,
 	branch = [],
 	session = {},
+	settings = {},
 }) {
 	const handlers = new Map();
 	const tools = [];
@@ -1068,6 +1015,7 @@ function loadExtension({
 			registerMessageRenderer() {},
 			registerToolRenderer() {},
 			getActiveTools: () => [],
+			getSettings: () => settings,
 			registerTool: (tool) => tools.push(tool),
 			sendMessage: (message, options) => {
 				messages.push({ message, options });
@@ -2157,6 +2105,7 @@ test("children parked at a reload that no runtime adopts are stopped at the adop
 					getSessionFile: () => "/sessions/parent.jsonl",
 				},
 				create: createRpcChildSession({
+					agentDirectory: agentDir,
 					command: [process.execPath, fakePi],
 					sessionRoot: sessions,
 					schedule: clock.schedule,
@@ -2619,47 +2568,42 @@ test("a child never receives the advisor tool, even while the parent offers it",
 	});
 });
 
-test("the child runtime runs a trusted project's shell prefix in the child's bash", async () => {
+test("the child's bash runs the parent session's shell prefix, not the settings file's", async () => {
 	await withWorkspace(async ({ worktree, agentDir }) => {
 		await mkdir(join(worktree, ".pi"));
 		await writeFile(
 			join(worktree, ".pi", "settings.json"),
-			JSON.stringify({ shellCommandPrefix: "PI_WORKFLOW_PREFIX=project" }),
+			JSON.stringify({ shellCommandPrefix: "PI_WORKFLOW_PREFIX=file" }),
 		);
-		const echo = () =>
+		const parent = await fauxParent(agentDir, [
 			fauxAssistantMessage(
 				fauxToolCall("bash", { command: 'echo "[$PI_WORKFLOW_PREFIX]"' }),
 				{ stopReason: "toolUse" },
-			);
-		const parent = await fauxParent(agentDir, [
-			echo(),
-			fauxAssistantMessage("Trusted."),
-			echo(),
-			fauxAssistantMessage("Untrusted."),
+			),
+			fauxAssistantMessage("Done."),
 		]);
 		const { tool } = await loadSpawnTool({
 			agentDir,
 			create: runtimeChild(parent.runtime),
+			settings: { shellCommandPrefix: "PI_WORKFLOW_PREFIX=session" },
 		});
 
-		for (const trusted of [true, false]) {
-			const result = await spawn(
-				tool,
-				{ role: "worker", task: "Echo the prefix" },
-				{
-					...toolContext("print", worktree),
-					...parent.context,
-					isProjectTrusted: () => trusted,
-				},
-			);
-			assert.equal(result.details.status, "completed", text(result));
-		}
+		const result = await spawn(
+			tool,
+			{ role: "worker", task: "Echo the prefix" },
+			{
+				...toolContext("print", worktree),
+				...parent.context,
+				isProjectTrusted: () => true,
+			},
+		);
+		assert.equal(result.details.status, "completed", text(result));
 
 		const outputs = parent.requests
 			.flatMap((request) => request.messages)
 			.filter((message) => message.role === "toolResult")
 			.map((message) => message.content.map((part) => part.text).join(""));
-		assert.deepEqual(outputs, ["[project]\n", "[]\n"]);
+		assert.deepEqual(outputs, ["[session]\n"]);
 	});
 });
 
@@ -2691,10 +2635,12 @@ function declared(request) {
 	return request.messages[0].toolsAdded.map((added) => added.name);
 }
 
-test("a child's MCP notices reach its trace", async () => {
+test("a child's MCP notices reach its trace", async (t) => {
 	await withWorkspace(async ({ worktree, agentDir }) => {
+		const mcpConfig = join(getAgentDir(), "mcp.json");
+		t.after(() => rm(mcpConfig, { force: true }));
 		await writeFile(
-			join(agentDir, "mcp.json"),
+			mcpConfig,
 			JSON.stringify({
 				mcpServers: {
 					broken: {
@@ -2728,10 +2674,11 @@ test("a child's MCP notices reach its trace", async () => {
 	});
 });
 
-test("two children of one Specialist and model in one worktree send the same prefix, with the task only in the user message", async () => {
+test("two children of one Specialist and model in one worktree send the same prefix, with the task only in the user message", async (t) => {
 	await withWorkspace(async ({ worktree, agentDir }) => {
 		const pids = join(agentDir, "pids");
-		await writeMcpConfig(agentDir, pids, {
+		t.after(() => rm(join(getAgentDir(), "mcp.json"), { force: true }));
+		await writeMcpConfig(getAgentDir(), pids, {
 			docs: { exposure: "direct", description: "Library docs." },
 			tracker: { description: "Issue tracker." },
 		});
@@ -3971,23 +3918,24 @@ test("continue_child refuses failed, cancelled, timed-out, working, and unknown 
 test("continue_child refuses an unknown child without reading the shell settings", async () => {
 	await withWorkspace(async ({ worktree, agentDir }) => {
 		const children = fakeChildren();
+		let reads = 0;
 		const extension = await loadSpawnTool({
 			agentDir,
 			create: children.create,
+			settings: {
+				get shellCommandPrefix() {
+					reads += 1;
+					return undefined;
+				},
+			},
 		});
-		let reads = 0;
+		reads = 0;
 
 		const result = await use(
 			extension,
 			"continue_child",
 			{ id: "nope", task: "Try again" },
-			{
-				...toolContext("tui", worktree),
-				isProjectTrusted: () => {
-					reads += 1;
-					return false;
-				},
-			},
+			toolContext("tui", worktree),
 		);
 
 		assert.equal(result.details.status, "refused");

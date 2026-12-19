@@ -8,10 +8,9 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
 import type { AssistantMessage } from "@earendil-works/pi-ai";
-import {
-	type AgentSessionEvent,
-	getAgentDir,
-	type SessionEntry,
+import type {
+	AgentSessionEvent,
+	SessionEntry,
 } from "@earendil-works/pi-coding-agent";
 
 import type { PendingAuthorization } from "./child-projection.ts";
@@ -114,8 +113,8 @@ async function verifiedPi(cwd: string, env: NodeJS.ProcessEnv) {
 	return { path, version };
 }
 
-function sessionsRoot() {
-	return join(getAgentDir(), "pi-workflow-children");
+function sessionsRoot(agentDirectory: string) {
+	return join(agentDirectory, "pi-workflow-children");
 }
 
 function running(name: string) {
@@ -129,8 +128,8 @@ function running(name: string) {
 	}
 }
 
-export async function pruneChildSessions() {
-	const root = sessionsRoot();
+export async function pruneChildSessions(agentDirectory: string) {
+	const root = sessionsRoot(agentDirectory);
 	const owners = await readdir(root).catch(() => []);
 	await Promise.all(
 		owners
@@ -193,13 +192,13 @@ function reading(data: unknown): ChildContext | undefined {
 	return { ...measured, last: false };
 }
 
-export function createRpcChildSession(
-	options: {
-		command?: string[];
-		sessionRoot?: string;
-		schedule?: Schedule;
-	} = {},
-): ChildSessionFactory {
+export function createRpcChildSession(options: {
+	agentDirectory: string;
+	command?: string[];
+	sessionRoot?: string;
+	schedule?: Schedule;
+}): ChildSessionFactory {
+	const agentDir = options.agentDirectory;
 	const schedule = options.schedule ?? scheduleTimer;
 	return async (spec) => {
 		const policy = spec.authorization;
@@ -213,14 +212,13 @@ export function createRpcChildSession(
 		}
 		// The version probe and the spawn share the cwd and inherited environment; the process-tree mark is added only at
 		// launch (ADR 0035).
-		const environment = { ...process.env };
+		const environment = { ...process.env, PI_CODING_AGENT_DIR: agentDir };
 		const installed = options.command
 			? undefined
 			: await verifiedPi(spec.cwd, environment);
 		const [command, ...prefix] = options.command ?? [installed?.path as string];
-		const agentDir = getAgentDir();
 		const root =
-			options.sessionRoot ?? join(sessionsRoot(), String(process.pid));
+			options.sessionRoot ?? join(sessionsRoot(agentDir), String(process.pid));
 		const sessionId = randomUUID();
 		const fork = spec.parentSession
 			? sessionFile(root, spec.parentSession)

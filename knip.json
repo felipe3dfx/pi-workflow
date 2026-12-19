@@ -3,7 +3,8 @@
   "entry": [
     "extensions/pi-workflow.ts",
     "extensions/child-runtime.ts",
-    "scripts/*.mjs"
+    "scripts/*.mjs",
+    "test/**/*.mjs"
   ],
   "ignore": [".agents/**"],
   "ignoreBinaries": ["ssh-keygen"]

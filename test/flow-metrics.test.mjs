@@ -122,11 +122,7 @@ async function failure(args, env = process.env) {
 
 function isolatedEnv(overrides) {
 	const env = { ...process.env, ...overrides };
-	for (const name of [
-		"PI_CODING_AGENT_DIR",
-		"PI_AGENT_HOME",
-		"PI_CODING_AGENT_SESSION_DIR",
-	]) {
+	for (const name of ["PI_CODING_AGENT_DIR", "PI_CODING_AGENT_SESSION_DIR"]) {
 		if (!(name in overrides)) delete env[name];
 	}
 	return env;

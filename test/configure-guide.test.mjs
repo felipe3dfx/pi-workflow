@@ -48,6 +48,7 @@ function guide(
 			exec: exec ?? (async () => ({ code: 0 })),
 			registerCommand: (name, command) => commands.set(name, command),
 			registerTool() {},
+			getSettings: () => ({}),
 			registerShortcut() {},
 			registerMessageRenderer() {},
 			registerToolRenderer() {},

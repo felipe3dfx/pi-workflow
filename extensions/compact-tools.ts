@@ -407,7 +407,7 @@ export function compactToolRenderers(
 
 // The options mirror what Pi's session passes when it builds its own base tools.
 export function syncCompactTools(pi: ExtensionAPI, ctx?: ExtensionContext) {
-	if (!ctx?.cwd || typeof ctx.isProjectTrusted !== "function") return;
+	if (!ctx?.cwd) return;
 	const on = seated("compact-rendering", "message-stream");
 	const register = (
 		name: string,
@@ -420,15 +420,12 @@ export function syncCompactTools(pi: ExtensionAPI, ctx?: ExtensionContext) {
 		) as Parameters<ExtensionAPI["registerTool"]>[0];
 		pi.registerTool(tool);
 	};
-	register("read", (cwd, ctx) =>
-		createReadToolDefinition(
-			cwd,
-			ctx && { autoResizeImages: settings(ctx).getImageAutoResize() },
-		),
+	register("read", (cwd) =>
+		createReadToolDefinition(cwd, {
+			autoResizeImages: settings(pi).getImageAutoResize(),
+		}),
 	);
-	register("bash", (cwd, ctx) =>
-		createBashToolDefinition(cwd, ctx && shellOptions(ctx)),
-	);
+	register("bash", (cwd) => createBashToolDefinition(cwd, shellOptions(pi)));
 	register("grep", (cwd) => createGrepToolDefinition(cwd));
 	register("find", (cwd) => createFindToolDefinition(cwd));
 	register("ls", (cwd) => createLsToolDefinition(cwd));

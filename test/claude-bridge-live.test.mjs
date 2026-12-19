@@ -12,9 +12,12 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 
 import { fauxProvider } from "@earendil-works/pi-ai";
-import { getAgentDir, ModelRuntime } from "@earendil-works/pi-coding-agent";
+import { ModelRuntime } from "@earendil-works/pi-coding-agent";
 import { resolveClaudeBridgeExtension } from "../extensions/web-access.ts";
-import { installedPackagePath } from "./support/child-session.mjs";
+import {
+	installedPackagePath,
+	operatorAgentDir,
+} from "./support/child-session.mjs";
 import { createBridgeParentSession } from "./support/bridge-parent.mjs";
 
 const live = process.env.PI_WORKFLOW_BRIDGE_LIVE === "1";
@@ -48,7 +51,7 @@ test("the opt-in Bridge model matrix delivers one bounded real parent request pe
 		configuredLiveModels.length > 0 && configuredLiveModels.length <= 2,
 		"configure one or two comma-separated catalog model IDs; each gets one external call",
 	);
-	const sourceAgentDir = getAgentDir();
+	const sourceAgentDir = operatorAgentDir;
 	const installed = installedPackagePath(
 		sourceAgentDir,
 		"npm:pi-claude-bridge",
@@ -125,7 +128,6 @@ async function prepareBridgeScratch(sourceAgentDir, prefix) {
 	const scratch = await mkdtemp(join(tmpdir(), prefix));
 	const agentDir = join(scratch, "agent");
 	const cwd = join(scratch, "parent");
-	const originalAgentDir = process.env.PI_CODING_AGENT_DIR;
 	await mkdir(join(agentDir, "npm"), { recursive: true });
 	await mkdir(cwd);
 	await symlink(
@@ -137,15 +139,11 @@ async function prepareBridgeScratch(sourceAgentDir, prefix) {
 		join(agentDir, "settings.json"),
 		JSON.stringify({ packages: ["npm:pi-claude-bridge"] }),
 	);
-	process.env.PI_CODING_AGENT_DIR = agentDir;
 	return {
 		scratch,
 		agentDir,
 		cwd,
 		async cleanup() {
-			if (originalAgentDir === undefined)
-				delete process.env.PI_CODING_AGENT_DIR;
-			else process.env.PI_CODING_AGENT_DIR = originalAgentDir;
 			await rm(scratch, { recursive: true, force: true });
 		},
 	};

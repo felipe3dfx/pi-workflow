@@ -60,10 +60,6 @@ test("disposable Pi owns config, sessions, home, package loading, and startup ne
 		plan.environment.PI_CODING_AGENT_SESSION_DIR,
 		"/tmp/pi-workflow-sandbox-test/sessions",
 	);
-	assert.equal(
-		plan.environment.PI_AGENT_HOME,
-		"/tmp/pi-workflow-sandbox-test/agent",
-	);
 	assert.equal(plan.environment.PI_OFFLINE, "1");
 	assert.equal(plan.environment.PI_SKIP_VERSION_CHECK, "1");
 	assert.equal(plan.environment.PI_PACKAGE_DIR, undefined);

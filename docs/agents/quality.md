@@ -28,14 +28,14 @@ Declare which full suites each path reaches, with the command that runs each sui
 
 ## Test Conventions
 
-Follow `node --test test/*.test.mjs`. Required fixtures, services, environments, and time budgets are `Node.js >=22.19; npm ci; temporary agent directories and Git repositories; stdio MCP fixture subprocesses; npm and tar for packed-distribution validation; live checks are opt-in and use their source-defined prerequisites and per-test deadlines; no repository-wide time budget is defined`.
+Follow `npm test`, or `npm test -- <files>`, and the rules in `test/support/README.md`. Required fixtures, services, environments, and time budgets are `Node.js >=22.19; npm ci; temporary agent directories and Git repositories; stdio MCP fixture subprocesses; npm and tar for packed-distribution validation; live checks are opt-in and use their source-defined prerequisites and per-test deadlines; no repository-wide time budget is defined`.
 
 ## Scratch Evidence
 
-Scratch runs isolate state shared across checkouts by `withAgentDirectory`.
+Scratch runs isolate state shared across checkouts and parallel test processes: `npm test` gives every test process its own empty agent directory, and `withAgentDirectory` gives one to a test.
 
 - state: supported
-- evidence: test/support/agent-directory.mjs creates and cleans per-test mkdtemp directories; tests also use temporary Git repositories and stdio MCP fixture subprocesses; packed-distribution validation creates and removes its own temporary workspace; live checks have separate opt-in prerequisites
+- evidence: test/support/isolate.mjs, preloaded by `npm test`, points `PI_CODING_AGENT_DIR` at a per-process mkdtemp directory removed on exit; test/support/agent-directory.mjs creates and cleans per-test mkdtemp directories; tests also use temporary Git repositories and stdio MCP fixture subprocesses; packed-distribution validation creates and removes its own temporary workspace; live checks have separate opt-in prerequisites
 - blocked when: Node dependencies are missing or a test writes outside its temporary directory
 - none (confirmed absent): degraded
 

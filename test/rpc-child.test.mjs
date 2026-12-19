@@ -69,6 +69,18 @@ test("an RPC child runs as its own Pi process in its worktree with the selected 
 	});
 });
 
+test("an RPC child runs on the agent directory its parent passes, not the process's", async (t) => {
+	const agentDir = await scratch(t);
+	const { handle, launched } = await fakeChild(
+		t,
+		"complete",
+		{},
+		{ agentDirectory: agentDir },
+	);
+	await handle.run("Say done.");
+	assert.equal(launched().agentDir, agentDir);
+});
+
 test("an RPC child gets codegraph when the parent has CodeGraph seated", async (t) => {
 	const seated = Object.fromEntries(
 		capabilities.map((capability) => [capability, false]),
@@ -157,6 +169,7 @@ test("a late answer to a question the child withdrew is refused", async (t) => {
 	});
 	const core = createChildSessions({
 		create: createRpcChildSession({
+			agentDirectory: dir,
 			command: [process.execPath, fakePi],
 			sessionRoot: join(dir, "sessions"),
 		}),
@@ -211,6 +224,7 @@ test("a child's session directory outlives the child for continue_child and is r
 	});
 	const core = createChildSessions({
 		create: createRpcChildSession({
+			agentDirectory: dir,
 			command: [process.execPath, fakePi],
 			sessionRoot: sessions,
 		}),
@@ -248,18 +262,12 @@ test("a child's session directory outlives the child for continue_child and is r
 
 test("pruning removes the child session directories of parents that are gone and keeps those of live parents", async (t) => {
 	const agentDir = await scratch(t);
-	const previous = process.env.PI_CODING_AGENT_DIR;
-	process.env.PI_CODING_AGENT_DIR = agentDir;
-	t.after(() => {
-		if (previous === undefined) delete process.env.PI_CODING_AGENT_DIR;
-		else process.env.PI_CODING_AGENT_DIR = previous;
-	});
 	const root = join(agentDir, "pi-workflow-children");
 	const gone = String(childProcess.spawnSync(process.execPath, ["-e", ""]).pid);
 	const kept = [String(process.pid), String(process.ppid)];
 	for (const name of [...kept, gone, "6f1c2b8e-legacy"])
 		await mkdir(join(root, name, "child"), { recursive: true });
-	await pruneChildSessions();
+	await pruneChildSessions(agentDir);
 	assert.deepEqual(readdirSync(root).sort(), kept.sort());
 });
 
@@ -688,6 +696,7 @@ test("a parent that exits or is killed leaves no RPC child or descendant within 
 				delete process.env.FAKE_PI_RECORD;
 			});
 			const started = await parent(t, {
+				agentDirectory: dir,
 				command: [process.execPath, fakePi],
 				sessionRoot: join(dir, "sessions"),
 				cwd: dir,
@@ -839,13 +848,9 @@ test("a granted RPC worker receives its checkpoint grant", async (t) => {
 
 async function agentWith(t, packages) {
 	const agentDir = await scratch(t);
-	const previous = process.env.PI_CODING_AGENT_DIR;
 	const previousPrefix = process.env.npm_config_prefix;
-	process.env.PI_CODING_AGENT_DIR = agentDir;
 	process.env.npm_config_prefix = join(agentDir, "global");
 	t.after(() => {
-		if (previous === undefined) delete process.env.PI_CODING_AGENT_DIR;
-		else process.env.PI_CODING_AGENT_DIR = previous;
 		if (previousPrefix === undefined) delete process.env.npm_config_prefix;
 		else process.env.npm_config_prefix = previousPrefix;
 	});
@@ -868,7 +873,9 @@ async function agentWith(t, packages) {
 			packages: Object.keys(packages).map((name) => `npm:${name}`),
 		}),
 	);
-	return { modules };
+	const launch = (spec) =>
+		fakeChild(t, "complete", spec, { agentDirectory: agentDir });
+	return { agentDir, modules, launch };
 }
 
 const bridgeManifest = {
@@ -885,10 +892,10 @@ const extensionsOf = (argv) =>
 	);
 
 test("an explorer RPC child receives the pi-web-access extension and other roles do not", async (t) => {
-	const { modules } = await agentWith(t, {
+	const { modules, launch } = await agentWith(t, {
 		"pi-web-access": { pi: { extensions: ["./src/index.ts"] } },
 	});
-	const explorer = await fakeChild(t, "complete", { role: "explore" });
+	const explorer = await launch({ role: "explore" });
 	await explorer.handle.run("Say done.");
 	assert.deepEqual(extensionsOf(explorer.launched().argv).slice(1), [
 		join(modules, "pi-web-access", "src", "index.ts"),
@@ -903,10 +910,10 @@ test("an explorer RPC child receives the pi-web-access extension and other roles
 });
 
 test("a Claude Bridge RPC child receives the official provider extension and a native model child does not", async (t) => {
-	const { modules } = await agentWith(t, {
+	const { modules, launch } = await agentWith(t, {
 		"pi-claude-bridge": bridgeManifest,
 	});
-	const bridge = await fakeChild(t, "complete", {
+	const bridge = await launch({
 		role: "worker",
 		model: "claude-bridge/claude-haiku-4-5",
 	});
@@ -923,14 +930,30 @@ test("a Claude Bridge RPC child receives the official provider extension and a n
 	]);
 });
 
+test("a Claude Bridge RPC child launches while another process holds the settings lock", async (t) => {
+	const { agentDir, modules, launch } = await agentWith(t, {
+		"pi-claude-bridge": bridgeManifest,
+	});
+	await mkdir(join(agentDir, "settings.json.lock"));
+	const bridge = await launch({
+		role: "worker",
+		model: "claude-bridge/claude-haiku-4-5",
+	});
+	await bridge.handle.run("Say done.");
+	assert.deepEqual(extensionsOf(bridge.launched().argv).slice(1), [
+		await realpath(join(modules, "pi-claude-bridge", "src", "index.ts")),
+		childRuntime,
+	]);
+});
+
 test("a missing pi-web-access or Claude Bridge package fails the launch with its cause", async (t) => {
-	await agentWith(t, {});
+	const { launch } = await agentWith(t, {});
 	await assert.rejects(
-		fakeChild(t, "complete", { role: "explore" }),
+		launch({ role: "explore" }),
 		/pi-web-access is not installed locally, so the explorer has no web tools/,
 	);
 	await assert.rejects(
-		fakeChild(t, "complete", {
+		launch({
 			role: "worker",
 			model: "claude-bridge/claude-haiku-4-5",
 		}),
@@ -939,9 +962,9 @@ test("a missing pi-web-access or Claude Bridge package fails the launch with its
 });
 
 test("a pi-web-access package without an extension fails the launch with its cause", async (t) => {
-	await agentWith(t, { "pi-web-access": {} });
+	const { launch } = await agentWith(t, { "pi-web-access": {} });
 	await assert.rejects(
-		fakeChild(t, "complete", { role: "explore" }),
+		launch({ role: "explore" }),
 		/pi-web-access could not be loaded, so the explorer has no web tools/,
 	);
 });

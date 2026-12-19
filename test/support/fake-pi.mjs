@@ -21,7 +21,12 @@ if (flag("--session-dir")) {
 if (process.env.FAKE_PI_RECORD) {
 	writeFileSync(
 		process.env.FAKE_PI_RECORD,
-		JSON.stringify({ argv, cwd: process.cwd(), pid: process.pid }),
+		JSON.stringify({
+			argv,
+			cwd: process.cwd(),
+			pid: process.pid,
+			agentDir: process.env.PI_CODING_AGENT_DIR,
+		}),
 	);
 	appendFileSync(`${process.env.FAKE_PI_RECORD}.launches`, `${process.pid}\n`);
 }

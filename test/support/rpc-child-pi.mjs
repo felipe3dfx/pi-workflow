@@ -51,14 +51,10 @@ export async function fixture(t, answer, { delayMs } = {}) {
 		}),
 	);
 	const endpoint = await modelEndpoint(agentDir, answer);
-	const previous = process.env.PI_CODING_AGENT_DIR;
-	process.env.PI_CODING_AGENT_DIR = agentDir;
 	// node:test runs t.after hooks in registration order; the scene's children must end before its directory goes.
 	const teardown = [];
 	t.after(async () => {
 		for (const step of teardown.reverse()) await step();
-		if (previous === undefined) delete process.env.PI_CODING_AGENT_DIR;
-		else process.env.PI_CODING_AGENT_DIR = previous;
 		await endpoint.close();
 		await rm(dir, { recursive: true, force: true });
 	});
@@ -85,7 +81,10 @@ export async function repository(dir, name, files) {
 
 export function registry(scene, sent = []) {
 	const core = createChildSessions({
-		create: createRpcChildSession({ sessionRoot: join(scene.dir, "sessions") }),
+		create: createRpcChildSession({
+			agentDirectory: scene.agentDir,
+			sessionRoot: join(scene.dir, "sessions"),
+		}),
 		send: (message) => sent.push(message),
 		idle: () => false,
 		trace() {},

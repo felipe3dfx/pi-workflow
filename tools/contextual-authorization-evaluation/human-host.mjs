@@ -165,7 +165,7 @@ const authorization = {
 		});
 	},
 };
-const rpc = createRpcChildSession();
+const rpc = createRpcChildSession({ agentDirectory: getAgentDir() });
 const recipe = contextualWorkflowSources({
 	sources: {},
 	authorization,

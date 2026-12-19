@@ -1,5 +1,8 @@
 import { join } from "node:path";
-import { createMcpExtension } from "@earendil-works/pi-coding-agent";
+import {
+	createMcpExtension,
+	getAgentDir,
+} from "@earendil-works/pi-coding-agent";
 
 import type {
 	ExtensionAPI,
@@ -58,7 +61,7 @@ import { childrenEvent, createChildrenSignal } from "./children-event.ts";
 import { registerHerdrAgent } from "./herdr-agent.ts";
 import { insideChildTree } from "./process-tree.ts";
 import { registerUserBashTurn } from "./user-bash-turn.ts";
-import { pruneChildSessions } from "./rpc-child.ts";
+import { createRpcChildSession, pruneChildSessions } from "./rpc-child.ts";
 import { createFooterHints, registerChrome } from "./chrome.ts";
 import { createChildrenViews } from "./children-view.ts";
 import { createModelProfiles, report } from "./model-profiles.ts";
@@ -66,7 +69,7 @@ import { createAdvisor } from "./advisor.ts";
 import { registerSessionTodo } from "./todo-extension.ts";
 import type { TaskExecutor } from "./todo-header.ts";
 import { registerCompactTools, syncCompactTools } from "./compact-tools.ts";
-import { resolveAgentDirectory } from "./agent-directory.ts";
+import { shellOptions } from "./shell-settings.ts";
 import { inspectClaudeBridgeCompanion } from "./web-access.ts";
 import { createDelegationMode } from "./workflow-settings.ts";
 import {
@@ -166,7 +169,7 @@ export default function piWorkflowExtension(
 		};
 	} = {},
 ) {
-	const agentDirectory = resolveAgentDirectory(options.agentDirectory);
+	const agentDirectory = options.agentDirectory ?? getAgentDir();
 	const messages = new Map<string, unknown>();
 	if (options.authorization)
 		installActionAuthorization(pi, options.authorization, { messages });
@@ -229,7 +232,12 @@ export default function piWorkflowExtension(
 	const childSessions = createChildSessions({
 		authorization: options.authorization,
 		sources: options.authorization ? (options.sources ?? {}) : undefined,
-		create: options.childSessions?.create,
+		create:
+			options.childSessions?.create ??
+			createRpcChildSession({
+				agentDirectory,
+				schedule: options.childSessions?.schedule,
+			}),
 		schedule: options.childSessions?.schedule,
 		send: (message) =>
 			pi.sendMessage(message, { deliverAs: "steer", triggerTurn: true }),
@@ -302,9 +310,10 @@ export default function piWorkflowExtension(
 				launcher,
 				childSessions,
 				todo,
+				() => shellOptions(pi),
 				options.authorization !== undefined,
 			),
-			createContinueChildTool(childSessions),
+			createContinueChildTool(childSessions, () => shellOptions(pi)),
 			...childQueries,
 		],
 		childSessions,
@@ -392,7 +401,7 @@ export default function piWorkflowExtension(
 
 	pi.on("session_start", async (_event, ctx) => {
 		currentCtx = ctx;
-		await pruneChildSessions();
+		await pruneChildSessions(agentDirectory);
 		const resident = slots[RESIDENT];
 		slots[RESIDENT] = undefined;
 		if (resident) {
@@ -473,7 +482,11 @@ export default function piWorkflowExtension(
 				return;
 			}
 			const loaded = companionPackages();
-			const states = await resolveCompanionStates(loaded.companions, catalog);
+			const states = await resolveCompanionStates(
+				loaded.companions,
+				agentDirectory,
+				catalog,
+			);
 			const mode = delegationMode.current();
 			const guided = await guideSelection(
 				ctx,

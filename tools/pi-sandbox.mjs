@@ -75,7 +75,6 @@ export function createSandboxPlan({
 			HOME: join(sandboxRoot, "home"),
 			PI_CODING_AGENT_DIR: join(sandboxRoot, "agent"),
 			PI_CODING_AGENT_SESSION_DIR: join(sandboxRoot, "sessions"),
-			PI_AGENT_HOME: join(sandboxRoot, "agent"),
 			PI_OFFLINE: "1",
 			PI_SKIP_VERSION_CHECK: "1",
 		},
@@ -153,7 +152,7 @@ export async function main(arguments_ = process.argv.slice(2)) {
 		await assertPinnedLocalPi(repositoryRoot, plan.executable);
 		if (parsed.dryRun) {
 			process.stdout.write(
-				`${JSON.stringify({ sandboxRoot, executable: plan.executable, arguments: plan.arguments, cwd: plan.cwd, isolation: { HOME: plan.environment.HOME, PI_CODING_AGENT_DIR: plan.environment.PI_CODING_AGENT_DIR, PI_CODING_AGENT_SESSION_DIR: plan.environment.PI_CODING_AGENT_SESSION_DIR, PI_AGENT_HOME: plan.environment.PI_AGENT_HOME, PI_OFFLINE: plan.environment.PI_OFFLINE } })}\n`,
+				`${JSON.stringify({ sandboxRoot, executable: plan.executable, arguments: plan.arguments, cwd: plan.cwd, isolation: { HOME: plan.environment.HOME, PI_CODING_AGENT_DIR: plan.environment.PI_CODING_AGENT_DIR, PI_CODING_AGENT_SESSION_DIR: plan.environment.PI_CODING_AGENT_SESSION_DIR, PI_OFFLINE: plan.environment.PI_OFFLINE } })}\n`,
 			);
 			return 0;
 		}

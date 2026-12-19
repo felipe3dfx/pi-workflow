@@ -4,7 +4,7 @@ import { mkdirSync } from "node:fs";
 import { mkdir, readFile, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
-import { getAgentDir, initTheme } from "@earendil-works/pi-coding-agent";
+import { initTheme } from "@earendil-works/pi-coding-agent";
 
 import {
 	companionMetadataPath,
@@ -13,7 +13,7 @@ import {
 import { capabilities, readSelection } from "../extensions/configure.ts";
 import piWorkflowExtension from "../extensions/pi-workflow.ts";
 import { occupants, replaceSelection, seated } from "../extensions/shell.ts";
-import { installedPackagePath } from "./support/child-session.mjs";
+import { installedCompanion } from "./support/child-session.mjs";
 import {
 	body as shown,
 	driveConfig as drive_,
@@ -39,6 +39,7 @@ function extension(
 			exec,
 			registerCommand: (name, command) => commands.set(name, command),
 			registerTool() {},
+			getSettings: () => ({}),
 			registerShortcut() {},
 			registerMessageRenderer() {},
 			registerToolRenderer() {},
@@ -140,11 +141,8 @@ function seatOnly(t, on) {
 const selectionFile = (dir) => join(dir, "pi-workflow-selection.json");
 
 test("status and doctor recognize the official installed Bridge from the parent package source", async (t) => {
-	const installed = installedPackagePath(getAgentDir(), "npm:pi-claude-bridge");
-	if (!installed) {
-		t.skip("pi-claude-bridge is not installed in the Pi agent directory");
-		return;
-	}
+	const installed = installedCompanion(t, "pi-claude-bridge");
+	if (!installed) return;
 	const version = JSON.parse(
 		await readFile(join(installed, "package.json"), "utf8"),
 	).version;

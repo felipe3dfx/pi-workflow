@@ -9,26 +9,12 @@ import {
 	unlinkSync,
 	writeFileSync,
 } from "node:fs";
-import { homedir } from "node:os";
-import { dirname, resolve } from "node:path";
+import { dirname } from "node:path";
 
 export function isPlainRecord(
 	value: unknown,
 ): value is Record<string, unknown> {
 	return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function piAgentHome(): string {
-	return process.env.PI_AGENT_HOME
-		? resolve(process.env.PI_AGENT_HOME)
-		: resolve(process.env.HOME ?? homedir(), ".pi", "agent");
-}
-
-export function resolveAgentDirectory(directory?: string): string {
-	if (directory) return resolve(directory);
-	return process.env.PI_CODING_AGENT_DIR
-		? resolve(process.env.PI_CODING_AGENT_DIR)
-		: piAgentHome();
 }
 
 export function writeJsonAtomically(

@@ -1,6 +1,5 @@
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { homedir } from "node:os";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -200,26 +199,23 @@ function readInstalledPackageVersion(packageJsonPath: string): {
 	return { version: packageJson.version };
 }
 
-function piAgentHome(): string {
-	return process.env.PI_AGENT_HOME
-		? resolve(process.env.PI_AGENT_HOME)
-		: resolve(process.env.HOME ?? homedir(), ".pi", "agent");
-}
-
-function piCompanionNodeModulesPaths(): string[] {
+function piCompanionNodeModulesPaths(agentDirectory: string): string[] {
 	const paths: string[] = [];
 	if (process.env.PI_WORKFLOW_COMPANION_NODE_MODULES) {
 		paths.push(resolve(process.env.PI_WORKFLOW_COMPANION_NODE_MODULES));
 	}
-	paths.push(resolve(piAgentHome(), "npm", "node_modules"));
+	paths.push(resolve(agentDirectory, "npm", "node_modules"));
 	return paths;
 }
 
-function readPiCompanionPackageVersion(packageName: string): {
+function readPiCompanionPackageVersion(
+	agentDirectory: string,
+	packageName: string,
+): {
 	version?: string;
 	error?: string;
 } {
-	for (const nodeModulesPath of piCompanionNodeModulesPaths()) {
+	for (const nodeModulesPath of piCompanionNodeModulesPaths(agentDirectory)) {
 		try {
 			return readInstalledPackageVersion(
 				resolve(nodeModulesPath, packageName, "package.json"),
@@ -236,11 +232,24 @@ function readPiCompanionPackageVersion(packageName: string): {
 	return {};
 }
 
-function getInstalledCompanionVersion(packageName: string): {
+function installedCompanionVersion(
+	agentDirectory: string,
+): ResolveInstalledVersion {
+	return (packageName) =>
+		getInstalledCompanionVersion(agentDirectory, packageName);
+}
+
+function getInstalledCompanionVersion(
+	agentDirectory: string,
+	packageName: string,
+): {
 	version?: string;
 	error?: string;
 } {
-	const piInstalled = readPiCompanionPackageVersion(packageName);
+	const piInstalled = readPiCompanionPackageVersion(
+		agentDirectory,
+		packageName,
+	);
 	if (piInstalled.version || piInstalled.error) return piInstalled;
 
 	try {
@@ -282,7 +291,7 @@ function legacySpawnPackageWarningLines(error?: string): string[] {
 
 export function getCompanionState(
 	companion: CompanionPackage,
-	resolveInstalledVersion: ResolveInstalledVersion = getInstalledCompanionVersion,
+	resolveInstalledVersion: ResolveInstalledVersion,
 ): CompanionState {
 	const installed = resolveInstalledVersion(companion.package);
 	if (installed.error) {
@@ -303,10 +312,12 @@ export function getCompanionState(
 
 export async function resolveCompanionStates(
 	companions: readonly CompanionPackage[],
+	agentDirectory: string,
 	catalogOptions: CompanionCatalogAdapters = {},
 ): Promise<CompanionState[]> {
 	const resolveInstalledVersion =
-		catalogOptions.resolveInstalledVersion ?? getInstalledCompanionVersion;
+		catalogOptions.resolveInstalledVersion ??
+		installedCompanionVersion(agentDirectory);
 	return Promise.all(
 		companions.map(async (companion) => {
 			let resolved: { version?: string; error?: string } | undefined;
@@ -327,14 +338,17 @@ export async function resolveCompanionStates(
 }
 
 async function resolveCompanionCatalog(
+	agentDirectory: string,
 	catalogOptions: CompanionCatalogAdapters = {},
 ): Promise<ResolvedCompanionCatalog> {
 	const metadataPath = catalogOptions.metadataPath ?? companionMetadataPath;
 	const loaded = loadCompanionsFromPath(metadataPath);
 	const resolveInstalledVersion =
-		catalogOptions.resolveInstalledVersion ?? getInstalledCompanionVersion;
+		catalogOptions.resolveInstalledVersion ??
+		installedCompanionVersion(agentDirectory);
 	const states = await resolveCompanionStates(
 		loaded.companions,
+		agentDirectory,
 		catalogOptions,
 	);
 	const legacySpawnPackageState = resolveInstalledVersion(legacySpawnPackage);
@@ -585,7 +599,10 @@ export function createCompanionWorkflow(options: CompanionWorkflowOptions) {
 	const { agentDirectory } = options;
 
 	async function reportStatus(heading: string): Promise<InspectResult> {
-		const catalog = await resolveCompanionCatalog(options.catalog);
+		const catalog = await resolveCompanionCatalog(
+			agentDirectory,
+			options.catalog,
+		);
 		const expected = new Set(options.expectedPackages?.() ?? []);
 		const degraded = catalog.actionable.filter((companion) =>
 			expected.has(companion.package),
@@ -615,7 +632,7 @@ export function createCompanionWorkflow(options: CompanionWorkflowOptions) {
 		async checkSpawnTools(): Promise<{ allowed: boolean }> {
 			const resolveInstalledVersion =
 				options.catalog?.resolveInstalledVersion ??
-				getInstalledCompanionVersion;
+				installedCompanionVersion(agentDirectory);
 			const legacySpawnPackageState =
 				resolveInstalledVersion(legacySpawnPackage);
 			const allowed = spawnToolsAllowed(legacySpawnPackageState);
@@ -635,7 +652,10 @@ export function createCompanionWorkflow(options: CompanionWorkflowOptions) {
 		diagnose: () => reportStatus("pi-workflow companion doctor"),
 
 		async setup(expectedPackages?: readonly string[]): Promise<SetupResult> {
-			const catalog = await resolveCompanionCatalog(options.catalog);
+			const catalog = await resolveCompanionCatalog(
+				agentDirectory,
+				options.catalog,
+			);
 			if (catalog.loadError) {
 				notify(interaction, catalog.loadError, "error");
 				return emptyInstallResult("metadata-error", {

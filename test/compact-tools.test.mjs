@@ -66,6 +66,7 @@ function loadTools(resolvers = []) {
 		registerToolRenderer: (resolver) => resolvers.push(resolver),
 		registerProvider() {},
 		registerTool: (tool) => tools.set(tool.name, tool),
+		getSettings: () => ({}),
 		exec: async () => ({ code: 0, stdout: "", stderr: "" }),
 	};
 	const preview = readSelection(undefined, []);
@@ -839,7 +840,10 @@ test("turning compact rendering off registers the seven tools with the session c
 		assert.deepEqual(skipped, []);
 		const tools = new Map();
 		syncCompactTools(
-			{ registerTool: (tool) => tools.set(tool.name, tool) },
+			{
+				registerTool: (tool) => tools.set(tool.name, tool),
+				getSettings: () => ({}),
+			},
 			sessionContext(cwd),
 		);
 		for (const name of Object.keys(builtIns)) assert.ok(tools.has(name), name);
@@ -856,5 +860,34 @@ test("turning compact rendering off registers the seven tools with the session c
 			.map((block) => (block.type === "text" ? block.text : ""))
 			.join("\n");
 		assert.match(text, new RegExp(cwd));
+	});
+});
+
+test("the bash tool runs with the session's shell command prefix, not the settings file's", async (t) => {
+	const settingsFile = join(process.env.PI_CODING_AGENT_DIR, "settings.json");
+	await writeFile(
+		settingsFile,
+		JSON.stringify({ shellCommandPrefix: "echo FROM_FILE" }),
+	);
+	t.after(() => rm(settingsFile, { force: true }));
+	await withWorkspace(async (cwd) => {
+		const tools = new Map();
+		syncCompactTools(
+			{
+				registerTool: (tool) => tools.set(tool.name, tool),
+				getSettings: () => ({ shellCommandPrefix: "echo FROM_SESSION" }),
+			},
+			sessionContext(cwd),
+		);
+		const result = await tools
+			.get("bash")
+			.execute(
+				"call-1",
+				{ command: "true" },
+				undefined,
+				undefined,
+				executionContext(cwd),
+			);
+		assert.equal(result.content[0].text.trim(), "FROM_SESSION");
 	});
 });

@@ -3,10 +3,14 @@ import { setTimeout as delay } from "node:timers/promises";
 import { shutdownDeadline } from "../../extensions/child-handle.ts";
 import { createRpcChildSession } from "../../extensions/rpc-child.ts";
 
-const { command, sessionRoot, cwd, model, ending } = JSON.parse(
+const { agentDirectory, command, sessionRoot, cwd, model, ending } = JSON.parse(
 	process.argv[2],
 );
-const handle = await createRpcChildSession({ command, sessionRoot })({
+const handle = await createRpcChildSession({
+	agentDirectory,
+	command,
+	sessionRoot,
+})({
 	cwd,
 	project: { cwd, trusted: false },
 	role: "worker",

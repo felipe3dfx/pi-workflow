@@ -2,6 +2,7 @@ import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 
 import {
+	CONFIG_DIR_NAME,
 	DefaultPackageManager,
 	SettingsManager,
 } from "@earendil-works/pi-coding-agent";
@@ -53,13 +54,29 @@ function entries(directory: string): string[] {
 	return index === undefined ? [] : [index];
 }
 
+// Pi's file storage takes the settings lock even to read, so this storage
+// reads the files without it and drops any write.
+function settingsSnapshot(agentDir: string, project: ParentProject) {
+	const files = {
+		global: join(agentDir, "settings.json"),
+		project: join(project.cwd, CONFIG_DIR_NAME, "settings.json"),
+	};
+	return SettingsManager.fromStorage(
+		{
+			withLock(scope, read) {
+				const file = files[scope];
+				read(existsSync(file) ? readFileSync(file, "utf8") : undefined);
+			},
+		},
+		{ projectTrusted: project.trusted },
+	);
+}
+
 function packageManager(agentDir: string, project: ParentProject) {
 	return new DefaultPackageManager({
 		cwd: project.cwd,
 		agentDir,
-		settingsManager: SettingsManager.create(project.cwd, agentDir, {
-			projectTrusted: project.trusted,
-		}),
+		settingsManager: settingsSnapshot(agentDir, project),
 	});
 }
 
@@ -173,9 +190,10 @@ function effectiveConfiguredBridgePackages(
 	project: ParentProject,
 	agentDir: string,
 ) {
-	const projectSettings = SettingsManager.create(project.cwd, agentDir, {
-		projectTrusted: project.trusted,
-	}).getProjectSettings();
+	const projectSettings = settingsSnapshot(
+		agentDir,
+		project,
+	).getProjectSettings();
 	const autoloadDisabledProjectSources = new Set(
 		(projectSettings.packages ?? []).flatMap((pkg) =>
 			typeof pkg === "object" && pkg.autoload === false

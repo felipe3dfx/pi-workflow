@@ -34,6 +34,7 @@ function loadSession() {
 		registerToolRenderer: (resolver) => resolvers.push(resolver),
 		registerProvider() {},
 		registerTool: (tool) => tools.set(tool.name, tool),
+		getSettings: () => ({}),
 		exec: async () => ({ code: 0, stdout: "", stderr: "" }),
 	};
 	const preview = readSelection(undefined, []);

@@ -34,6 +34,7 @@
     "themes/"
   ],
   "scripts": {
+    "test": "node test/support/run-tests.mjs",
     "pack:dry-run": "npm pack --dry-run",
     "lint": "biome lint .",
     "format": "biome format --write .",
@@ -45,7 +46,7 @@
     "check:distribution": "node scripts/validate-packed-distribution.mjs",
     "check:typecheck": "tsc --noEmit",
     "check:knip": "knip",
-    "check": "npm run check:biome && npm run check:typecheck && npm run check:knip && npm run check:focused-tests && npm run check:publish && npm run check:release && node --test test/*.test.mjs && npm run check:distribution",
+    "check": "npm run check:biome && npm run check:typecheck && npm run check:knip && npm run check:focused-tests && npm run check:publish && npm run check:release && npm test && npm run check:distribution",
     "prepublishOnly": "npm run check"
   },
   "pi": {
