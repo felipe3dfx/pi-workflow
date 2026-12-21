@@ -199,20 +199,20 @@ export const transcriptCursor = {
 	},
 };
 
-type Closers = WeakMap<
+type EnterCache = WeakMap<
 	Component,
-	{ lines: readonly string[]; closes: boolean | undefined }
+	{ lines: readonly string[]; enter: boolean | undefined }
 >;
 
 function cachedEnter(
-	closers: Closers,
+	enterCache: EnterCache,
 	child: Component,
 	lines: readonly string[],
 ) {
-	const known = closers.get(child);
-	if (known && sameLines(known.lines, lines)) return known.closes;
+	const known = enterCache.get(child);
+	if (known && sameLines(known.lines, lines)) return known.enter;
 	const value = enterAfter(child, lines);
-	closers.set(child, { lines, closes: value });
+	enterCache.set(child, { lines, enter: value });
 	return value;
 }
 
@@ -222,12 +222,14 @@ function stale(
 	parts: readonly (readonly string[])[],
 	from: number,
 	to: number,
+	changed: ReadonlySet<Component>,
 ) {
 	return (
 		window.children.length !== to - from ||
 		window.children.some(
 			(child, i) =>
 				child !== children[from + i] ||
+				changed.has(child) ||
 				!sameLines(parts[from + i], window.parts[i]),
 		)
 	);
@@ -291,7 +293,7 @@ export function patchChat(
 	};
 	let layout: readonly unknown[] = [];
 	let known = new WeakMap<Component, Window>();
-	let closers: Closers = new WeakMap();
+	let enterCache: EnterCache = new WeakMap();
 	let view: View | undefined;
 	const paint = steady((width: number) => {
 		const margin = indent(width);
@@ -303,18 +305,21 @@ export function patchChat(
 			margin.width,
 			narrowScreen(),
 			shared.groupToggles,
-			shared.startSequence,
 		];
 		current = container;
 		if (inputs.some((input, i) => input !== layout[i])) {
 			layout = inputs;
 			known = new WeakMap();
-			closers = new WeakMap();
+			enterCache = new WeakMap();
 			view = undefined;
 		}
+		const changed = new Set(
+			children.filter((child) => shared.changedTools?.delete(child)),
+		);
+		for (const child of changed) enterCache.delete(child);
 		const enters = new Map<number, boolean>();
 		const ends = children.flatMap((child, i) => {
-			const enter = cachedEnter(closers, child, parts[i]);
+			const enter = cachedEnter(enterCache, child, parts[i]);
 			if (enter !== undefined) enters.set(i + 1, enter);
 			return i === children.length - 1 || enter !== undefined ? [i + 1] : [];
 		});
@@ -327,7 +332,7 @@ export function patchChat(
 			if (
 				!window ||
 				window.enter !== enter ||
-				stale(window, children, parts, from, ends[w]) ||
+				stale(window, children, parts, from, ends[w], changed) ||
 				(window.chat.hintable && window.hinted !== hint)
 			) {
 				window = build(
@@ -399,7 +404,7 @@ export function patchChat(
 	const invalidate = target.invalidate;
 	target.invalidate = () => {
 		known = new WeakMap();
-		closers = new WeakMap();
+		enterCache = new WeakMap();
 		view = undefined;
 		invalidate.call(container);
 	};

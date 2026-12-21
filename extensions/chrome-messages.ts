@@ -773,12 +773,12 @@ function wrapRowMouse(original: PatchMethod) {
 	} as PatchMethod;
 }
 
-function marked(mark: (tool: object, value: boolean) => void) {
+function marked(mark: (tool: object) => void) {
 	return (original: PatchMethod) => {
-		const call = original as (this: object, value: boolean) => void;
-		return function (this: object, value: boolean) {
-			mark(this, value);
-			return call.call(this, value);
+		const call = original as (this: object, ...args: unknown[]) => unknown;
+		return function (this: object, ...args: unknown[]) {
+			mark(this);
+			return call.apply(this, args);
 		} as PatchMethod;
 	};
 }

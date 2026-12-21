@@ -486,7 +486,7 @@ test("a frame at a new width whose rows do not change matches a fresh render", (
 	warm.render(120);
 	assert.deepEqual(warm.render(9), cold.render(9));
 });
-test("opening a question that ends its child, by click or by expanding tools, keeps every later frame equal to a fresh render", (t) => {
+test("opening or closing a question that ends its child, by click or by expanding tools, keeps every later frame equal to a fresh render", (t) => {
 	t.mock.timers.enable({ apis: ["Date"], now: at1155 });
 	const build = () => {
 		const session = chat(t);
@@ -510,19 +510,19 @@ test("opening a question that ends its child, by click or by expanding tools, ke
 			},
 			true,
 		);
-	for (const open of [
+	for (const toggle of [
 		({ container }) =>
 			click(
 				container,
 				120,
 				container.render(120).findIndex((line) => line.includes("Asked")),
 			),
-		({ question }) => question.setExpanded(true),
+		({ question }) => question.setExpanded(!question.expanded),
 	]) {
 		const warm = build();
 		warm.container.render(120);
 		warm.container.render(120);
-		open(warm);
+		toggle(warm);
 		const cold = build();
 		cold.question.setExpanded(true);
 		assert.deepEqual(warm.container.render(120), cold.container.render(120));
@@ -532,6 +532,14 @@ test("opening a question that ends its child, by click or by expanding tools, ke
 		assert.deepEqual(
 			warm.container.childLines.lines,
 			cold.container.childLines.lines,
+		);
+		toggle(warm);
+		const closed = build();
+		stream(closed);
+		assert.deepEqual(warm.container.render(120), closed.container.render(120));
+		assert.deepEqual(
+			warm.container.childLines.lines,
+			closed.container.childLines.lines,
 		);
 	}
 });

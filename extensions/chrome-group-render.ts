@@ -97,6 +97,7 @@ type Shared = {
 	expandedGroups: WeakMap<object, Set<number>>;
 	startedTools?: WeakMap<object, number>;
 	startSequence?: number;
+	changedTools?: WeakSet<object>;
 	groupToggles?: number;
 };
 
@@ -112,6 +113,7 @@ slots[SHARED].toggles ??= new WeakSet();
 if (!(slots[SHARED].expandedGroups instanceof WeakMap))
 	slots[SHARED].expandedGroups = new WeakMap();
 slots[SHARED].startedTools ??= new WeakMap();
+slots[SHARED].changedTools ??= new WeakSet();
 export const shared = slots[SHARED];
 const { thoughts, cards, toggles, expandedGroups } = shared;
 
@@ -167,13 +169,13 @@ export function markToolStarted(component: object) {
 	if (!shared.startedTools?.has(component)) {
 		shared.startSequence = (shared.startSequence ?? 0) + 1;
 		shared.startedTools?.set(component, shared.startSequence);
+		shared.changedTools?.add(component);
 	}
 }
 
 // A tool can open without changing its lines, and grouping reads that state.
-export function markToolExpanded(tool: object, expanded: boolean) {
-	if ((tool as ToolState).expanded !== expanded)
-		shared.groupToggles = (shared.groupToggles ?? 0) + 1;
+export function markToolExpanded(tool: object) {
+	shared.changedTools?.add(tool);
 }
 
 export function markCard(

@@ -313,3 +313,28 @@ test("an unchanged frame repaints no tool label, at any history length", (t) => 
 	};
 	assert.equal(repaints(400), repaints(12));
 });
+
+function newTool(t, turns) {
+	const session = transcript(t, turns);
+	const { container } = session;
+	container.render(120);
+	container.render(120);
+	let tool;
+	const added = rebuiltParts(container, () => {
+		tool = session.tool("bash", { command: "make" }, { done: false });
+		tool.setExpanded(true);
+		container.render(120);
+	});
+	const started = rebuiltParts(container, () => {
+		tool.markExecutionStarted();
+		container.render(120);
+	});
+	return { added, started };
+}
+
+test("a tool that streams in with tool output expanded, and its start, rebuild as many parts at 400 turns as at 12", (t) => {
+	t.mock.timers.enable({ apis: ["Date"], now: at1155 });
+	const small = newTool(t, 12);
+	assert.ok(small.started > 0, "the start rebuilt no part");
+	assert.deepEqual(newTool(t, 400), small);
+});
