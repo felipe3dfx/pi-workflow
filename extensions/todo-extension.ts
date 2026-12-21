@@ -32,6 +32,12 @@ const TodoTaskState = Type.Union(
 );
 
 const TodoWriteTask = Type.Object({
+	id: Type.Optional(
+		Type.Number({
+			description:
+				"The id of a listed task to keep, with its Task state unless state is given; omit it for a new task",
+		}),
+	),
 	text: Type.String({ description: "Task text" }),
 	state: Type.Optional(TodoTaskState),
 });
@@ -47,7 +53,7 @@ const TodoParams = Type.Object({
 		],
 		{
 			description:
-				"write replaces the whole list with new, increasing ids that are never reused; use the ids it returns; add appends one task; update changes one task; clear empties the list; list reads it",
+				"write replaces the whole list: a task passed with the id of a listed task keeps the id, and any other task gets a new, increasing id; ids are never reused; use the ids it returns; add appends one task; update changes one task; clear empties the list; list reads it",
 		},
 	),
 	tasks: Type.Optional(
@@ -215,8 +221,9 @@ export function registerSessionTodo(
 		promptSnippet:
 			"Track the session's todo list, shown above the input, with write/add/update/clear/list",
 		promptGuidelines: [
-			"Use todo, not a markdown or TODO file, whenever the user asks for a task list or to track work for this session, unless the user explicitly asks for a file; todo never creates a file.",
-			"Prefer todo write to replace the whole plan when it changes, and todo update to move one task's Task state as work progresses.",
+			"Keep a todo list for multi-step work, without being asked, and when the user asks for one; single small edits and state checks need no list.",
+			"Maintain it: todo write for the plan, passing the id of every existing task; todo update to move one task; set a task in progress when you start it and done only once verified; update the list before ending the turn.",
+			"When spawn_child is available, link the delegated task by passing its id as spawn_child's todo; the harness moves its Task state when it consumes the child's result.",
 		],
 		parameters: TodoParams,
 		async execute(_toolCallId, params, _signal, _onUpdate, _ctx) {
