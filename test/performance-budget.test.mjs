@@ -329,12 +329,17 @@ function newTool(t, turns) {
 		tool.markExecutionStarted();
 		container.render(120);
 	});
-	return { added, started };
+	const output = rebuiltParts(container, () => {
+		tool.updateResult({ content: [{ type: "text", text: "" }] }, true);
+		container.render(120);
+	});
+	return { added, started, output };
 }
 
-test("a tool that streams in with tool output expanded, and its start, rebuild as many parts at 400 turns as at 12", (t) => {
-	t.mock.timers.enable({ apis: ["Date"], now: at1155 });
+test("a tool that streams in with tool output expanded, its start and its output rebuild as many parts at 400 turns as at 12", (t) => {
+	t.mock.timers.enable({ apis: ["Date", "setInterval"], now: at1155 });
 	const small = newTool(t, 12);
 	assert.ok(small.started > 0, "the start rebuilt no part");
+	assert.ok(small.output > 0, "the output rebuilt no part");
 	assert.deepEqual(newTool(t, 400), small);
 });

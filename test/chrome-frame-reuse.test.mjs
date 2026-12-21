@@ -473,6 +473,37 @@ test("a frame after a tool's result lands without changing its lines matches a f
 	assert.deepEqual(warm.render(120), cold.render(120));
 });
 
+test("a running tool's row hovered right after its first partial result matches a fresh render", (t) => {
+	t.mock.timers.enable({ apis: ["Date"], now: 0 });
+	const build = () => {
+		const session = chat(t);
+		session.say([thought("plan")]);
+		const row = session.tool(
+			"write",
+			{ path: "a.ts", content: "hi\n" },
+			{ done: false },
+		);
+		row.markExecutionStarted();
+		session.say([said("Later.")], "stop");
+		return { ...session, row };
+	};
+	const warm = build();
+	const cold = build();
+	openRun(warm.mode.chatContainer, warm.render, "1 thought, 1 edit", 120);
+	const at = warm
+		.render(120)
+		.findLastIndex((line) => line.includes("Write a.ts"));
+	for (const { row } of [warm, cold])
+		row.updateResult(
+			{ content: [{ type: "text", text: "" }], isError: false },
+			true,
+		);
+	mouse(warm.mode.chatContainer, 120, "move", at);
+	openRun(cold.mode.chatContainer, cold.render, "1 thought, 1 edit", 120);
+	mouse(cold.mode.chatContainer, 120, "move", at);
+	assert.deepEqual(warm.render(120), cold.render(120));
+});
+
 test("a group header's spinner advances while its member runs", (t) => {
 	t.mock.timers.enable({ apis: ["Date"], now: 0 });
 	const { tool, render } = chat(t);
