@@ -11,7 +11,11 @@ seat(["todo"]);
 function todoSession() {
 	let tool;
 	registerSessionTodo(
-		{ registerTool: (registered) => (tool = registered), on() {} },
+		{
+			registerTool: (registered) => (tool = registered),
+			on() {},
+			appendEntry() {},
+		},
 		() => {},
 		() => new Map(),
 		{ attachUI: false },

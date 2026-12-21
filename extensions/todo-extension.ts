@@ -99,7 +99,12 @@ function recordedTasks(entry: SessionEntries[number]): Task[] | undefined {
 		message.isError
 	)
 		return undefined;
-	const details = message.details as { tasks?: Task[] } | undefined;
+	const details = message.details as
+		| { tasks?: Task[]; recorded?: boolean }
+		| undefined;
+	// Pi saves a message's tool results after all its calls ran, so this list can
+	// be older than an entry another call of the message appended.
+	if (details?.recorded) return undefined;
 	return details && Array.isArray(details.tasks) ? details.tasks : undefined;
 }
 
@@ -249,7 +254,16 @@ export function registerSessionTodo(
 		);
 	}
 
-	function reveal(): void {
+	function record(): void {
+		pi.appendEntry(TODO_ENTRY, { tasks: todoList.list() });
+	}
+
+	function listDetails() {
+		return { tasks: todoList.list(), recorded: true };
+	}
+
+	function changed(): void {
+		record();
 		boxState.collapsed = false;
 		targets = [];
 		requestRender();
@@ -292,10 +306,10 @@ export function registerSessionTodo(
 					);
 					if (refused) return refused;
 					const tasks = todoList.write(params.tasks);
-					reveal();
+					changed();
 					return {
 						content: [{ type: "text", text: summarize(tasks) }],
-						details: { tasks },
+						details: listDetails(),
 					};
 				}
 				case "add": {
@@ -303,7 +317,7 @@ export function registerSessionTodo(
 						throw new Error("text is required for add");
 					}
 					const task = todoList.add(params.text, params.state);
-					reveal();
+					changed();
 					return {
 						content: [
 							{
@@ -311,7 +325,7 @@ export function registerSessionTodo(
 								text: `Added #${task.id}: ${task.text}\n${summarize(todoList.list())}`,
 							},
 						],
-						details: { tasks: todoList.list() },
+						details: listDetails(),
 					};
 				}
 				case "update": {
@@ -325,7 +339,7 @@ export function registerSessionTodo(
 					if (!task) {
 						throw new Error(`task #${params.id} not found`);
 					}
-					reveal();
+					changed();
 					return {
 						content: [
 							{
@@ -333,23 +347,23 @@ export function registerSessionTodo(
 								text: `Updated #${task.id}\n${summarize(todoList.list())}`,
 							},
 						],
-						details: { tasks: todoList.list() },
+						details: listDetails(),
 					};
 				}
 				case "clear": {
 					const refused = removalRefusal("clear", todoList.list());
 					if (refused) return refused;
 					todoList.clear();
-					reveal();
+					changed();
 					return {
 						content: [{ type: "text", text: "Cleared session tasks" }],
-						details: { tasks: [] },
+						details: listDetails(),
 					};
 				}
 				case "list":
 					return {
 						content: [{ type: "text", text: summarize(todoList.list()) }],
-						details: { tasks: todoList.list() },
+						details: listDetails(),
 					};
 			}
 		},
@@ -423,7 +437,7 @@ export function registerSessionTodo(
 
 	function set(id: number, state: TaskState): void {
 		if (!todoList.update(id, { state })) return;
-		pi.appendEntry(TODO_ENTRY, { tasks: todoList.list() });
+		record();
 		targets = [];
 		requestRender();
 	}

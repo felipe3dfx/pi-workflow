@@ -2,8 +2,12 @@ export function fakePi() {
 	const tools = new Map();
 	const shortcuts = new Map();
 	const handlers = new Map();
+	const entries = [];
 	return {
 		pi: {
+			appendEntry(customType, data) {
+				entries.push({ type: "custom", customType, data });
+			},
 			registerTool(definition) {
 				tools.set(definition.name, definition);
 			},
@@ -19,6 +23,7 @@ export function fakePi() {
 		tools,
 		shortcuts,
 		handlers,
+		entries,
 	};
 }
 

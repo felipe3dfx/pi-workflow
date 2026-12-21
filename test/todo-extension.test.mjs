@@ -537,7 +537,6 @@ test("session_start restores the latest list whether a todo tool result or a har
 
 test("a Task state the harness sets redraws the box", async () => {
 	const { pi, tools } = fakePi();
-	pi.appendEntry = () => {};
 	let redraws = 0;
 	const { set } = registerSessionTodo(
 		pi,
