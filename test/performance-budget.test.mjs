@@ -3,10 +3,14 @@ import assert from "node:assert/strict";
 import {
 	AssistantMessageComponent,
 	getMarkdownTheme,
+	getSettingsListTheme,
+	SettingsSelectorComponent,
 } from "@earendil-works/pi-coding-agent";
-import { TruncatedText } from "@earendil-works/pi-tui";
+import { Container, SettingsList, TruncatedText } from "@earendil-works/pi-tui";
+import { createChatViewport } from "../node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/chat-viewport.js";
 
 import { registerChrome } from "../extensions/chrome.ts";
+import { patchMenus, restoreMenus } from "../extensions/chrome-menus.ts";
 import {
 	theme as activeTheme,
 	spinnerMs,
@@ -19,6 +23,7 @@ import {
 	thought,
 } from "./support/chrome-groups.mjs";
 import { densityTerminal } from "./support/density-terminal.mjs";
+import { piScreen } from "./support/pi-screen.mjs";
 import { answer, transcript } from "./support/transcript.mjs";
 
 const theme = {
@@ -341,3 +346,61 @@ test("a tool that streams in with tool output expanded, its start and its output
 	assert.ok(small.output > 0, "the output rebuilt no part");
 	assert.deepEqual(newTool(t, 400), small);
 });
+
+function settingsFrame(t, columns, size) {
+	const { container } = transcript(t, size);
+	const list = new SettingsList(
+		Array.from({ length: size }, (_, i) => ({
+			id: `${i}`,
+			label: `Setting ${String(i).padStart(3, "0")}`,
+			currentValue: "on",
+			values: ["on", "off"],
+		})),
+		10,
+		getSettingsListTheme(),
+		() => {},
+		() => {},
+	);
+	const panel = Object.create(SettingsSelectorComponent.prototype);
+	panel.children = [new Container(), list, new Container()];
+	panel.settingsList = list;
+	const editor = new Container();
+	editor.addChild(panel);
+	const footer = new Container();
+	piScreen(t, columns, { rows: 24 }).tui.setLayoutRoot(
+		createChatViewport({
+			document: container,
+			pendingMessages: new Container(),
+			status: new Container(),
+			editor,
+			footer,
+			scrollbar: "never",
+		}).root,
+	);
+	const counted = {
+		list: t.mock.method(list, "render"),
+		transcript: t.mock.method(container, "render"),
+		footer: t.mock.method(footer, "render"),
+		paints: t.mock.method(activeTheme(), "fg"),
+	};
+	panel.render(columns);
+	const calls = Object.entries(counted).map(([name, { mock }]) => [
+		name,
+		mock.callCount(),
+	]);
+	counted.paints.mock.restore();
+	return Object.fromEntries(calls);
+}
+
+for (const [columns, footer] of [
+	[100, 0],
+	[50, 1],
+])
+	test(`a frame of the Settings panel at ${columns} columns renders its list once, never the transcript, and paints as much with 400 settings and turns as with 12`, (t) => {
+		patchMenus();
+		t.after(restoreMenus);
+		const { paints, ...renders } = settingsFrame(t, columns, 12);
+		assert.deepEqual(renders, { list: 1, transcript: 0, footer });
+		assert.ok(paints > 0, "the panel painted nothing");
+		assert.deepEqual(settingsFrame(t, columns, 400), { paints, ...renders });
+	});
