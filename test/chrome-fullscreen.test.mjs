@@ -9,7 +9,7 @@ import { Container, SettingsList, Text } from "@earendil-works/pi-tui";
 import { createChatViewport } from "../node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/chat-viewport.js";
 
 import { patchMenus, restoreMenus } from "../extensions/chrome-menus.ts";
-import { chat, said, thought } from "./support/chrome-groups.mjs";
+import { chat, plain, said, thought } from "./support/chrome-groups.mjs";
 import { piScreen } from "./support/pi-screen.mjs";
 
 const editor = () => new Text("EDITOR", 0, 0);
@@ -34,7 +34,11 @@ function fullscreen(t, columns, session, docked = editor()) {
 	session.mode.transcriptScrollView = viewport.transcript;
 	session.say([said("Ready.")], "stop");
 	screen.tui.setLayoutRoot(viewport.root);
-	return screen;
+	return {
+		...screen,
+		scroll: viewport.transcript,
+		document: () => plain(document.render(screen.terminal.columns)),
+	};
 }
 
 const rowOf = (lines, text) => {
@@ -90,4 +94,72 @@ test("in Pi's fullscreen the mouse moves over the Settings panel and a click cha
 	screen.click(8, row);
 	assert.deepEqual(changes, [["Beta", "off"]]);
 	assert.match((await screen.frame())[row], /Beta +off/);
+});
+
+async function longTranscript(t, columns) {
+	const session = chat(t);
+	const screen = fullscreen(t, columns, session);
+	for (let i = 0; i < 20; i++) {
+		session.say(
+			[
+				thought(`Plan ${i}`),
+				said(
+					`Item${i} keeps going long enough to wrap over several rows, so the transcript height changes when the lane appears or goes away again.`,
+				),
+			],
+			"stop",
+		);
+		session.tool("bash", { command: `npm test -- ${i}` });
+	}
+	await screen.frame();
+	return { session, screen, scroll: screen.scroll };
+}
+
+for (const [from, to] of [
+	[50, 100],
+	[100, 50],
+	[100, 80],
+])
+	test(`in Pi's fullscreen a manual scroll keeps the same text at the top from ${from} to ${to} columns, on later frames too, and returns to its row at ${from}`, async (t) => {
+		const { session, screen, scroll } = await longTranscript(t, from);
+		scroll.scrollTo(rowOf(screen.document(), "Item9 "));
+		const top = scroll.scrollTop;
+		assert.match((await screen.frame())[0], /Item9 /);
+		screen.terminal.columns = to;
+		for (const frame of ["resized", "next"])
+			assert.match((await screen.frame())[0], /Item9 /, frame);
+		assert.notEqual(scroll.scrollTop, top);
+		screen.terminal.columns = from;
+		await screen.frame();
+		assert.equal(scroll.scrollTop, top);
+		screen.terminal.columns = to;
+		await screen.frame();
+		session.say([said("Streamed.")], "stop");
+		assert.match((await screen.frame())[0], /Item9 /, "streamed");
+		assert.equal(scroll.isFollowingEnd, false);
+	});
+
+test("in Pi's fullscreen, crossing 60 columns that lands a manual scroll at the end of the transcript, or clamps it there, does not follow the end, and crossing back restores the row", async (t) => {
+	const { screen, scroll } = await longTranscript(t, 50);
+	const end = () => scroll.contentHeight - scroll.viewportHeight;
+	const narrowEnd = end();
+	let landed = 0;
+	for (let top = narrowEnd - 20; top < narrowEnd; top++) {
+		scroll.scrollTo(top);
+		await screen.frame();
+		screen.terminal.columns = 100;
+		for (const frame of ["resized", "next"]) {
+			await screen.frame();
+			assert.equal(scroll.isFollowingEnd, false, `${frame} from ${top}`);
+		}
+		if (scroll.scrollTop === end()) landed++;
+		screen.terminal.columns = 50;
+		await screen.frame();
+		assert.deepEqual(
+			[scroll.scrollTop, scroll.isFollowingEnd],
+			[top, false],
+			`back at ${top}`,
+		);
+	}
+	assert.ok(landed > 1, `${landed} positions reached the end`);
 });
