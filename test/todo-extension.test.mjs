@@ -19,11 +19,11 @@ import {
 	fakeCtx,
 	fakePi,
 	fireEvent,
-	seatTodo,
 	todoResultEntry,
 } from "./support/todo-host.mjs";
+import { seat } from "./support/workflow-parent.mjs";
 
-seatTodo();
+seat(["todo"]);
 
 function fakeTheme() {
 	return {

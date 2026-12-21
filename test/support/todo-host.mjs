@@ -1,16 +1,3 @@
-import { capabilities } from "../../extensions/configure.ts";
-import { replaceSelection } from "../../extensions/shell.ts";
-
-export function seatTodo() {
-	replaceSelection({
-		schemaVersion: 1,
-		capabilities: Object.fromEntries(
-			capabilities.map((capability) => [capability, capability === "todo"]),
-		),
-		expectations: {},
-	});
-}
-
 export function fakePi() {
 	const tools = new Map();
 	const shortcuts = new Map();
