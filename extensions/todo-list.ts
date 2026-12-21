@@ -14,6 +14,7 @@ export interface Task {
 }
 
 interface TodoWriteInput {
+	id?: number;
 	text: string;
 	state?: TaskState;
 }
@@ -29,7 +30,7 @@ export interface TodoList {
 	add(text: string, state?: TaskState): Task;
 	update(id: number, changes: TodoUpdateInput): Task | undefined;
 	clear(): void;
-	restore(tasks: Task[]): void;
+	restore(tasks: Task[], highestId: number): void;
 }
 
 export function createTodoList(): TodoList {
@@ -41,11 +42,24 @@ export function createTodoList(): TodoList {
 	return {
 		list,
 		write(input) {
-			tasks = input.map((entry) => ({
-				id: nextId++,
-				text: entry.text,
-				state: entry.state ?? "pending",
-			}));
+			const ids = input.flatMap((entry) =>
+				entry.id === undefined ? [] : [entry.id],
+			);
+			const repeated = ids.find((id, index) => ids.indexOf(id) !== index);
+			if (repeated !== undefined) {
+				throw new Error(
+					`task #${repeated} appears more than once in write; the list is unchanged`,
+				);
+			}
+			const listed = new Map(tasks.map((task) => [task.id, task]));
+			tasks = input.map((entry) => {
+				const kept = entry.id === undefined ? undefined : listed.get(entry.id);
+				return {
+					id: kept?.id ?? nextId++,
+					text: entry.text,
+					state: entry.state ?? kept?.state ?? "pending",
+				};
+			});
 			return list();
 		},
 		add(text, state = "pending") {
@@ -63,9 +77,12 @@ export function createTodoList(): TodoList {
 		clear() {
 			tasks = [];
 		},
-		restore(restored) {
+		restore(restored, highestId) {
 			tasks = restored.map((task) => ({ ...task }));
-			nextId = tasks.reduce((max, task) => Math.max(max, task.id + 1), nextId);
+			nextId = tasks.reduce(
+				(max, task) => Math.max(max, task.id + 1),
+				Math.max(nextId, highestId + 1),
+			);
 		},
 	};
 }

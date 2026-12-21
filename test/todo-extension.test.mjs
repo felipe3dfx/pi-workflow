@@ -14,86 +14,22 @@ import {
 } from "../extensions/shell.ts";
 import { registerSessionTodo } from "../extensions/todo-extension.ts";
 import { densityTerminal } from "./support/density-terminal.mjs";
+import {
+	execute,
+	fakeCtx,
+	fakePi,
+	fireEvent,
+	todoResultEntry,
+} from "./support/todo-host.mjs";
+import { seat } from "./support/workflow-parent.mjs";
 
-replaceSelection({
-	schemaVersion: 1,
-	capabilities: Object.fromEntries(
-		capabilities.map((capability) => [capability, capability === "todo"]),
-	),
-	expectations: {},
-});
+seat(["todo"]);
 
 function fakeTheme() {
 	return {
 		fg: (_color, text) => text,
 		bold: (text) => text,
 	};
-}
-
-function fakePi() {
-	const tools = new Map();
-	const shortcuts = new Map();
-	const handlers = new Map();
-	return {
-		pi: {
-			registerTool(definition) {
-				tools.set(definition.name, definition);
-			},
-			registerShortcut(key, definition) {
-				shortcuts.set(key, definition);
-			},
-			on(event, handler) {
-				const list = handlers.get(event) ?? [];
-				list.push(handler);
-				handlers.set(event, list);
-			},
-		},
-		tools,
-		shortcuts,
-		handlers,
-	};
-}
-
-function fakeCtx({ mode = "tui", branch = [] } = {}) {
-	let currentBranch = branch;
-	return {
-		ctx: {
-			mode,
-			sessionManager: { getBranch: () => currentBranch },
-		},
-		setBranch: (next) => {
-			currentBranch = next;
-		},
-	};
-}
-
-function todoResultEntry(tasks, { isError = false } = {}) {
-	return {
-		type: "message",
-		message: {
-			role: "toolResult",
-			toolName: "todo",
-			isError,
-			details: { tasks },
-		},
-	};
-}
-
-async function execute(tools, action, params, ctx) {
-	const tool = tools.get("todo");
-	return tool.execute(
-		"call-1",
-		{ action, ...params },
-		undefined,
-		undefined,
-		ctx ?? fakeCtx().ctx,
-	);
-}
-
-async function fireEvent(handlers, event, ctx) {
-	for (const handler of handlers.get(event) ?? []) {
-		await handler({}, ctx);
-	}
 }
 
 test("the todo tool advertises itself in the system prompt so the model finds it", () => {
@@ -109,19 +45,6 @@ test("the todo tool advertises itself in the system prompt so the model finds it
 		Array.isArray(tool.promptGuidelines) && tool.promptGuidelines.length > 0,
 	);
 	assert.ok(tool.promptGuidelines.some((line) => /todo/i.test(line)));
-});
-
-test("the write action description says ids are new and never reused", () => {
-	const { pi, tools } = fakePi();
-	registerSessionTodo(
-		pi,
-		() => {},
-		() => new Map(),
-	);
-	assert.match(
-		tools.get("todo").parameters.properties.action.description,
-		/write replaces the whole list with new, increasing ids that are never reused; use the ids it returns/,
-	);
 });
 
 test("add appends a pending task and reports it", async () => {

@@ -10,6 +10,7 @@ import { offerTool } from "./tool-offer.ts";
 import {
 	renderTodoBox,
 	todoCapacity,
+	type TaskExecutor,
 	type TaskExecutors,
 	type TodoBoxState,
 	type TodoHitTarget,
@@ -32,6 +33,12 @@ const TodoTaskState = Type.Union(
 );
 
 const TodoWriteTask = Type.Object({
+	id: Type.Optional(
+		Type.Number({
+			description:
+				"The id of a listed task to keep, with its Task state unless state is given; omit it for a new task",
+		}),
+	),
 	text: Type.String({ description: "Task text" }),
 	state: Type.Optional(TodoTaskState),
 });
@@ -47,7 +54,7 @@ const TodoParams = Type.Object({
 		],
 		{
 			description:
-				"write replaces the whole list with new, increasing ids that are never reused; use the ids it returns; add appends one task; update changes one task; clear empties the list; list reads it",
+				"write replaces the whole list: a task passed with the id of a listed task keeps the id, and any other task gets a new, increasing id; ids are never reused; use the ids it returns; add appends one task; update changes one task; clear empties the list; list reads it",
 		},
 	),
 	tasks: Type.Optional(
@@ -73,40 +80,81 @@ const TODO_ENTRY = "pi-workflow-todo";
 
 export type TodoClaim = { reason: string } | { task: Task };
 
-function replayTasks(
-	entries: ReturnType<ExtensionContext["sessionManager"]["getBranch"]>,
-): Task[] {
-	let tasks: Task[] = [];
-	for (const entry of entries) {
-		if (entry.type === "custom" && entry.customType === TODO_ENTRY) {
-			const data = entry.data as { tasks?: Task[] } | undefined;
-			if (data && Array.isArray(data.tasks)) tasks = data.tasks;
-			continue;
-		}
-		if (entry.type !== "message") continue;
-		const message = entry.message;
-		if (
-			message.role !== "toolResult" ||
-			message.toolName !== "todo" ||
-			message.isError
-		)
-			continue;
-		const details = message.details as { tasks?: Task[] } | undefined;
-		if (details && Array.isArray(details.tasks)) tasks = details.tasks;
+type UnsettledLink = TaskExecutor & { working: boolean };
+
+type SessionEntries = ReturnType<
+	ExtensionContext["sessionManager"]["getEntries"]
+>;
+
+function recordedTasks(entry: SessionEntries[number]): Task[] | undefined {
+	if (entry.type === "custom" && entry.customType === TODO_ENTRY) {
+		const data = entry.data as { tasks?: Task[] } | undefined;
+		return data && Array.isArray(data.tasks) ? data.tasks : undefined;
 	}
+	if (entry.type !== "message") return undefined;
+	const message = entry.message;
+	if (
+		message.role !== "toolResult" ||
+		message.toolName !== "todo" ||
+		message.isError
+	)
+		return undefined;
+	const details = message.details as { tasks?: Task[] } | undefined;
+	return details && Array.isArray(details.tasks) ? details.tasks : undefined;
+}
+
+function replayTasks(entries: SessionEntries): Task[] {
+	let tasks: Task[] = [];
+	for (const entry of entries) tasks = recordedTasks(entry) ?? tasks;
 	tasks = tasks.filter((task) => TASK_STATES.includes(task.state));
 	return tasks.length > 0 && tasks.every((task) => task.state === "done")
 		? []
 		: tasks;
 }
 
+function highestId(entries: SessionEntries): number {
+	let highest = 0;
+	for (const entry of entries) {
+		for (const task of recordedTasks(entry) ?? []) {
+			if (typeof task.id === "number") highest = Math.max(highest, task.id);
+		}
+	}
+	return highest;
+}
+
 export function registerSessionTodo(
 	pi: ExtensionAPI,
 	requestRender: () => void,
 	executors: () => TaskExecutors,
-	options: { attachUI?: boolean } = {},
+	options: {
+		attachUI?: boolean;
+		unsettledLink?: (task: number) => UnsettledLink | undefined;
+	} = {},
 ) {
 	const todoList = createTodoList();
+
+	function removalRefusal(action: "write" | "clear", removed: Task[]) {
+		const links = removed.flatMap((task) => {
+			const child = options.unsettledLink?.(task.id);
+			if (!child) return [];
+			return [
+				`Task #${task.id} is linked to ${child.role} child ${child.id}, ${child.working ? "which is still working" : "whose result is pending"}.`,
+			];
+		});
+		if (links.length === 0) return undefined;
+		return {
+			content: [
+				{
+					type: "text" as const,
+					text: [
+						...links,
+						`${action} is refused and the list is unchanged. To keep a linked task, pass its id in write, or wait for its child's result.`,
+					].join("\n"),
+				},
+			],
+			details: { status: "refused" },
+		};
+	}
 	const boxState: TodoBoxState = { collapsed: false, showDone: true };
 	// The browsing position: `offset` is the first task of the page the user
 	// chose, projected onto the page grid whenever density changes, so crossing
@@ -215,8 +263,9 @@ export function registerSessionTodo(
 		promptSnippet:
 			"Track the session's todo list, shown above the input, with write/add/update/clear/list",
 		promptGuidelines: [
-			"Use todo, not a markdown or TODO file, whenever the user asks for a task list or to track work for this session, unless the user explicitly asks for a file; todo never creates a file.",
-			"Prefer todo write to replace the whole plan when it changes, and todo update to move one task's Task state as work progresses.",
+			"Keep a todo list for multi-step work, without being asked, and when the user asks for one; single small edits and state checks need no list.",
+			"Maintain it: todo write for the plan, passing the id of every existing task; todo update to move one task; set a task in progress when you start it and done only once verified; update the list before ending the turn.",
+			"When spawn_child is available, link the delegated task by passing its id as spawn_child's todo; the harness moves its Task state when it consumes the child's result.",
 		],
 		parameters: TodoParams,
 		async execute(_toolCallId, params, _signal, _onUpdate, _ctx) {
@@ -236,6 +285,12 @@ export function registerSessionTodo(
 					if (params.tasks === undefined) {
 						throw new Error("tasks is required for write");
 					}
+					const kept = new Set(params.tasks.map((task) => task.id));
+					const refused = removalRefusal(
+						"write",
+						todoList.list().filter((task) => !kept.has(task.id)),
+					);
+					if (refused) return refused;
 					const tasks = todoList.write(params.tasks);
 					reveal();
 					return {
@@ -282,6 +337,8 @@ export function registerSessionTodo(
 					};
 				}
 				case "clear": {
+					const refused = removalRefusal("clear", todoList.list());
+					if (refused) return refused;
 					todoList.clear();
 					reveal();
 					return {
@@ -325,7 +382,10 @@ export function registerSessionTodo(
 	}
 
 	async function restoreFromBranch(_event: unknown, ctx: ExtensionContext) {
-		todoList.restore(replayTasks(ctx.sessionManager.getBranch()));
+		todoList.restore(
+			replayTasks(ctx.sessionManager.getBranch()),
+			highestId(ctx.sessionManager.getEntries()),
+		);
 		targets = [];
 		requestRender();
 	}
