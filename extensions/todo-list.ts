@@ -29,7 +29,7 @@ export interface TodoList {
 	add(text: string, state?: TaskState): Task;
 	update(id: number, changes: TodoUpdateInput): Task | undefined;
 	clear(): void;
-	restore(tasks: Task[]): void;
+	restore(tasks: Task[], highestId: number): void;
 }
 
 export function createTodoList(): TodoList {
@@ -63,9 +63,12 @@ export function createTodoList(): TodoList {
 		clear() {
 			tasks = [];
 		},
-		restore(restored) {
+		restore(restored, highestId) {
 			tasks = restored.map((task) => ({ ...task }));
-			nextId = tasks.reduce((max, task) => Math.max(max, task.id + 1), nextId);
+			nextId = tasks.reduce(
+				(max, task) => Math.max(max, task.id + 1),
+				Math.max(nextId, highestId + 1),
+			);
 		},
 	};
 }

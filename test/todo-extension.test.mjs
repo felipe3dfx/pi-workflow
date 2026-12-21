@@ -56,11 +56,9 @@ function fakePi() {
 
 function fakeCtx({ mode = "tui", branch = [] } = {}) {
 	let currentBranch = branch;
+	const getBranch = () => currentBranch;
 	return {
-		ctx: {
-			mode,
-			sessionManager: { getBranch: () => currentBranch },
-		},
+		ctx: { mode, sessionManager: { getBranch, getEntries: getBranch } },
 		setBranch: (next) => {
 			currentBranch = next;
 		},
