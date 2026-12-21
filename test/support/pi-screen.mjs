@@ -28,6 +28,12 @@ function fakeTerminal(columns, rows) {
 
 export function piScreen(t, columns, { rows = 40, theme } = {}) {
 	const terminal = fakeTerminal(columns, rows);
+	let input;
+	terminal.start = (onInput) => {
+		input = onInput;
+	};
+	const pointer = (button, x, y, final) =>
+		input(`\x1b[<${button};${x + 1};${y + 1}${final}`);
 	const tui = new TuiAltScreen(terminal, false);
 	tui.start();
 	setDensityTerminal(terminal, tui);
@@ -55,6 +61,11 @@ export function piScreen(t, columns, { rows = 40, theme } = {}) {
 		tui,
 		opened,
 		custom,
+		move: (x, y) => pointer(35, x, y, "M"),
+		click(x, y) {
+			pointer(0, x, y, "M");
+			pointer(0, x, y, "m");
+		},
 		async frame() {
 			tui.requestRender(true);
 			await new Promise((resolve) => setImmediate(resolve));

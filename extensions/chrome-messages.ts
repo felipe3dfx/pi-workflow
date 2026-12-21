@@ -1,4 +1,4 @@
-// Replicates the logic of Pi 1.10.0 (AssistantMessageComponent.updateContent, UserMessageComponent.rebuild, createMarkdownTransform).
+// Replicates the logic of Pi 1.11.0 (AssistantMessageComponent.updateContent, UserMessageComponent.rebuild, createMarkdownTransform).
 import type { AssistantMessage } from "@earendil-works/pi-ai";
 import {
 	AssistantMessageComponent,
@@ -534,55 +534,7 @@ function transcriptViewport(mode: unknown): Viewport {
 	};
 }
 
-type Layout = {
-	currentScrollTop: number;
-	readonly isFollowingEnd: boolean;
-	scrollTo(top: number, options: { disableFollow: true }): void;
-	updateLayout(content: number, viewport: number, render?: () => void): void;
-};
-
-const anchoredViews = new Set<Layout>();
-
-// A reflow across the density threshold must not turn follow-end on for a
-// manual position, and a clamped position returns once the content is tall
-// enough again (NS-02). Every other layout is Pi's own.
-function holdAnchor(scroll: Layout) {
-	if (anchoredViews.has(scroll) || typeof scroll.updateLayout !== "function")
-		return;
-	anchoredViews.add(scroll);
-	const layout = scroll.updateLayout;
-	let narrow = narrowScreen();
-	let held: { top: number; shown: number } | undefined;
-	scroll.updateLayout = function (this: Layout, content, viewport, render) {
-		const crossed = narrow !== narrowScreen();
-		narrow = narrowScreen();
-		if (held?.shown !== this.currentScrollTop) held = undefined;
-		if (this.isFollowingEnd || (!crossed && !held)) {
-			held = undefined;
-			return layout.call(this, content, viewport, render);
-		}
-		const top = held?.top ?? this.currentScrollTop;
-		this.currentScrollTop = top;
-		layout.call(this, content, viewport, render);
-		held =
-			this.currentScrollTop < top
-				? { top, shown: this.currentScrollTop }
-				: undefined;
-		if (this.isFollowingEnd)
-			this.scrollTo(this.currentScrollTop, { disableFollow: true });
-	};
-}
-
-function releaseAnchors() {
-	for (const scroll of anchoredViews)
-		delete (scroll as Partial<Layout>).updateLayout;
-	anchoredViews.clear();
-}
-
 function foldChat(mode: unknown) {
-	const scroll = (mode as { transcriptScrollView?: Layout })
-		.transcriptScrollView;
-	if (scroll) holdAnchor(scroll);
 	const chat = (mode as { chatContainer?: Container }).chatContainer;
 	if (chat)
 		patchChat(
@@ -869,7 +821,6 @@ export function patchMessages() {
 export function restoreMessages() {
 	patchSet.restore();
 	restoreChat();
-	releaseAnchors();
 	thinkingTimes.clear();
 	shared.latestCollapsed = undefined;
 	shared.saveThinkingTime = undefined;

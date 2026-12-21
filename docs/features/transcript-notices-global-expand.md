@@ -1,7 +1,7 @@
 # Runtime notices inside the work run and global expand — feature brief
 
 Status: approved functional definition; critique `transcript-notices-global-expand/feature-review-4` READY WITH WARNINGS (R1–R8 risk accepted), 2026-12-07 ([review](transcript-notices-global-expand-review.md)). Definition package: `transcript-notices-global-expand/definition-1`. Tracker: #436. Related: #431 (work runs core, delivered in #434), #435 (F-A).
-Amended by [ADR 0035](../adr/0035-pi-1-10-0-is-the-single-pi-floor.md) for the Pi floor only: the host Pi, the three Pi peers in the packed package and RPC children now share the floor `>=1.10.0`. This brief's Pi floor decision D19 (`>=1.8.0`) and its dependency on that floor are historical; the Pi 1.8.0 spike evidence and every other decision stand as written.
+Amended by [ADR 0035](../adr/0035-pi-1-10-0-is-the-single-pi-floor.md) for the Pi floor only: the host Pi, the three Pi peers in the packed package and RPC children now share the floor `>=1.10.0` (`>=1.11.0` since [ADR 0038](../adr/0038-pi-1-11-0-is-the-single-pi-floor.md)). This brief's Pi floor decision D19 (`>=1.8.0`) and its dependency on that floor are historical; the Pi 1.8.0 spike evidence and every other decision stand as written.
 Prototypes:
 - `d47cfe24e04fda5ed71a5c7437590d8512e3290c`, working log G1, G5, G7, G10; approved v2 "Deferred" F-B and "Risks" C15; disposition `reference-only`. The v1 contract was never committed (`README.md:3-9`).
 - `bad4d080222c1615cef973dd4939ca5b3c3ba253` on `prototype/notices-key-spike`, key takeover and selective expansion spike, executed on Pi 1.8.0 (keys 13/13, expand 2/2); disposition `reference-only` (developer, 2026-12-07).

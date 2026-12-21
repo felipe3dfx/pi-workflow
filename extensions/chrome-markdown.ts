@@ -1,4 +1,4 @@
-// Replicates the logic of Pi 1.10.0 (Markdown.renderList and the code case of Markdown.renderToken).
+// Replicates the logic of Pi 1.11.0 (Markdown.renderList and the code case of Markdown.renderToken).
 import {
 	type Markdown,
 	type MarkdownTheme,

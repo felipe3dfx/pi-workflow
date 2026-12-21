@@ -3,10 +3,14 @@ import assert from "node:assert/strict";
 import {
 	AssistantMessageComponent,
 	getMarkdownTheme,
+	getSettingsListTheme,
+	SettingsSelectorComponent,
 } from "@earendil-works/pi-coding-agent";
-import { Spacer, TruncatedText } from "@earendil-works/pi-tui";
+import { Container, SettingsList, TruncatedText } from "@earendil-works/pi-tui";
+import { createChatViewport } from "../node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/chat-viewport.js";
 
 import { registerChrome } from "../extensions/chrome.ts";
+import { patchMenus, restoreMenus } from "../extensions/chrome-menus.ts";
 import {
 	theme as activeTheme,
 	spinnerMs,
@@ -19,6 +23,7 @@ import {
 	thought,
 } from "./support/chrome-groups.mjs";
 import { densityTerminal } from "./support/density-terminal.mjs";
+import { piScreen } from "./support/pi-screen.mjs";
 import { answer, transcript } from "./support/transcript.mjs";
 
 const theme = {
@@ -117,10 +122,7 @@ function screen(t, turns) {
 function rebuilt(first, second) {
 	return [...second.returned]
 		.filter(([component, lines]) => first.returned.get(component) !== lines)
-		.filter(
-			([component, lines]) =>
-				lines.length > 0 && !(component instanceof Spacer),
-		)
+		.filter(([, lines]) => lines.length > 0)
 		.map(([component]) => component.constructor.name);
 }
 
@@ -149,7 +151,7 @@ test("an unchanged frame does the same session-projection and line work at 400 t
 });
 
 for (const width of [120, 50])
-	test(`no component in the header or the transcript returns a rebuilt array on an unchanged ${width}-column frame, apart from pi-tui's Spacer`, (t) => {
+	test(`no component in the header or the transcript returns a rebuilt array on an unchanged ${width}-column frame`, (t) => {
 		if (width < 60) densityTerminal(t, width);
 		const { frame } = screen(t, 12);
 		const first = frame(width);
@@ -201,9 +203,10 @@ function runLinePaints(t, container, frame) {
 }
 
 function rebuiltParts(container, frame) {
-	const before = new Set(container.childLines.parts);
+	const parts = () => container.childLines.entries.map(({ lines }) => lines);
+	const before = new Set(parts());
 	frame();
-	return container.childLines.parts.filter((part) => !before.has(part)).length;
+	return parts().filter((part) => !before.has(part)).length;
 }
 
 function autonomousTurn(t, steps) {
@@ -282,7 +285,7 @@ function spinnerTick(t, turns) {
 		.tool("bash", { command: "make" }, { done: false })
 		.markExecutionStarted();
 	const runLine = () =>
-		container.childLines.lines.find((line) => line.includes("Run make"));
+		container.childLines.joinLines().find((line) => line.includes("Run make"));
 	container.render(120);
 	container.render(120);
 	const before = runLine();
@@ -343,3 +346,61 @@ test("a tool that streams in with tool output expanded, its start and its output
 	assert.ok(small.output > 0, "the output rebuilt no part");
 	assert.deepEqual(newTool(t, 400), small);
 });
+
+function settingsFrame(t, columns, size) {
+	const { container } = transcript(t, size);
+	const list = new SettingsList(
+		Array.from({ length: size }, (_, i) => ({
+			id: `${i}`,
+			label: `Setting ${String(i).padStart(3, "0")}`,
+			currentValue: "on",
+			values: ["on", "off"],
+		})),
+		10,
+		getSettingsListTheme(),
+		() => {},
+		() => {},
+	);
+	const panel = Object.create(SettingsSelectorComponent.prototype);
+	panel.children = [new Container(), list, new Container()];
+	panel.settingsList = list;
+	const editor = new Container();
+	editor.addChild(panel);
+	const footer = new Container();
+	piScreen(t, columns, { rows: 24 }).tui.setLayoutRoot(
+		createChatViewport({
+			document: container,
+			pendingMessages: new Container(),
+			status: new Container(),
+			editor,
+			footer,
+			scrollbar: "never",
+		}).root,
+	);
+	const counted = {
+		list: t.mock.method(list, "render"),
+		transcript: t.mock.method(container, "render"),
+		footer: t.mock.method(footer, "render"),
+		paints: t.mock.method(activeTheme(), "fg"),
+	};
+	panel.render(columns);
+	const calls = Object.entries(counted).map(([name, { mock }]) => [
+		name,
+		mock.callCount(),
+	]);
+	counted.paints.mock.restore();
+	return Object.fromEntries(calls);
+}
+
+for (const [columns, footer] of [
+	[100, 0],
+	[50, 1],
+])
+	test(`a frame of the Settings panel at ${columns} columns renders its list once, never the transcript, and paints as much with 400 settings and turns as with 12`, (t) => {
+		patchMenus();
+		t.after(restoreMenus);
+		const { paints, ...renders } = settingsFrame(t, columns, 12);
+		assert.deepEqual(renders, { list: 1, transcript: 0, footer });
+		assert.ok(paints > 0, "the panel painted nothing");
+		assert.deepEqual(settingsFrame(t, columns, 400), { paints, ...renders });
+	});

@@ -10,7 +10,6 @@ import {
 	ToolExecutionComponent,
 } from "@earendil-works/pi-coding-agent";
 import {
-	Container,
 	ScrollView,
 	setCapabilityOverrides,
 	TuiAltScreen,
@@ -703,74 +702,6 @@ async function fullscreen(t, density, scroll) {
 		},
 	};
 }
-
-function scrollStates(scroll, contents) {
-	return contents.map((content) => {
-		scroll.updateLayout(content, 8, () => {});
-		return [scroll.scrollTop, scroll.isFollowingEnd];
-	});
-}
-
-test("at a fixed 44 or 100 terminal columns, or resized 44 to 59 or 100 to 60, a manual scroll through a shrink and a regrow behaves as in Pi alone", (t) => {
-	const { mode, say } = chat(t);
-	const terminal = densityTerminal(t, 44);
-	for (const [from, columns] of [
-		[44, 44],
-		[100, 100],
-		[44, 59],
-		[100, 60],
-	]) {
-		terminal.columns = from;
-		const views = [0, 1].map(() => {
-			const scroll = new ScrollView(new Container(), { follow: "end" });
-			scroll.updateLayout(33, 8, () => {});
-			scroll.scrollTo(20);
-			return scroll;
-		});
-		mode.transcriptScrollView = views[0];
-		say([said(`At ${from}.`)], "stop");
-		terminal.columns = columns;
-		const native = scrollStates(views[1], [22, 33]);
-		assert.deepEqual(native, [
-			[14, true],
-			[25, true],
-		]);
-		assert.deepEqual(
-			scrollStates(views[0], [22, 33]),
-			native,
-			`${from}→${columns}`,
-		);
-	}
-});
-
-test("crossing 60 terminal columns that lands a manual scroll position exactly at or clamps it to the end of the transcript does not follow the end, and crossing back restores the original row", (t) => {
-	const { mode, say } = chat(t);
-	const terminal = densityTerminal(t, 44);
-	for (const [contentHeight, expectedAt60] of [
-		[23, [15, false]],
-		[22, [14, false]],
-	]) {
-		terminal.columns = 44;
-		const scroll = new ScrollView(new Container(), { follow: "end" });
-		mode.transcriptScrollView = scroll;
-		say([said(`Hooked at ${contentHeight}.`)], "stop");
-		scroll.updateLayout(33, 8, () => {});
-		scroll.scrollTo(15);
-		assert.deepEqual([scroll.scrollTop, scroll.isFollowingEnd], [15, false]);
-		terminal.columns = 60;
-		assert.deepEqual(
-			scrollStates(scroll, [contentHeight]),
-			[expectedAt60],
-			`${contentHeight}`,
-		);
-		terminal.columns = 44;
-		assert.deepEqual(
-			scrollStates(scroll, [33]),
-			[[15, false]],
-			`${contentHeight}`,
-		);
-	}
-});
 
 test("below 60 terminal columns the advisor card takes the row's lane through the row margin, which a click on its last content cell reaches and a click on the margin does not", (t) => {
 	const { mode, render } = chat(t);

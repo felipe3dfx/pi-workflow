@@ -145,7 +145,7 @@ Out of scope: surviving a parent exit and recovering pending results (#204); an 
 
 Accepted risks: macOS whole-tree termination unverified (user, brief); same-user risk of ADR 0014 R1 persists, since process separation is not a security boundary; case folding may refuse a launch that does not conflict on a case-sensitive filesystem (deliberate, user); the parent can overwrite a child's edits in a shared checkout; a descendant that clears its environment escapes the process-tree sweep, since membership is an environment mark and a sandbox is out of scope (user, PR #306 review DEC-1); common tool factories are refused in contextual children and only path-based common tool sources load (user, PR #306 review DEC-2).
 
-Open for tickets: the macOS mechanism. The supported Pi version range was decided during implementation: `>=1.4.0` (ADR 0023); historical: [ADR 0035](../adr/0035-pi-1-10-0-is-the-single-pi-floor.md) raises the child Pi floor to `>=1.10.0`.
+Open for tickets: the macOS mechanism. The supported Pi version range was decided during implementation: `>=1.4.0` (ADR 0023); historical: [ADR 0035](../adr/0035-pi-1-10-0-is-the-single-pi-floor.md) raises the child Pi floor to `>=1.10.0`, and [ADR 0038](../adr/0038-pi-1-11-0-is-the-single-pi-floor.md) to `>=1.11.0`.
 
 ## 12. Shared-capability invariants and handoff
 

@@ -4,6 +4,8 @@ Status: approved specification, READY WITH WARNINGS; not implemented. Tracker st
 
 The [brief](../features/narrow-screens.md) is the authoritative statement of approved behaviour. Where this specification restates it, the brief wins on any difference; where the brief records a critique correction or owner decision dated after the prototype approval of 2026-11-21, the brief wins over the prototype contract (see [Prototype decisions](#prototype-decisions)). This specification adds no functional decision. It adds technical decisions labelled **mandatory** (with source and necessity) or **recommendation**, and one slice-map clarification recorded by the parent under the owner's delegation.
 
+Amended by [ADR 0038](../adr/0038-pi-1-11-0-is-the-single-pi-floor.md) for NS-02's scroll position only: keeping it is excepted under a limit the owner accepted on 2026-12-21. On that point this specification wins over the brief, whose statement predates the amendment.
+
 ## Problem
 
 The operator runs pi-workflow inside Herdr mobile on an iPhone 13, about 44 terminal columns wide. The Chrome spends too much of that width on margins, indentation and reserves, so text is hard to read, actions and identities are truncated away, and components disagree on hints, frames, cursors and state glyphs.
@@ -30,7 +32,7 @@ Delivery is three ordered slices: slice 1 width, slice 2 coherence (gated on a d
 - As the operator on a phone-width terminal, I read assistant and user text at nearly the full terminal width, so long answers do not become narrow columns.
 - As the operator, I always see a card's expand affordance and a notice's recommended action in full, so I never lose an action to truncation.
 - As the operator, I see the same glyph for the same state, the same hint format, and the same cursor in every component, so I learn the Chrome once.
-- As the operator rotating the device across 60 columns, I keep my expanded blocks, selection, scroll position and focus; only the rendering changes.
+- As the operator rotating the device across 60 columns, I keep my expanded blocks, selection and focus; only the rendering changes.
 - As the operator on a wide terminal, I keep today's layout, so the narrow redesign does not disturb desktop use.
 - As the operator answering an operator question on a narrow screen, I see the panel's own key hints in one place, with descriptions below each label.
 
@@ -48,7 +50,7 @@ All rows: resolver owner; source prototype verdicts 2026-11-21 (`approved-narrow
 | ID | Decision (brief wording condensed) | Critique / detail source | Replaces | Slice |
 |---|---|---|---|---|
 | NS-01 | Compact density below 60 columns, measured on terminal columns against one named constant | W3, owner 2026-11-21 | Margin shrinking only below 26 columns | 1 |
-| NS-02 | Crossing 60 columns on resize keeps all UI state; only rendering changes | W1, owner 2026-11-21 | — | 1 (holds in every slice) |
+| NS-02 | Crossing 60 columns on resize keeps all UI state, except the scroll position under the [accepted limit](https://github.com/felipe3dfx/pi-workflow/issues/479#issuecomment-7929505465); only rendering changes | W1, owner 2026-11-21; scroll position, owner 2026-12-21 | — | 1 (holds in every slice) |
 | NS-03 | Transcript left margin `0`, right margin `1`, whether or not the scrollbar shows | W3 | Margin 3 on each side | 1 |
 | NS-04 | One margin helper with separate left and right values at every margin site, with a mouse-offset test per site | W2, owner 2026-11-21; site list parent 2026-11-21 | Symmetric `outer - edge*2` per mechanism | 1 |
 | NS-05 | Shared 2-column glyph lane; body at the same column in every block | — | Per-component indentation | 1 |
@@ -124,7 +126,7 @@ Each surface's behaviour is NS-17 to NS-34 as stated in the brief's Scenarios an
 
 ### Resize (NS-02)
 
-Density is decided on every render from the live terminal column count. Crossing 60 columns switches density on the next render. Expanded or collapsed blocks, the selection, the scroll position and the focus survive unchanged in both directions. The only exception is NS-09: an open overlay keeps its opening width until reopened.
+Density is decided on every render from the live terminal column count. Crossing 60 columns switches density on the next render. Expanded or collapsed blocks, the selection and the focus survive unchanged in both directions. There are two exceptions. The scroll position is Pi's to keep and may move, a [limit the owner accepted](https://github.com/felipe3dfx/pi-workflow/issues/479#issuecomment-7929505465) on 2026-12-21 and [ADR 0038](../adr/0038-pi-1-11-0-is-the-single-pi-floor.md) describes; [#482](https://github.com/felipe3dfx/pi-workflow/issues/482) tracks the complete solution. By NS-09, an open overlay keeps its opening width until reopened.
 
 ### Errors
 
@@ -153,7 +155,7 @@ Acceptance criteria:
 7. Model profiles end every cut model with `…`. The config guide, settings, model profiles, model picker and Fleet view open at the full width with padding `1` at 44 and at 48–59 columns.
 8. Empty docked lists render nothing; the subagents box at its 8-row cap shows `… N more · Alt+A`; the Todo keeps pagination; a modal taller than the screen scrolls with its hints in view; an unbreakable token hard-wraps in bodies and ends with `…` in heads.
 9. Every duration in the stream, cards, status row and Fleet view reads `3.2s`, `12s`, `1m 05s` or `1h 05m` at every width.
-10. Crossing 60 columns in either direction preserves expanded blocks, selection, scroll position and focus.
+10. Crossing 60 columns in either direction preserves expanded blocks, selection and focus. The scroll position is excepted under the [accepted limit](https://github.com/felipe3dfx/pi-workflow/issues/479#issuecomment-7929505465); [#482](https://github.com/felipe3dfx/pi-workflow/issues/482) tracks the complete solution.
 11. `npm run check` passes on the implementation head.
 
 ### Slice 2: coherence (gated)
@@ -247,7 +249,7 @@ Tests assert observable rendered output and mouse routing at the highest useful 
 - Durations (slice 1): table tests for the formatter at `3.2s`, the 10 s boundary, whole seconds, `1m 05s`, `1h 05m`, at narrow and wide widths, and equality of `formatDuration` and `childElapsed` for the same elapsed time; the existing `test/chrome.test.mjs` duration table updates.
 - Cards (slice 1): `test/context-backstop-card.test.mjs`, `test/exploration-budget-card.test.mjs`, `test/child-result-card.test.mjs`, `test/advisor-card.test.mjs` render narrow and wide; `›` present, action never cut, advisor status line only when present.
 - Overlays (slice 1): the config guide through `driveConfig` and `click` from `test/support/config-guide.mjs`; the model picker with `catalog` and `lines` from `test/support/model-picker.mjs`; model profiles, settings and Fleet view through their existing test files; full width with padding `1` at 44 and 48–59; tall modal scrolling with pinned hints.
-- Resize (slice 1): render the same component instance wide, narrow and wide again after expanding a block, moving a selection, scrolling and focusing; assert each state survives. An open overlay keeps its opening layout (accepted risk) and a reopened one lays out again.
+- Resize (slice 1): render the same component instance wide, narrow and wide again after expanding a block, moving a selection, scrolling and focusing; assert each state survives. The scroll position is asserted only over plain text and closed work runs (NS-02's accepted limit). An open overlay keeps its opening layout (accepted risk) and a reopened one lays out again.
 - Docked widgets (slices 1 and 2): `renderChildrenBox` and `renderTodoBox` directly, as their tests do today; heading collapse hit target and Alt+Shift+T through the Todo extension; capacity at the existing height boundaries.
 - Coherence (slice 2): glyph table consumers; `visibleWidth` of every glyph in the scale equals 1; hint rows and Pi selector inheritance in `test/chrome-menus.test.mjs`; footer orders and the operator question footer hiding through the footer-hints seam in `test/ask-user-panel.test.mjs` and `test/chrome.test.mjs`; editor caption and placeholder in `test/chrome-editor.test.mjs`.
 - Markdown (slice 3): narrow and wide renders of lists and code blocks through the message patch; patch apply, re-apply and restore through the existing patch tests.
@@ -293,7 +295,7 @@ Tests assert observable rendered output and mouse routing at the highest useful 
 - ADR 0019 as amended by ADR 0031: slice 2 operator question and footer.
 - `docs/features/header-identity.md`: unchanged authority for the header.
 - `docs/specs/bounded-todo.md`: the Todo's paging, filter, compact line, row budget and hit-geometry contract stay in force. Below 60 columns NS-28 supersedes only its frame rows, blank margin rows and `×` collapse target: the heading becomes the collapse target and capacity is recomputed without frame rows, within the same row budget. At 60 columns and above the bounded-todo layout is unchanged.
-- At inspection: Pi peer range `>=1.6.0`, installed 1.6.0. Historical: [ADR 0035](../adr/0035-pi-1-10-0-is-the-single-pi-floor.md) now sets the Pi floor `>=1.10.0`.
+- At inspection: Pi peer range `>=1.6.0`, installed 1.6.0. Historical: [ADR 0038](../adr/0038-pi-1-11-0-is-the-single-pi-floor.md) now sets the Pi floor `>=1.11.0`.
 
 ## Source evidence
 

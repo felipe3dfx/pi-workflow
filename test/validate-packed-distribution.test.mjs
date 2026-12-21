@@ -53,7 +53,7 @@ test("packing a package whose Pi peer is below the floor fails validation naming
 	}
 	await symlink(resolve("node_modules"), join(packageRoot, "node_modules"));
 	const packageJson = JSON.parse(await readFile("package.json", "utf8"));
-	packageJson.peerDependencies["@earendil-works/pi-ai"] = ">=1.9.1";
+	packageJson.peerDependencies["@earendil-works/pi-ai"] = ">=1.10.0";
 	await writeFile(
 		join(packageRoot, "package.json"),
 		JSON.stringify(packageJson),
@@ -68,7 +68,7 @@ test("packing a package whose Pi peer is below the floor fails validation naming
 			assert.equal(error.code, 1);
 			assert.match(
 				error.stderr,
-				/^Error: peerDependencies @earendil-works\/pi-ai must be >=1\.10\.0$/m,
+				/^Error: peerDependencies @earendil-works\/pi-ai must be >=1\.11\.0$/m,
 			);
 			assert.doesNotMatch(error.stderr, /packed distribution|themes\//);
 			return true;

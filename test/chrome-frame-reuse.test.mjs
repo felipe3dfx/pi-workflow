@@ -256,8 +256,8 @@ test("a frame after a streamed delta into an earlier message matches a fresh ren
 	for (const session of [warm, cold]) stream(session);
 	assert.deepEqual(warm.container.render(120), cold.container.render(120));
 	assert.deepEqual(
-		warm.container.childLines.lines,
-		cold.container.childLines.lines,
+		warm.container.childLines.joinLines(),
+		cold.container.childLines.joinLines(),
 	);
 });
 
@@ -324,8 +324,8 @@ test("a frame after a spinner tick matches a fresh render at the same time", (t)
 	assert.notDeepEqual(after, before);
 	assert.deepEqual(after, cold.container.render(120));
 	assert.deepEqual(
-		warm.container.childLines.lines,
-		cold.container.childLines.lines,
+		warm.container.childLines.joinLines(),
+		cold.container.childLines.joinLines(),
 	);
 });
 
@@ -589,16 +589,16 @@ test("opening or closing a question that ends its child, by click or by expandin
 		stream(cold);
 		assert.deepEqual(warm.container.render(120), cold.container.render(120));
 		assert.deepEqual(
-			warm.container.childLines.lines,
-			cold.container.childLines.lines,
+			warm.container.childLines.joinLines(),
+			cold.container.childLines.joinLines(),
 		);
 		toggle(warm);
 		const closed = build();
 		stream(closed);
 		assert.deepEqual(warm.container.render(120), closed.container.render(120));
 		assert.deepEqual(
-			warm.container.childLines.lines,
-			closed.container.childLines.lines,
+			warm.container.childLines.joinLines(),
+			closed.container.childLines.joinLines(),
 		);
 	}
 });
