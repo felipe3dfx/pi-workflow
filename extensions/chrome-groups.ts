@@ -346,7 +346,6 @@ export function patchChat(
 		const ticked = reuse?.clock !== clock;
 		const windows: Window[] = [];
 		let changed = reuse?.windows.length !== starts.length;
-		// The latest thought's hint goes to the last window holding a candidate.
 		let hint = true;
 		for (let w = starts.length - 1; w >= 0; w--) {
 			const from = starts[w];
@@ -355,8 +354,8 @@ export function patchChat(
 			if (
 				!window ||
 				stale(window, children, parts, from, to) ||
-				(started && window.chat.waiting) ||
-				(window.chat.candidate && window.hinted !== hint)
+				(started && window.chat.unstarted) ||
+				(window.chat.hintable && window.hinted !== hint)
 			) {
 				window = build(
 					container,
@@ -370,7 +369,7 @@ export function patchChat(
 				changed = true;
 			} else if (ticked && repaint(window, width)) changed = true;
 			if (window !== reuse?.windows[w]) changed = true;
-			if (window.chat.candidate) hint = false;
+			if (window.chat.hintable) hint = false;
 			windows[w] = window;
 		}
 		let frame = reuse;

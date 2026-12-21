@@ -394,6 +394,40 @@ test("text breaks work runs while tools and thoughts count in order", (t) => {
 	assert.ok(lines.some((line) => line.includes("Ready.")));
 });
 
+test("a Breaker's window keeps the prompt marker carried from the work run before it, also after a streamed delta", (t) => {
+	const marker = "\u001b]133;A\u0007";
+	const { mode, say, tool } = chat(t);
+	const first = say([thought(), said("Taking a look.")]);
+	tool("read", { path: "a.ts" });
+	say([thought()]);
+	say([said("Ready.")], "stop");
+	const breaker = () => {
+		const lines = mode.chatContainer.render(160);
+		return lines[lines.findIndex((line) => line.includes("Ready.")) - 1];
+	};
+	assert.equal(breaker(), marker + marker);
+	first.updateContent(
+		{
+			role: "assistant",
+			content: [thought(), said("Taking a look.\n\nA streamed line.")],
+			stopReason: "toolUse",
+			timestamp: at1155,
+		},
+		true,
+	);
+	assert.equal(breaker(), marker + marker);
+});
+
+test("a work run ending the transcript keeps the prompt marker its last message carries", (t) => {
+	const { mode, say, tool } = chat(t);
+	say([thought(), said("Taking a look.")]);
+	tool("read", { path: "a.ts" });
+	say([thought()]);
+	assert.ok(
+		mode.chatContainer.render(160).at(-1).endsWith("\u001b]133;A\u0007"),
+	);
+});
+
 test("a running member appears in the suffix until it finishes", (t) => {
 	const { tool, render } = chat(t);
 	tool("read", { path: "a.ts" });

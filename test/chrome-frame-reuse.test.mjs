@@ -250,7 +250,7 @@ function stream(session) {
 const lastRun = (lines, glyph = "+") =>
 	lines.findLastIndex((line) => line.includes(`${glyph} 1 read, 1 command`));
 
-test("a frame after a streamed delta into an earlier message matches a fresh render, and a later Run line still hovers and opens", (t) => {
+test("a frame after a streamed delta into an earlier message matches a fresh render", (t) => {
 	const { warm, cold } = twins(t);
 	for (const session of [warm, cold]) stream(session);
 	assert.deepEqual(warm.container.render(120), cold.container.render(120));
@@ -258,6 +258,13 @@ test("a frame after a streamed delta into an earlier message matches a fresh ren
 		warm.container.childLines.lines,
 		cold.container.childLines.lines,
 	);
+});
+
+test("a later Run line still hovers and opens after a streamed delta into an earlier message", (t) => {
+	const warm = transcript(t);
+	warm.container.render(120);
+	warm.container.render(120);
+	stream(warm);
 	const row = lastRun(warm.render(120));
 	assert.ok(lastRun(warm.render(120).slice(0, row)) >= 0, "no earlier run");
 	mouse(warm.container, 120, "move", row);

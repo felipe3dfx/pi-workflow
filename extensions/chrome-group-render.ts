@@ -610,7 +610,7 @@ export function renderChat(
 		}
 		if (!hidden.has(seg)) emit(seg);
 	});
-	const waiting = children.some(
+	const unstarted = children.some(
 		(child) =>
 			child instanceof ToolExecutionComponent &&
 			(child as unknown as ToolState).isPartial &&
@@ -623,7 +623,7 @@ export function renderChat(
 		bodies,
 		running,
 		carry,
-		candidate: candidate !== undefined,
-		waiting,
+		hintable: candidate !== undefined,
+		unstarted,
 	};
 }
