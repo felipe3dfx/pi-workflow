@@ -1,6 +1,7 @@
 # Brief: Chrome on narrow screens
 
 Status: accepted by the owner on 2026-11-21; feature-critic verdict READY WITH WARNINGS (see `narrow-screens-review.md`); ready for `to-spec`.
+Amended by [ADR 0038](../adr/0038-pi-1-11-0-is-the-single-pi-floor.md) for the scroll position across a resize only: it may move, under a limit the owner accepted on 2026-12-21.
 Package: `narrow-screens/definition-1`.
 Parent: no tracker issue yet.
 Review: `docs/features/narrow-screens-review.md`.

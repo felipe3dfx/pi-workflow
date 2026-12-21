@@ -32,7 +32,7 @@ Delivery is three ordered slices: slice 1 width, slice 2 coherence (gated on a d
 - As the operator on a phone-width terminal, I read assistant and user text at nearly the full terminal width, so long answers do not become narrow columns.
 - As the operator, I always see a card's expand affordance and a notice's recommended action in full, so I never lose an action to truncation.
 - As the operator, I see the same glyph for the same state, the same hint format, and the same cursor in every component, so I learn the Chrome once.
-- As the operator rotating the device across 60 columns, I keep my expanded blocks, selection, scroll position and focus; only the rendering changes.
+- As the operator rotating the device across 60 columns, I keep my expanded blocks, selection and focus; only the rendering changes.
 - As the operator on a wide terminal, I keep today's layout, so the narrow redesign does not disturb desktop use.
 - As the operator answering an operator question on a narrow screen, I see the panel's own key hints in one place, with descriptions below each label.
 
@@ -249,7 +249,7 @@ Tests assert observable rendered output and mouse routing at the highest useful 
 - Durations (slice 1): table tests for the formatter at `3.2s`, the 10 s boundary, whole seconds, `1m 05s`, `1h 05m`, at narrow and wide widths, and equality of `formatDuration` and `childElapsed` for the same elapsed time; the existing `test/chrome.test.mjs` duration table updates.
 - Cards (slice 1): `test/context-backstop-card.test.mjs`, `test/exploration-budget-card.test.mjs`, `test/child-result-card.test.mjs`, `test/advisor-card.test.mjs` render narrow and wide; `›` present, action never cut, advisor status line only when present.
 - Overlays (slice 1): the config guide through `driveConfig` and `click` from `test/support/config-guide.mjs`; the model picker with `catalog` and `lines` from `test/support/model-picker.mjs`; model profiles, settings and Fleet view through their existing test files; full width with padding `1` at 44 and 48–59; tall modal scrolling with pinned hints.
-- Resize (slice 1): render the same component instance wide, narrow and wide again after expanding a block, moving a selection, scrolling and focusing; assert each state survives. An open overlay keeps its opening layout (accepted risk) and a reopened one lays out again.
+- Resize (slice 1): render the same component instance wide, narrow and wide again after expanding a block, moving a selection, scrolling and focusing; assert each state survives. The scroll position is asserted only over plain text and closed work runs (NS-02's accepted limit). An open overlay keeps its opening layout (accepted risk) and a reopened one lays out again.
 - Docked widgets (slices 1 and 2): `renderChildrenBox` and `renderTodoBox` directly, as their tests do today; heading collapse hit target and Alt+Shift+T through the Todo extension; capacity at the existing height boundaries.
 - Coherence (slice 2): glyph table consumers; `visibleWidth` of every glyph in the scale equals 1; hint rows and Pi selector inheritance in `test/chrome-menus.test.mjs`; footer orders and the operator question footer hiding through the footer-hints seam in `test/ask-user-panel.test.mjs` and `test/chrome.test.mjs`; editor caption and placeholder in `test/chrome-editor.test.mjs`.
 - Markdown (slice 3): narrow and wide renders of lists and code blocks through the message patch; patch apply, re-apply and restore through the existing patch tests.
