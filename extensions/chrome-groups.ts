@@ -10,7 +10,7 @@ import {
 	type ChildLines,
 	type Head,
 	type Indent,
-	closesWindow,
+	enterAfter,
 	renderChat,
 	shared,
 } from "./chrome-group-render.ts";
@@ -100,7 +100,7 @@ function route(container: Container, line: number, event: TuiMouseEvent) {
 			y -= height;
 			continue;
 		}
-		const result = component.handleMouse?.({
+		return component.handleMouse?.({
 			...event,
 			x: Math.min(
 				Math.max(event.x, margin.left),
@@ -109,10 +109,6 @@ function route(container: Container, line: number, event: TuiMouseEvent) {
 			y,
 			height,
 		});
-		// A click can open a row without changing its lines.
-		if (result?.handled && event.type === "click")
-			shared.groupToggles = (shared.groupToggles ?? 0) + 1;
-		return result;
 	}
 	return undefined;
 }
@@ -208,10 +204,14 @@ type Closers = WeakMap<
 	{ lines: readonly string[]; closes: boolean | undefined }
 >;
 
-function closes(closers: Closers, child: Component, lines: readonly string[]) {
+function cachedEnter(
+	closers: Closers,
+	child: Component,
+	lines: readonly string[],
+) {
 	const known = closers.get(child);
 	if (known && sameLines(known.lines, lines)) return known.closes;
-	const value = closesWindow(child, lines);
+	const value = enterAfter(child, lines);
 	closers.set(child, { lines, closes: value });
 	return value;
 }
@@ -314,7 +314,7 @@ export function patchChat(
 		}
 		const enters = new Map<number, boolean>();
 		const ends = children.flatMap((child, i) => {
-			const enter = closes(closers, child, parts[i]);
+			const enter = cachedEnter(closers, child, parts[i]);
 			if (enter !== undefined) enters.set(i + 1, enter);
 			return i === children.length - 1 || enter !== undefined ? [i + 1] : [];
 		});

@@ -486,3 +486,69 @@ test("a frame at a new width whose rows do not change matches a fresh render", (
 	warm.render(120);
 	assert.deepEqual(warm.render(9), cold.render(9));
 });
+test("opening a question that ends its child, by click or by expanding tools, keeps every later frame equal to a fresh render", (t) => {
+	t.mock.timers.enable({ apis: ["Date"], now: at1155 });
+	const build = () => {
+		const session = chat(t);
+		session.say([thought("a")]);
+		session.tool("read", { path: "a.ts" }, { text: "x\n" });
+		const question = session.tool(
+			"ask_user_question",
+			{ q: 1 },
+			{ text: "yes" },
+		);
+		const next = session.say([thought("b")]);
+		return { question, next, container: session.mode.chatContainer };
+	};
+	const stream = ({ next }) =>
+		next.updateContent(
+			{
+				role: "assistant",
+				content: [thought("b more")],
+				stopReason: "toolUse",
+				timestamp: at1155,
+			},
+			true,
+		);
+	for (const open of [
+		({ container }) =>
+			click(
+				container,
+				120,
+				container.render(120).findIndex((line) => line.includes("Asked")),
+			),
+		({ question }) => question.setExpanded(true),
+	]) {
+		const warm = build();
+		warm.container.render(120);
+		warm.container.render(120);
+		open(warm);
+		const cold = build();
+		cold.question.setExpanded(true);
+		assert.deepEqual(warm.container.render(120), cold.container.render(120));
+		stream(warm);
+		stream(cold);
+		assert.deepEqual(warm.container.render(120), cold.container.render(120));
+		assert.deepEqual(
+			warm.container.childLines.lines,
+			cold.container.childLines.lines,
+		);
+	}
+});
+test("opening a card that ends its child keeps the frame equal to a full regroup", (t) => {
+	t.mock.timers.enable({ apis: ["Date"], now: at1155 });
+	const session = chat(t);
+	session.say([thought(), said("Taking a look.")]);
+	session.card("pi-workflow-child-result", result("7777"));
+	session.say([thought("next")]);
+	session.tool("read", { path: "a.ts" }, { text: "x\n" });
+	const container = session.mode.chatContainer;
+	container.render(120);
+	const row = container
+		.render(120)
+		.findIndex((line) => line.includes("Subagent"));
+	click(container, 120, row);
+	const warm = container.render(120);
+	container.invalidate();
+	assert.deepEqual(warm, container.render(120));
+});

@@ -170,6 +170,12 @@ export function markToolStarted(component: object) {
 	}
 }
 
+// A tool can open without changing its lines, and grouping reads that state.
+export function markToolExpanded(tool: object, expanded: boolean) {
+	if ((tool as ToolState).expanded !== expanded)
+		shared.groupToggles = (shared.groupToggles ?? 0) + 1;
+}
+
 export function markCard(
 	card: object,
 	state: { open: boolean; failed: boolean },
@@ -309,14 +315,11 @@ function segments(child: Component, lines: readonly string[]): Seg[] {
 }
 
 // A breaker is never hidden or a run member, so a window may close after it.
-// Gaps after a compact breaker may fold into the next line, so it closes only
-// as its child's last segment and the next window starts from its state.
-export function closesWindow(child: Component, lines: readonly string[]) {
-	const all = segments(child, lines);
-	const last = all.findLast((seg) => seg.role !== "gap");
-	if (!last || step(last) !== "break") return undefined;
-	if (!compact(last)) return false;
-	return all.at(-1) === last ? true : undefined;
+// A compact breaker is a whole tool or card child, so the gaps after it fall in
+// the next window, which starts from its compact state.
+export function enterAfter(child: Component, lines: readonly string[]) {
+	const last = segments(child, lines).findLast((seg) => seg.role !== "gap");
+	return last && step(last) === "break" ? compact(last) : undefined;
 }
 
 function step(seg: Seg) {
@@ -449,7 +452,7 @@ export function renderChat(
 	width: number,
 	indent: Indent,
 	hint: boolean,
-	enter = false,
+	enter: boolean,
 ) {
 	const rendered = new Map<Component, readonly string[]>();
 	const segs: Seg[] = [];

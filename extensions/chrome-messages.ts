@@ -47,7 +47,11 @@ import {
 } from "./chrome-message-layout.ts";
 export { assistantInset, blockMargin } from "./chrome-message-layout.ts";
 export type { Margin } from "./chrome-message-layout.ts";
-import { markThought, markToolStarted } from "./chrome-group-render.ts";
+import {
+	markThought,
+	markToolExpanded,
+	markToolStarted,
+} from "./chrome-group-render.ts";
 import { patchChat, restoreChat, type Viewport } from "./chrome-groups.ts";
 import {
 	createPatchSet,
@@ -769,19 +773,27 @@ function wrapRowMouse(original: PatchMethod) {
 	} as PatchMethod;
 }
 
-function wrapToolStart(original: PatchMethod) {
-	const start = original as (this: ToolExecutionComponent) => void;
-	return function (this: ToolExecutionComponent) {
-		markToolStarted(this);
-		return start.call(this);
-	} as PatchMethod;
+function marked(mark: (tool: object, value: boolean) => void) {
+	return (original: PatchMethod) => {
+		const call = original as (this: object, value: boolean) => void;
+		return function (this: object, value: boolean) {
+			mark(this, value);
+			return call.call(this, value);
+		} as PatchMethod;
+	};
 }
 
 const targets: PatchTarget[] = [
 	{
 		proto: ToolExecutionComponent.prototype,
+		name: "setExpanded",
+		create: marked(markToolExpanded),
+		replaces: false,
+	},
+	{
+		proto: ToolExecutionComponent.prototype,
 		name: "markExecutionStarted",
-		create: wrapToolStart,
+		create: marked(markToolStarted),
 		replaces: false,
 	},
 	{
