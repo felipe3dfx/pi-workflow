@@ -94,7 +94,7 @@ _Avoid_: subagent package, workflow run
 
 ### Steer
 
-An instruction the operator sends to a running child session. The child receives it at its next turn and keeps working. It is not the steering message that delivers child results to the parent.
+An instruction the parent or the operator sends to a running child session. The child receives it at its next turn and keeps working. It is not the steering message that delivers child results to the parent.
 
 _Avoid_: interrupt, follow-up, reply
 

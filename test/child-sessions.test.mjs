@@ -1129,6 +1129,7 @@ const stateOfDetails = ({ id, state }) => ({ id, state });
 
 const childTools = [
 	"cancel_child",
+	"steer_child",
 	"continue_child",
 	"reply_child",
 	"list_children",
@@ -2791,10 +2792,6 @@ test("spawn_child tells the parent to end its turn instead of polling", async ()
 			/Do not ask the child for intermediate progress reports/,
 		);
 		assert.match(guidance, /references accept only paths inside the cwd/);
-		assert.match(
-			guidance,
-			/no channel to a running child; use reply_child only when the child asks/,
-		);
 		assert.match(
 			guidance,
 			/never repeat an identical launch, but when a refusal names a cause you can correct, such as an unknown Todo id, correct it and relaunch once/,
@@ -7522,7 +7519,7 @@ test("a Steer whose text begins with / after leading whitespace is refused", asy
 	const { core, launch } = recordingCore();
 	const { id, child } = await launch();
 	await assert.rejects(
-		core.steer(id, "  /mcp"),
+		core.steer(id, "  /mcp", "operator"),
 		/A Steer cannot begin with \//,
 	);
 	assert.deepEqual(child.steered, []);

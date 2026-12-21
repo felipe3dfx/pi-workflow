@@ -154,6 +154,7 @@ function fixture(dir) {
 			"child_status",
 			"list_children",
 			"cancel_child",
+			"steer_child",
 		].map((tool) => result(tool, sized(50))),
 		result("child_result", sized(100)),
 		{ type: "message", message: { role: "system", content: sized(500) } },
@@ -206,13 +207,13 @@ test("reports every metric for delegating parent sessions only", async (t) => {
 		await report(dir);
 
 	assert.equal(sessions, 4);
-	const ownA = (100 * 41261) / 42326;
+	const ownA = (100 * 41261) / 42376;
 	const ownC = (100 * 62443) / 65548;
 	assertSummary(metrics.ownResultShare, {
 		n: 4,
 		median: (60.75 + ownC) / 2,
 		p90: ownC + 0.7 * (ownA - ownC),
-		pooled: (100 * 104147) / 109572,
+		pooled: (100 * 104147) / 109622,
 	});
 	assertSummary(metrics.largeCodemodeResults, {
 		n: 3,
@@ -280,7 +281,7 @@ test("prints a Markdown table by default", async (t) => {
 	);
 	assert.match(
 		output,
-		/^\| Own tool results, % of conversation bytes \| 4 \| 78\.0 \| 96\.8 \| 95\.0 \|$/m,
+		/^\| Own tool results, % of conversation bytes \| 4 \| 78\.0 \| 96\.7 \| 95\.0 \|$/m,
 	);
 	assert.match(
 		output,

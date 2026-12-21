@@ -115,7 +115,7 @@ Evidence: `spawn_child` is a parent tool that is already callable from `codemode
 - **Mandatory.** A launch counts toward the launch limit from the moment the limit is checked until the launch is refused or the child becomes a working child. Concurrent launches from one script therefore cannot exceed the limit. Source: D12 ("bounds the working children of a parent"). Necessity: the check comes before the asynchronous Jev call and the session's creation, so without this rule a script's parallel launches all pass the check together. Owner-confirmed (C3).
 - **Mandatory.** The `pending` launch outcome is a possible result of a launch from a script. Source: the Launch limit scenario. Necessity: approved behavior. A script must not treat it as a launched child.
 - **Mandatory.** After child session is unseated, a launch is refused as today. Children already launched still start, finish, and deliver, and the Fleet view leaves its place. Source: the glossary entry Seating, ADR 0009, and the Seating invariant. Necessity: invariant during a fan-out.
-- **Recommendation.** `spawn_child`'s guidelines say that one script can launch several children, that the call returns at once, and that results arrive as described above. The guideline that the parent has no channel to a running child stays. Evidence: the guideline says "There is no channel to a running child", and D13 keeps that true for the parent. Need: the parent model learns the fan-out without polling.
+- **Recommendation.** `spawn_child`'s guidelines say that one script can launch several children, that the call returns at once, and that results arrive as described above. The guideline that the parent has no channel to a running child stays (superseded by [ADR 0039](../adr/0039-parent-steers-a-running-child.md)). Evidence: the guideline says "There is no channel to a running child", and D13 keeps that true for the parent. Need: the parent model learns the fan-out without polling.
 
 ### Layer 4a. The Fleet view: totals, steering, and answering
 
@@ -125,7 +125,7 @@ Evidence: `alt+a` and `/workflow:subagents` open the children overlay, titled `S
 - **Mandatory.** The Fleet view is titled `Fleet`. Source: the Fleet view scenario (owner disposition C5). Necessity: approved behavior. The children box header and the `/workflow:subagents` command keep their current names and are out of scope.
 - **Mandatory.** Each row shows the child's Run state, tokens, and cost, including tool-result usage. The view shows a total across children. Source: the Fleet view scenario. Necessity: approved behavior.
 - **Mandatory.** The detail pane has one input line. For a running child, it sends a Steer. For a waiting child, it sends an answer. For any other Run state, it shows the refusal reason. Source: the Fleet view scenario. Necessity: approved behavior.
-- **Mandatory.** Only the operator steers a running child. The parent gets no steering tool. Source: D13 and the out-of-scope list. Necessity: accepted decision.
+- **Mandatory.** Only the operator steers a running child. The parent gets no steering tool. Source: D13 and the out-of-scope list. Necessity: accepted decision. Superseded by [ADR 0039](../adr/0039-parent-steers-a-running-child.md): the parent steers a running child with `steer_child`.
 - **Mandatory.** A Steer reaches the child at its next turn without cancelling it. Several steers arrive in order, one per turn. A Steer that the child has not received yet is shown as pending on the child's row. A Steer that the child never received because it ended is shown as undelivered. Text that begins with `/` is refused. A queued, waiting, or finished child cannot be steered, and the Fleet view says why. The parent is not told about steers, and the child's result reflects them. Source: the Steering scenario (owner disposition C5) and R10. Necessity: approved behavior and accepted risk.
 - **Mandatory.** In tui and rpc modes, a waiting child's question can be answered by the operator in the Fleet view or by the parent with `reply_child`. The first answer wins. A later `reply_child` is refused, and the refusal carries the operator's answer, which is how the parent learns it. The question message that the parent already received is not withdrawn. An operator answer after the parent's answer is refused with the reason. Source: the Answering scenario and DV2. Necessity: approved deviation.
 - **Mandatory.** The `reply_child` offer rules do not change. Source: the Seating invariant and `docs/specs/deep-harness-modules.md` (D10 window). Necessity: invariant.
@@ -224,7 +224,7 @@ Tests cross the seams above, not private helpers. `npm run check` is the only ga
 - External engines as children, scheduled agents, a second model that watches children, a grid layout, and `@mentions`.
 - A File claim or path checks on `edit` and `write`.
 - A per-script launch budget, a stall checkpoint, a secret-path refusal, a harness MCP wait, and freezing a child's tool set.
-- The parent steering a running child.
+- The parent steering a running child. Superseded by [ADR 0039](../adr/0039-parent-steers-a-running-child.md).
 - `codemode` model calls (`models`) in children.
 - A guard for `rm` and destructive SQL in the child's `bash` (ADR 0013).
 - When verification runs. The engineering skills own delivery process.

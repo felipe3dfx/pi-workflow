@@ -55,6 +55,30 @@ test("every packaged contract keeps text for the parent in English whatever an o
 	}
 });
 
+test("every packaged contract takes a Steer as an update of the task within the contract, and the later work covers it", async () => {
+	const covers = {
+		explore: [/\bfinal answer\b/],
+		worker: [/\bcalled report_result\b/, /\bcall it again\b/],
+		verify: [/\bcalled report_result\b/, /\bcall it again\b/],
+		contextual: [
+			/\bcalled report_result\b/,
+			/\bcall it again\b/,
+			/\bexplorer\b[^.]*\bfinal answer\b/,
+		],
+	};
+	for (const [role, patterns] of Object.entries(covers)) {
+		const text = await contract(role);
+		assertSentence(
+			text,
+			/\bmessage\b/,
+			/\bduring the run\b/,
+			/\bSteer\b/,
+			/\bupdates the task within this contract\b/,
+		);
+		assertSentence(text, /\bSteer changes the work\b/, ...patterns);
+	}
+});
+
 const fixedTools = {
 	explore: ["read", "grep", "find", "ls", "codegraph", "codemode"],
 	worker: ["read", "bash", "edit", "write", "grep", "find", "ls", "codemode"],
