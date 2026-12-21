@@ -177,7 +177,7 @@ export function markCard(
 	cards.set(card, state);
 }
 
-export type Target = { component: Component; height: number };
+type Target = { component: Component; height: number };
 
 export type ChildLines = {
 	width: number;
@@ -308,12 +308,12 @@ function segments(child: Component, lines: readonly string[]): Seg[] {
 	];
 }
 
-// A plain block first is never compact, hidden, a head or a run member, so
-// only the dropped gaps' carry and the latest thought's hint cross the line
-// before it.
-export function opensWindow(child: Component, lines: readonly string[]) {
-	const first = segments(child, lines).find((seg) => seg.role !== "gap");
-	return first?.role === "block" && !first.clickable;
+// A block is never compact, hidden or a run member, and the item after it is
+// shown or heads its run: no gap is dropped and no carry is pending across the
+// line after it, so only the latest thought's hint crosses that line.
+export function closesWindow(child: Component, lines: readonly string[]) {
+	const last = segments(child, lines).findLast((seg) => seg.role !== "gap");
+	return last?.role === "block";
 }
 
 function step(seg: Seg) {
@@ -529,7 +529,12 @@ export function renderChat(
 			kind,
 		});
 	const bodies = new Set<number>();
-	const running: { row: number; prefix: string; label: Component }[] = [];
+	const running: {
+		row: number;
+		prefix: string;
+		suffix: string;
+		label: Component;
+	}[] = [];
 	let carry = "";
 	let last: { child: Component; next: number } | undefined;
 	const emit = (seg: Seg) => {
@@ -602,7 +607,7 @@ export function renderChat(
 		if (label) {
 			head(seg, "group");
 			if (spinning.has(seg))
-				running.push({ row: lines.length, prefix: carry, label });
+				running.push({ row: lines.length, prefix: carry, suffix: "", label });
 			lines.push(carry + label.render(width)[0]);
 			carry = "";
 			mouse.push({ component: label, height: 1 });
@@ -610,20 +615,17 @@ export function renderChat(
 		}
 		if (!hidden.has(seg)) emit(seg);
 	});
-	const unstarted = children.some(
-		(child) =>
-			child instanceof ToolExecutionComponent &&
-			(child as unknown as ToolState).isPartial &&
-			!shared.startedTools?.has(child),
-	);
+	if (carry && lines.length > 0) {
+		lines[lines.length - 1] += carry;
+		const tail = running.at(-1);
+		if (tail?.row === lines.length - 1) tail.suffix = carry;
+	}
 	return {
 		lines,
 		mouse,
 		heads,
 		bodies,
 		running,
-		carry,
 		hintable: candidate !== undefined,
-		unstarted,
 	};
 }

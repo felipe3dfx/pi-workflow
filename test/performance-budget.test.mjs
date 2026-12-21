@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { AssistantMessageComponent } from "@earendil-works/pi-coding-agent";
+import {
+	AssistantMessageComponent,
+	getMarkdownTheme,
+} from "@earendil-works/pi-coding-agent";
 import { Spacer, TruncatedText } from "@earendil-works/pi-tui";
 
 import { registerChrome } from "../extensions/chrome.ts";
@@ -8,7 +11,13 @@ import {
 	theme as activeTheme,
 	spinnerMs,
 } from "../extensions/visual-language.ts";
-import { at1155, said, thought } from "./support/chrome-groups.mjs";
+import {
+	at1155,
+	chat,
+	result,
+	said,
+	thought,
+} from "./support/chrome-groups.mjs";
 import { densityTerminal } from "./support/density-terminal.mjs";
 import { answer, transcript } from "./support/transcript.mjs";
 
@@ -197,8 +206,22 @@ function rebuiltParts(container, frame) {
 	return container.childLines.parts.filter((part) => !before.has(part)).length;
 }
 
-function streamedDelta(t, turns) {
-	const { container, tools } = transcript(t, turns);
+function autonomousTurn(t, steps) {
+	const session = chat(t);
+	session.mode.getMarkdownThemeWithSettings = () => getMarkdownTheme();
+	const tools = [];
+	for (let step = 0; step < steps; step++) {
+		session.say([thought(`Thinking about step ${step}`), said(answer)]);
+		tools.push(
+			session.tool("read", { path: `src/file-${step}.ts` }, { text: "x\n" }),
+			session.tool("bash", { command: `npm test -- ${step}` }, { text: "ok" }),
+		);
+	}
+	return { container: session.mode.chatContainer, tools };
+}
+
+function streamedDelta(t, turns, build = transcript) {
+	const { container, tools } = build(t, turns);
 	const turn = Math.floor(turns / 2);
 	const message = container.children.findLast(
 		(child, i) =>
@@ -232,9 +255,19 @@ test("a streamed delta into one message of a Work run paints as many Run lines a
 	assert.deepEqual(streamedDelta(t, 400), small);
 });
 
+test("a streamed delta into one message of a turn with no further prompt paints as many Run lines and rebuilds as many parts at 400 steps as at 12", (t) => {
+	t.mock.timers.enable({ apis: ["Date"], now: at1155 });
+	const small = streamedDelta(t, 12, autonomousTurn);
+	assert.ok(small.runLines > 0, "the delta painted no Run line");
+	assert.ok(small.parts > 0, "the delta rebuilt no part");
+	assert.deepEqual(streamedDelta(t, 400, autonomousTurn), small);
+});
+
 function spinnerTick(t, turns) {
 	const session = transcript(t, turns);
 	const { container } = session;
+	session.tool("read", { path: "src/late.ts" }, { text: "x\n" });
+	session.card("pi-workflow-child-result", result("2222"));
 	session
 		.tool("bash", { command: "make" }, { done: false })
 		.markExecutionStarted();
@@ -251,7 +284,7 @@ function spinnerTick(t, turns) {
 	return { runLines, parts, ticked: runLine() !== before };
 }
 
-test("a spinner tick of a running Work run paints only its Run line and rebuilds only its part, at 12 and at 400 turns", (t) => {
+test("a spinner tick of a running Work run paints only its Run line, not the one before the card above it, and rebuilds only its part, at 12 and at 400 turns", (t) => {
 	t.mock.timers.enable({ apis: ["Date"], now: at1155 });
 	const expected = { runLines: 1, parts: 1, ticked: true };
 	assert.deepEqual(spinnerTick(t, 12), expected);

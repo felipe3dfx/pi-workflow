@@ -10,14 +10,13 @@ import {
 	type ChildLines,
 	type Head,
 	type Indent,
-	opensWindow,
+	closesWindow,
 	renderChat,
 	shared,
-	type Target,
 } from "./chrome-group-render.ts";
 import type { Margin } from "./chrome-messages.ts";
 import { sameLines, steady } from "./chrome-message-layout.ts";
-import { narrowScreen, spinnerMs, theme } from "./visual-language.ts";
+import { narrowScreen, theme } from "./visual-language.ts";
 
 const patched = new Set<Container>();
 const hovered = new WeakMap<Container, number>();
@@ -27,17 +26,17 @@ type Window = {
 	parts: readonly (readonly string[])[];
 	hinted: boolean;
 	chat: ReturnType<typeof renderChat>;
-	lines: readonly string[];
-	targets: Target[];
-	slices: readonly (readonly string[])[];
+	router: Component;
 	offset: number;
 };
 type View = {
 	width: number;
 	margin: Margin;
 	windows: readonly Window[];
-	total: number;
+	parts: readonly (readonly string[])[];
+	lines: readonly string[];
 	heads?: Head[];
+	painted?: { point?: number; cursor?: Head; lines: readonly string[] };
 };
 export type Viewport = {
 	reveal(line: number, total: number): void;
@@ -56,56 +55,59 @@ function pointAt(line: string, kind: Head["kind"]) {
 	return `${line.slice(0, at)}${theme().fg("accent", "▸")}${line.slice(at + 1)}`;
 }
 
-function rows(
-	container: Container,
-	window: Window,
-	width: number,
-	margin: Margin,
-): Target[] {
-	const { lines, mouse, heads, bodies } = window.chat;
-	const owners: { component: Component; y: number; height: number }[] = [];
-	for (const { component, height } of mouse)
-		for (let y = 0; y < height; y++) owners.push({ component, y, height });
-	if (owners.length !== lines.length)
-		return mouse.map(({ component, height }) => ({ component, height }));
-	const target = (line: number) =>
-		visibleWidth(lines[line] ?? "") === 0 && heads.has(line + 1)
-			? line + 1
-			: line;
-	return owners.map((_, line) => ({
-		height: 1,
-		component: {
-			render: () => [],
-			invalidate() {},
-			handleMouse(event: TuiMouseEvent) {
-				const at = target(line);
-				if (event.type === "move") {
-					const next = heads.has(at) ? at + window.offset : undefined;
-					if (hovered.get(container) === next) return undefined;
-					if (next === undefined) hovered.delete(container);
-					else hovered.set(container, next);
-					return { handled: true, render: true };
-				}
-				if (bodies.has(at) && event.type !== "wheel") return undefined;
-				if (
-					narrowScreen() &&
-					event.type !== "wheel" &&
-					!margin.mouse({ ...event, width })
-				)
-					return undefined;
-				const owner = owners[at];
-				return owner.component.handleMouse?.({
-					...event,
-					x: Math.min(
-						Math.max(event.x, margin.left),
-						margin.left + Math.max(0, margin.width - 1),
-					),
-					y: owner.y,
-					height: owner.height,
-				});
-			},
-		},
-	}));
+function spot(view: View, line: number) {
+	const window = view.windows.find(
+		({ offset, chat }) => line >= offset && line < offset + chat.lines.length,
+	);
+	return window && { window, row: line - window.offset };
+}
+
+function kindAt(view: View, line: number) {
+	const at = spot(view, line);
+	return at?.window.chat.heads.get(at.row)?.kind;
+}
+
+function route(container: Container, line: number, event: TuiMouseEvent) {
+	const view = views.get(container);
+	if (!view) return undefined;
+	const below = spot(view, line + 1);
+	const at =
+		visibleWidth(view.lines[line] ?? "") === 0 &&
+		below?.window.chat.heads.has(below.row)
+			? below
+			: spot(view, line);
+	if (!at) return undefined;
+	const { heads, bodies, mouse } = at.window.chat;
+	if (event.type === "move") {
+		const next = heads.has(at.row) ? at.window.offset + at.row : undefined;
+		if (hovered.get(container) === next) return undefined;
+		if (next === undefined) hovered.delete(container);
+		else hovered.set(container, next);
+		return { handled: true, render: true };
+	}
+	if (bodies.has(at.row) && event.type !== "wheel") return undefined;
+	const { margin, width } = view;
+	if (
+		narrowScreen() &&
+		event.type !== "wheel" &&
+		!margin.mouse({ ...event, width })
+	)
+		return undefined;
+	let y = at.row;
+	for (const { component, height } of mouse) {
+		if (y < height)
+			return component.handleMouse?.({
+				...event,
+				x: Math.min(
+					Math.max(event.x, margin.left),
+					margin.left + Math.max(0, margin.width - 1),
+				),
+				y,
+				height,
+			});
+		y -= height;
+	}
+	return undefined;
 }
 
 function headsOf(view: View) {
@@ -116,13 +118,6 @@ function headsOf(view: View) {
 		})),
 	);
 	return view.heads;
-}
-
-function windowAt(view: View, row: number) {
-	return view.windows.find(
-		(window) =>
-			row >= window.offset && row < window.offset + window.lines.length,
-	);
 }
 
 function cursorAt(container: Container) {
@@ -161,7 +156,7 @@ export const transcriptCursor = {
 		const head = heads[next];
 		const entering = !cursors.has(current);
 		cursors.set(current, head);
-		viewports.get(current)?.reveal(head.row, view.total);
+		viewports.get(current)?.reveal(head.row, view.lines.length);
 		if (entering) for (const listener of cursorListeners) listener();
 		return true;
 	},
@@ -172,10 +167,7 @@ export const transcriptCursor = {
 		if (rowsOnly && selectedHead?.kind === "group") return false;
 		const line = selectedHead?.row;
 		if (line === undefined) return false;
-		const window = windowAt(view, line);
-		const result = window?.targets[
-			line - window.offset
-		]?.component.handleMouse?.({
+		const result = route(current, line, {
 			type: "click",
 			button: "left",
 			x: view.margin.left + (selectedHead?.kind === "row" ? 2 : 0),
@@ -204,25 +196,16 @@ export const transcriptCursor = {
 	},
 };
 
-type Grouped = {
-	layout: readonly unknown[];
-	windows: readonly Window[];
-	clock: number;
-	startSequence?: number;
-	lines: readonly string[];
-	painted?: { point?: number; cursor?: Head; lines: readonly string[] };
-};
-
-const openers = new WeakMap<
+const closers = new WeakMap<
 	Component,
-	{ lines: readonly string[]; opens: boolean }
+	{ lines: readonly string[]; closes: boolean }
 >();
 
-function opens(child: Component, lines: readonly string[]) {
-	const known = openers.get(child);
-	if (known && sameLines(known.lines, lines)) return known.opens;
-	const value = opensWindow(child, lines);
-	openers.set(child, { lines, opens: value });
+function closes(child: Component, lines: readonly string[]) {
+	const known = closers.get(child);
+	if (known && sameLines(known.lines, lines)) return known.closes;
+	const value = closesWindow(child, lines);
+	closers.set(child, { lines, closes: value });
 	return value;
 }
 
@@ -248,55 +231,33 @@ function build(
 	children: readonly Component[],
 	parts: readonly (readonly string[])[],
 	width: number,
-	margin: Margin,
 	indent: Indent,
 	hinted: boolean,
 ): Window {
-	const chat = renderChat(children, parts, width, indent, hinted);
 	const window: Window = {
 		children,
 		parts,
 		hinted,
-		chat,
-		lines: chat.lines,
-		targets: [],
-		slices: [],
+		chat: renderChat(children, parts, width, indent, hinted),
+		router: {
+			render: () => [],
+			invalidate() {},
+			handleMouse: (event) => route(container, window.offset + event.y, event),
+		},
 		offset: 0,
 	};
-	window.targets = rows(container, window, width, margin);
-	let at = 0;
-	window.slices = window.targets.map(({ height }) => {
-		at += height;
-		return chat.lines.slice(at - height, at);
-	});
 	return window;
 }
 
-function repaint(window: Window, width: number) {
-	let { lines, slices } = window;
-	for (const { row, prefix, label } of window.chat.running) {
-		const line = prefix + label.render(width)[0];
-		if (line === lines[row]) continue;
-		if (lines === window.lines) {
-			lines = [...lines];
-			slices = [...slices];
-		}
-		(lines as string[])[row] = line;
-		(slices as (readonly string[])[])[row] = [line];
+function repaint({ chat }: Window, width: number) {
+	let lines: string[] | undefined;
+	for (const { row, prefix, suffix, label } of chat.running) {
+		const line = prefix + label.render(width)[0] + suffix;
+		if (line === chat.lines[row]) continue;
+		lines ??= [...chat.lines];
+		lines[row] = line;
 	}
-	if (lines === window.lines) return false;
-	window.lines = lines;
-	window.slices = slices;
-	return true;
-}
-
-function carried(window: Window, carry: string) {
-	if (!carry || window.lines.length === 0) return window;
-	const [first, ...rest] = window.slices;
-	return {
-		lines: [carry + window.lines[0], ...window.lines.slice(1)],
-		slices: [[carry + first[0], ...first.slice(1)], ...rest],
-	};
+	if (lines) chat.lines = lines;
 }
 
 function unpatch(container: Container) {
@@ -319,110 +280,95 @@ export function patchChat(
 		childLines?: ChildLines;
 		children: Component[];
 	};
-	let grouped: Grouped | undefined;
+	let layout: readonly unknown[] = [];
+	let known = new WeakMap<Component, Window>();
+	let view: View | undefined;
 	const paint = steady((width: number) => {
 		const margin = indent(width);
 		const { children } = target;
 		const parts = children.map((child) => child.render(width));
-		const layout = [
+		const inputs = [
 			width,
 			margin.left,
 			margin.width,
 			narrowScreen(),
 			shared.groupToggles,
+			shared.startSequence,
 		];
-		const clock = Math.floor(Date.now() / spinnerMs);
 		current = container;
-		const reuse = layout.every((input, i) => input === grouped?.layout[i])
-			? grouped
-			: undefined;
-		const previous = new Map(
-			reuse?.windows.map((window) => [window.children[0], window]),
+		if (inputs.some((input, i) => input !== layout[i])) {
+			layout = inputs;
+			known = new WeakMap();
+			view = undefined;
+		}
+		const ends = children.flatMap((child, i) =>
+			i === children.length - 1 || closes(child, parts[i]) ? [i + 1] : [],
 		);
-		const starts = children.flatMap((child, i) =>
-			i === 0 || opens(child, parts[i]) ? [i] : [],
-		);
-		const started = reuse?.startSequence !== shared.startSequence;
-		const ticked = reuse?.clock !== clock;
 		const windows: Window[] = [];
-		let changed = reuse?.windows.length !== starts.length;
 		let hint = true;
-		for (let w = starts.length - 1; w >= 0; w--) {
-			const from = starts[w];
-			const to = starts[w + 1] ?? children.length;
-			let window = previous.get(children[from]);
+		for (let w = ends.length - 1; w >= 0; w--) {
+			const from = ends[w - 1] ?? 0;
+			let window = known.get(children[from]);
 			if (
 				!window ||
-				stale(window, children, parts, from, to) ||
-				(started && window.chat.unstarted) ||
+				stale(window, children, parts, from, ends[w]) ||
 				(window.chat.hintable && window.hinted !== hint)
 			) {
 				window = build(
 					container,
-					children.slice(from, to),
-					parts.slice(from, to),
+					children.slice(from, ends[w]),
+					parts.slice(from, ends[w]),
 					width,
-					margin,
 					indent,
 					hint,
 				);
-				changed = true;
-			} else if (ticked && repaint(window, width)) changed = true;
-			if (window !== reuse?.windows[w]) changed = true;
+				known.set(children[from], window);
+			} else repaint(window, width);
 			if (window.chat.hintable) hint = false;
 			windows[w] = window;
 		}
-		let frame = reuse;
-		if (changed || !frame) {
+		const shown = view?.parts;
+		if (
+			!view ||
+			shown?.length !== windows.length ||
+			windows.some(({ chat }, w) => chat.lines !== shown[w])
+		) {
 			const lines: string[] = [];
-			const owners: Component[] = [];
-			const slices: (readonly string[])[] = [];
-			let carry = "";
 			for (const window of windows) {
 				window.offset = lines.length;
-				const own = carried(window, carry);
-				for (const line of own.lines) lines.push(line);
-				for (const { component } of window.targets) owners.push(component);
-				for (const slice of own.slices) slices.push(slice);
-				carry =
-					own.lines.length > 0 ? window.chat.carry : carry + window.chat.carry;
+				for (const line of window.chat.lines) lines.push(line);
 			}
-			const last = slices.at(-1);
-			if (carry && last?.length) {
-				lines[lines.length - 1] += carry;
-				slices[slices.length - 1] = [
-					...last.slice(0, -1),
-					last[last.length - 1] + carry,
-				];
-			}
-			target.childLines = { width, children: owners, parts: slices, lines };
-			views.set(container, { width, margin, windows, total: lines.length });
-			frame = { layout, windows, clock, lines };
-			grouped = frame;
+			view = {
+				width,
+				margin,
+				windows,
+				parts: windows.map(({ chat }) => chat.lines),
+				lines,
+			};
+			target.childLines = {
+				width,
+				children: windows.map(({ router }) => router),
+				parts: view.parts,
+				lines,
+			};
+			views.set(container, view);
 		}
-		frame.clock = clock;
-		frame.startSequence = shared.startSequence;
-		const { painted } = frame;
+		const { painted } = view;
 		const point = hovered.get(container);
 		const cursorHead = cursors.get(container);
 		if (painted && painted.point === point && painted.cursor === cursorHead)
 			return painted.lines;
-		const view = views.get(container) as View;
-		const kindAt = (row: number) => {
-			const window = windowAt(view, row);
-			return window?.chat.heads.get(row - window.offset)?.kind;
-		};
 		const cursor = cursorHead
 			? headsOf(view)[cursorAt(container)]?.row
 			: undefined;
 		const edge = narrowScreen() ? margin.left + margin.width : width;
-		const lines = [...frame.lines];
-		const pointed = point === undefined ? undefined : kindAt(point);
+		const lines = [...view.lines];
+		const pointed = point === undefined ? undefined : kindAt(view, point);
 		if (point !== undefined && pointed)
 			lines[point] = pointAt(lines[point], pointed);
 		if (cursor !== undefined) {
-			const line = frame.lines[cursor];
-			const kind = kindAt(cursor);
+			const line = view.lines[cursor];
+			const kind = kindAt(view, cursor);
 			lines[cursor] = selected(
 				pointAt(line, kind ?? "row"),
 				kind === "group" && /failed/.test(line) && visibleWidth(line) > edge
@@ -430,12 +376,13 @@ export function patchChat(
 					: edge,
 			);
 		}
-		frame.painted = { point, cursor: cursorHead, lines };
+		view.painted = { point, cursor: cursorHead, lines };
 		return lines;
 	});
 	const invalidate = target.invalidate;
 	target.invalidate = () => {
-		grouped = undefined;
+		known = new WeakMap();
+		view = undefined;
 		invalidate.call(container);
 	};
 	target.render = (width: number) => {

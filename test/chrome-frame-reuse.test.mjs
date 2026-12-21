@@ -310,6 +310,36 @@ test("a frame after a spinner tick matches a fresh render at the same time", (t)
 	);
 });
 
+test("a click on the blank last line of a message opens the Run line right below it", (t) => {
+	const { mode, tool, render } = chat(t);
+	mode.chatContainer.addChild({
+		render: () => ["   A note.", ""],
+		invalidate() {},
+	});
+	const row = tool("read", { path: "a.ts" });
+	const rows = row.render(80).slice(1);
+	row.render = () => rows;
+	const blank = render().indexOf("   + 1 read") - 1;
+	assert.equal(render()[blank - 1], "   A note.");
+	assert.ok(click(mode.chatContainer, 80, blank)?.handled);
+	assert.equal(render()[blank + 1], "   − 1 read");
+});
+
+test("a running Run line ending the transcript keeps the prompt marker its last message carries after a spinner tick", (t) => {
+	t.mock.timers.enable({ apis: ["Date"], now: 0 });
+	const { mode, say, tool } = chat(t);
+	say([thought(), said("Taking a look.")]);
+	tool("bash", { command: "make" }, { done: false }).markExecutionStarted();
+	say([thought()]);
+	const runLine = () => mode.chatContainer.render(160).at(-1);
+	const marked = (line, frame) =>
+		line.includes(`${frame} Run make`) && line.endsWith("\u001b]133;A\u0007");
+	runLine();
+	assert.ok(marked(runLine(), "⠋"), runLine());
+	t.mock.timers.tick(spinnerMs);
+	assert.ok(marked(runLine(), "⠙"), runLine());
+});
+
 test("a frame where a later thought takes and gives back the thought hint matches a fresh render", (t) => {
 	setKeybindings(
 		new KeybindingsManager({
