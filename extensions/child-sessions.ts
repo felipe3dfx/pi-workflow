@@ -1341,6 +1341,16 @@ export function createChildSessions(options: {
 		consume,
 		settle,
 		latestLinked: (task: number) => linked.get(task),
+		unsettledLink(task: number) {
+			const id = linked.get(task);
+			const record = id === undefined ? undefined : children.get(id)?.record;
+			if (!record || consumed.has(record.id)) return undefined;
+			return {
+				role: record.role,
+				id: record.id,
+				working: isWorking(record.state),
+			};
+		},
 		atBoundary,
 		get,
 		list,

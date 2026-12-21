@@ -32,11 +32,12 @@ export function seat(on = capabilities) {
 
 export async function parentSession(
 	agentDirectory,
-	{ legacy = false, create, activeTools = [], schedule } = {},
+	{ legacy = false, create, activeTools = [], schedule, branch = [] } = {},
 ) {
 	const handlers = new Map();
 	const tools = [];
 	const sent = [];
+	const entries = [];
 	const commands = new Map();
 	const ui = {
 		notify() {},
@@ -63,7 +64,7 @@ export async function parentSession(
 			getActiveTools: () => activeTools,
 			getSettings: () => ({}),
 			sendMessage: (message, options) => sent.push({ message, options }),
-			appendEntry() {},
+			appendEntry: (customType, data) => entries.push({ customType, data }),
 			exec: async () => {
 				throw new Error("must not run commands");
 			},
@@ -94,10 +95,11 @@ export async function parentSession(
 			hasUI: true,
 			ui,
 			cwd: agentDirectory,
-			sessionManager: { getBranch: () => [], getEntries: () => [] },
+			isIdle: () => false,
+			sessionManager: { getBranch: () => branch, getEntries: () => branch },
 		},
 	);
-	return { fire, tools, sent, commands };
+	return { fire, tools, sent, commands, entries };
 }
 
 export async function gitRepository(dir) {
