@@ -57,10 +57,10 @@ test("add appends a pending task and reports it", async () => {
 	const result = await execute(tools, "add", {
 		text: "Review the doctor output",
 	});
-	assert.match(result.content[0].text, /Added #1: Review the doctor output/);
-	assert.deepEqual(result.details.tasks, [
-		{ id: 1, text: "Review the doctor output", state: "pending" },
-	]);
+	assert.equal(
+		result.content[0].text,
+		"Added #1: Review the doctor output\n[pending] #1: Review the doctor output",
+	);
 });
 
 test("write replaces the whole list", async () => {
@@ -74,11 +74,7 @@ test("write replaces the whole list", async () => {
 	const result = await execute(tools, "write", {
 		tasks: [{ text: "alpha" }, { text: "beta", state: "done" }],
 	});
-	assert.deepEqual(
-		result.details.tasks.map((task) => task.text),
-		["alpha", "beta"],
-	);
-	assert.equal(result.details.tasks[1].state, "done");
+	assert.equal(result.content[0].text, "[pending] #2: alpha\n[done] #3: beta");
 });
 
 test("write with an explicit empty tasks array clears the list", async () => {
@@ -90,7 +86,7 @@ test("write with an explicit empty tasks array clears the list", async () => {
 	);
 	await execute(tools, "add", { text: "stale" });
 	const result = await execute(tools, "write", { tasks: [] });
-	assert.deepEqual(result.details.tasks, []);
+	assert.equal(result.content[0].text, "No session tasks");
 });
 
 test("write without tasks throws and does not mutate the list", async () => {
@@ -106,9 +102,7 @@ test("write without tasks throws and does not mutate the list", async () => {
 		/tasks is required for write/,
 	);
 	const result = await execute(tools, "list", {});
-	assert.deepEqual(result.details.tasks, [
-		{ id: 1, text: "stale", state: "pending" },
-	]);
+	assert.equal(result.content[0].text, "[pending] #1: stale");
 });
 
 test("session_start does not replay a write that failed because tasks was omitted", async () => {
@@ -134,9 +128,7 @@ test("session_start does not replay a write that failed because tasks was omitte
 	await fireEvent(handlers, "session_start", ctx);
 
 	const listed = await execute(tools, "list", {}, ctx);
-	assert.deepEqual(listed.details.tasks, [
-		{ id: 1, text: "kept", state: "pending" },
-	]);
+	assert.equal(listed.content[0].text, "[pending] #1: kept");
 });
 
 test("list reports the current tasks without mutating them", async () => {
@@ -148,8 +140,7 @@ test("list reports the current tasks without mutating them", async () => {
 	);
 	await execute(tools, "add", { text: "alpha" });
 	const result = await execute(tools, "list", {});
-	assert.match(result.content[0].text, /alpha/);
-	assert.equal(result.details.tasks.length, 1);
+	assert.equal(result.content[0].text, "[pending] #1: alpha");
 });
 
 test("update changes an existing task's Task state", async () => {
@@ -161,8 +152,7 @@ test("update changes an existing task's Task state", async () => {
 	);
 	await execute(tools, "add", { text: "alpha" });
 	const result = await execute(tools, "update", { id: 1, state: "done" });
-	assert.match(result.content[0].text, /Updated #1/);
-	assert.equal(result.details.tasks[0].state, "done");
+	assert.equal(result.content[0].text, "Updated #1\n[done] #1: alpha");
 });
 
 test("add, write, and update set any Task state, and a task without one is pending", async () => {
@@ -180,14 +170,13 @@ test("add, write, and update set any Task state, and a task without one is pendi
 		state: "blocked",
 	});
 	const result = await execute(tools, "update", { id: 1, state: "blocked" });
-	assert.deepEqual(added.details.tasks.at(-1), {
-		id: 3,
-		text: "gamma",
-		state: "blocked",
-	});
-	assert.deepEqual(
-		result.details.tasks.map((task) => task.state),
-		["blocked", "in progress", "blocked"],
+	assert.equal(
+		added.content[0].text,
+		"Added #3: gamma\n[pending] #1: alpha\n[in progress] #2: beta\n[blocked] #3: gamma",
+	);
+	assert.equal(
+		result.content[0].text,
+		"Updated #1\n[blocked] #1: alpha\n[in progress] #2: beta\n[blocked] #3: gamma",
 	);
 });
 
@@ -239,7 +228,10 @@ test("clear empties the list and the box", async () => {
 	);
 	const result = await execute(tools, "clear", {});
 	assert.match(result.content[0].text, /Cleared/);
-	assert.deepEqual(result.details.tasks, []);
+	assert.equal(
+		(await execute(tools, "list", {})).content[0].text,
+		"No session tasks",
+	);
 	assert.deepEqual(paintAboveInput(80, fakeTheme(), 99), []);
 });
 
@@ -412,7 +404,10 @@ test("session_start rebuilds the list from the last todo tool result on the bran
 	assert.ok(lines.some((line) => line.includes("recent")));
 
 	const added = await execute(tools, "add", { text: "brand new" }, ctx);
-	assert.equal(added.details.tasks.at(-1).id, 3);
+	assert.equal(
+		added.content[0].text,
+		"Added #3: brand new\n[pending] #1: old\n[pending] #2: recent\n[pending] #3: brand new",
+	);
 });
 
 test("session_start ignores a failed todo tool result", async () => {
@@ -537,7 +532,6 @@ test("session_start restores the latest list whether a todo tool result or a har
 
 test("a Task state the harness sets redraws the box", async () => {
 	const { pi, tools } = fakePi();
-	pi.appendEntry = () => {};
 	let redraws = 0;
 	const { set } = registerSessionTodo(
 		pi,
@@ -655,7 +649,10 @@ test("actual shell widget routes the rendered close and reopen cells without mut
 	assert.equal(widget.handleMouse(event(0, 0))?.handled, true);
 	lines = widget.render(40);
 	assert.ok(lines.some((line) => line.includes("kept")));
-	assert.equal((await execute(tools, "list", {}, ctx)).details.tasks.length, 1);
+	assert.equal(
+		(await execute(tools, "list", {}, ctx)).content[0].text,
+		"[pending] #1: kept",
+	);
 });
 
 test("height-only resize invalidates old hits; paging clamps only after expansion", async (t) => {
@@ -944,7 +941,7 @@ test("below 60 terminal columns a tap on the ▾ Todo heading collapses it like 
 	await shortcuts.get("alt+shift+t").handler(ctx);
 	assert.equal(widget.render(59)[1], "○ Task 9");
 	assert.equal(
-		(await execute(tools, "list", {}, ctx)).details.tasks.length,
+		(await execute(tools, "list", {}, ctx)).content[0].text.split("\n").length,
 		12,
 	);
 

@@ -30,16 +30,23 @@ function todoSession() {
 	return {
 		fire: (event, branch, entries = branch) =>
 			fireEvent(handlers, event, fakeCtx({ branch, entries }).ctx),
-		add: async (text) =>
-			(await execute(tools, "add", { text })).details.tasks.find(
-				(task) => task.text === text,
-			).id,
-		write: async (texts) =>
-			(
-				await execute(tools, "write", {
-					tasks: texts.map((text) => ({ text })),
-				})
-			).details.tasks,
+		add: async (text) => {
+			const result = await execute(tools, "add", { text });
+			return Number(
+				result.content[0].text.match(
+					new RegExp(`^\\[pending\\] #(\\d+): ${text}$`, "m"),
+				)[1],
+			);
+		},
+		write: async (texts) => {
+			const result = await execute(tools, "write", {
+				tasks: texts.map((text) => ({ text })),
+			});
+			return Array.from(
+				result.content[0].text.matchAll(/^\[pending\] #(\d+): /gm),
+				(match) => Number(match[1]),
+			);
+		},
 	};
 }
 
@@ -57,10 +64,7 @@ test("after a reload of an all-done Todo, which restores empty, a new task's id 
 	const todo = todoSession();
 	await todo.fire("session_start", [todoResultEntry([done(1), done(2)])]);
 
-	assert.deepEqual(
-		(await todo.write(["first", "second"])).map((task) => task.id),
-		[3, 4],
-	);
+	assert.deepEqual(await todo.write(["first", "second"]), [3, 4]);
 });
 
 test("on session_start and on a move to another branch, ids recorded off the branch are never reused", async () => {
