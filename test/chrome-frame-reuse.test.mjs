@@ -447,6 +447,32 @@ test("a frame after a tool starts in a Work run before a Breaker matches a fresh
 	assert.deepEqual(lines, cold.render(120));
 });
 
+test("a frame after a tool's result lands without changing its lines matches a fresh render", (t) => {
+	t.mock.timers.enable({ apis: ["Date"], now: 0 });
+	const build = () => {
+		const session = chat(t);
+		session.say([thought("plan")]);
+		const row = session.tool(
+			"write",
+			{ path: "a.ts", content: "hi\n" },
+			{ done: false },
+		);
+		row.setExpanded(true);
+		row.markExecutionStarted();
+		session.say([said("Later.")], "stop");
+		return { ...session, row };
+	};
+	const warm = build();
+	const cold = build();
+	assert.ok(warm.render(120).some((line) => line.includes("· ⠋ Write a.ts")));
+	for (const { row } of [warm, cold])
+		row.updateResult(
+			{ content: [{ type: "text", text: "" }], isError: false },
+			false,
+		);
+	assert.deepEqual(warm.render(120), cold.render(120));
+});
+
 test("a group header's spinner advances while its member runs", (t) => {
 	t.mock.timers.enable({ apis: ["Date"], now: 0 });
 	const { tool, render } = chat(t);

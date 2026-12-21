@@ -49,7 +49,7 @@ export { assistantInset, blockMargin } from "./chrome-message-layout.ts";
 export type { Margin } from "./chrome-message-layout.ts";
 import {
 	markThought,
-	markToolExpanded,
+	markToolChanged,
 	markToolStarted,
 } from "./chrome-group-render.ts";
 import { patchChat, restoreChat, type Viewport } from "./chrome-groups.ts";
@@ -787,13 +787,19 @@ const targets: PatchTarget[] = [
 	{
 		proto: ToolExecutionComponent.prototype,
 		name: "setExpanded",
-		create: marked(markToolExpanded),
+		create: marked(markToolChanged),
 		replaces: false,
 	},
 	{
 		proto: ToolExecutionComponent.prototype,
 		name: "markExecutionStarted",
 		create: marked(markToolStarted),
+		replaces: false,
+	},
+	{
+		proto: ToolExecutionComponent.prototype,
+		name: "updateResult",
+		create: marked(markToolChanged),
 		replaces: false,
 	},
 	{

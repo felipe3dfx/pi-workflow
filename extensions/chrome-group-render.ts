@@ -173,8 +173,9 @@ export function markToolStarted(component: object) {
 	}
 }
 
-// A tool can open without changing its lines, and grouping reads that state.
-export function markToolExpanded(tool: object) {
+// A tool can open, close or finish without changing its lines, and grouping
+// reads that state.
+export function markToolChanged(tool: object) {
 	shared.changedTools?.add(tool);
 }
 
