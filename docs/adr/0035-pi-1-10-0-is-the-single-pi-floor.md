@@ -3,6 +3,7 @@
 ## Status
 
 Acceptance: approval and merge of the introducing PR.
+Amended by [ADR 0038](0038-pi-1-11-0-is-the-single-pi-floor.md): the single Pi floor rises to Pi 1.11.0.
 
 ## Decision
 
