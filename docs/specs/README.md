@@ -22,6 +22,7 @@ Each specification pairs with its review and the feature brief it came from. The
 | [routing-owner](routing-owner.md) | [review](routing-owner-review.md) | — | #118, #119, #124, #125 |
 | [rpc-child-sessions](rpc-child-sessions.md) | [review](rpc-child-sessions-review.md) | [brief](../features/rpc-child-sessions.md), [review](../features/rpc-child-sessions-review.md) | #296 |
 | [todo-child-link](todo-child-link.md) | — | — | #207 |
+| [todo-continuity](todo-continuity.md) | [review](todo-continuity-review.md) | [brief](../features/todo-continuity.md), [review](../features/todo-continuity-review.md) | #470 |
 | [transcript-notices-global-expand](transcript-notices-global-expand.md) | [review](transcript-notices-global-expand-review.md) | [brief](../features/transcript-notices-global-expand.md), [review](../features/transcript-notices-global-expand-review.md) | #436 |
 | [transcript-work-runs](transcript-work-runs.md) | [review](transcript-work-runs-review.md) | — | #431 |
 | [workflow-config-guide](workflow-config-guide.md) | [review](workflow-config-guide-review.md) | [brief](../features/workflow-config-guide.md), [review](../features/workflow-config-guide-review.md) | #248 |

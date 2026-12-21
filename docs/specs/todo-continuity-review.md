@@ -1,0 +1,13 @@
+# Informe de preparación y entrega — Continuidad del Todo
+
+Estado: especificación aprobada, no implementada. Paquete `todo-continuity/definition-5`; especificación `todo-continuity/specification-1`; informe funcional `todo-continuity/feature-review-5`. Resultado de definición: **READY**. Este informe consolida la crítica funcional vigente; no es una revisión independiente de implementación ni declara su validación. Padre existente: https://github.com/felipe3dfx/pi-workflow/issues/470.
+
+## Fundamento y condiciones
+
+La definición, los escenarios, límites, decisiones, evidencia, alternativas y exclusiones están en el [brief](../features/todo-continuity.md) y la [especificación](todo-continuity.md). Las cinco corridas de crítica y la revisión estratégica con Fable ya se realizaron; sus hallazgos y disposiciones constan en el [informe funcional](../features/todo-continuity-review.md), que cubre el paquete vigente (sha256 `cd792539e03d072703c9270e312142829295a7774769e2ea4a0388346249c3b9`); la quinta corrida de lentes leyó el texto previo a las correcciones de redacción, que el informe consolidado reverificó sobre este texto. El desarrollador, dueño del repositorio, resolvió cada decisión en una sesión de agente el 2026-12-21; no se inventó ninguna aprobación ni se cambió ninguna decisión funcional. Las decisiones estructurales de la especificación llevan la etiqueta obligatoria o recomendación, con su fuente.
+
+No hay advertencias que aceptar más allá de los riesgos registrados: children en primer plano fuera del rechazo (F1), cambio de rama con `session_tree`, intervalo entre la reserva de la tarea y el registro de un lanzamiento en segundo plano, la guía como instrucción y no como garantía, `continue_child` que vuelve a enlazar una tarea done, y la lista toda done que se restaura vacía tras `/reload` mientras un child sigue activo, aceptado durante la síntesis. No hay pregunta de producto pendiente. Sin prototipo ni contrato de interfaz de prototipo; no se requiere. Se consultaron GLOSSARY.md, ADR 0009, 0023 y 0035 y `docs/specs/todo-child-link.md`; ADR 0029 se cita por la decisión D2; no se suministró Domain Authority Handoff, ausencia admisible con semántica cerrada; no se requiere ADR nuevo.
+
+La enmienda de `docs/specs/todo-child-link.md` está planificada en la especificación y es trabajo de implementación; no se realizó en este paquete. La evidencia de código proviene de `9aaee4e` y se comprobó por símbolos en `15b778d`, donde el código de Todo y del enlace no cambia. No se ejecutó `npm run check` para este paquete: la implementación deberá ejecutarlo en su commit exacto. No se declara implementación.
+
+El [issue padre #470](https://github.com/felipe3dfx/pi-workflow/issues/470) es el tracker autoritativo.

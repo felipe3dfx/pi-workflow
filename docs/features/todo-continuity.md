@@ -1,0 +1,25 @@
+# Todo Continuity — feature brief
+
+Status: approved definition, READY; not implemented. Definition package: `todo-continuity/definition-5`. Parent: https://github.com/felipe3dfx/pi-workflow/issues/470. Companions: [feature review](todo-continuity-review.md), [specification](../specs/todo-continuity.md), and [specification review](../specs/todo-continuity-review.md).
+
+## Need and outcome
+
+The parent session does not use the Todo for multi-step work, so the list never appears above the editor. The `todo` guidelines activate it only "whenever the user asks for a task list or to track work". The guideline has not changed since 2026-09-24. Until 2026-11-06 the parent ran GPT models and called `todo` dozens of times a day; since 2026-11-09 it runs `claude-opus-5-5` through claude-bridge, and real calls happened only on 2026-11-09, 2026-11-23 and 2026-12-07, the last one at the user's request. Opus follows the guideline literally.
+
+`write` also gives every task a new id. When the parent rewrites the list while a child works a linked task, the harness no longer finds the task when it consumes the child's result, and the task stays in progress. Between 2026-10-14 and 2026-11-06 the harness applied about 247 Task states to linked tasks, and 23 settlements ended in "Task #N no longer exists".
+
+The operator, in the parent session, needs the parent to create and maintain the list during multi-step work without being asked, and the link between a child and its task must not be lost.
+
+## Confirmed scope
+
+The `todo` `promptGuidelines` become three bullets: use the list for multi-step work and when the user asks for it ("multi-step work; single small edits and state checks need no list"); maintain it (`write` for the plan, passing the id of every existing task; `update` to move one task; in progress on start, done only when verified; update it before ending the turn); and, when `spawn_child` is available, link the delegated task, since the harness moves its Task state when it consumes the child's result. Each `write` task accepts an optional `id`: a listed id keeps the task's id and, when no Task state is given, its Task state; an unlisted id creates a new task with a new id; a repeated id refuses the `write` with no change. The `write` description stops claiming every id is new. `write` and `clear` are refused, with no change, when they would remove a task whose latest linked child is a background Working child or has a Pending result; the refusal names the task and the child and suggests passing the task's id or waiting for the Consumed result. `child-sessions.ts` exposes to the Todo one read-only query of those links, separate from the one that feeds the child label in the Todo. Ids are never reused within a session: on restore the next id starts above the highest id recorded anywhere in the session, on every branch, with no new persisted field. [`todo-child-link.md`](../specs/todo-child-link.md) is amended for background children; a `session_tree` branch change stays outside the refusal.
+
+The developer (repository owner) approved each decision in an agent session on 2026-12-21; the approved brief is the body of #470. No product question remains.
+
+## Boundaries and evidence
+
+Out of scope: a reminder after several turns without updates, state injected as a hidden message, a stale-list indicator, new Task states, changes to `todo-header.ts`, any `child-sessions.ts` change other than the query, and whether a child's `done` should close its task. Task states stay pending, in progress, done and blocked; the harness keeps moving a linked task's Task state on launch acceptance and on consumption (#207, #224); the launch refusals stay; links survive `/reload` (ADR 0023); the guidance reaches the model only while Todo is seated, and children never receive it.
+
+Accepted risks: the guideline is not a guarantee; a `write` without an id treats the task as new, and the refusal protects only linked tasks; `continue_child` relinks without checking done; foreground children are not covered by the refusal; a `session_tree` branch change can leave a linked task out of the restored list; a parallel `write` can remove a task between its claim and the registration of a background launch; if the parent marks done the last open task while its child is still active, a `/reload` restores the list as empty and the child's result applies no Task state. There is no prototype; none is required. GLOSSARY.md supplies Todo, Task state, Seating, Working child, Pending result and Consumed result; "latest linked child" comes from `todo-child-link.md`. No Domain Authority Handoff was supplied, an admissible evidence gap with semantics closed. No new ADR is needed.
+
+Usage counts come from greps over local parent sessions and are approximate. The investigation inspected commit `9aaee4e` as an evidence fixed point; the publication worktree is based on `main` at `15b778d`, where the Todo and link code is unchanged. No implementation is claimed; tracker state is authoritative.
