@@ -1,4 +1,5 @@
-// Pi 1.10.0 internals: Container.childLines.
+// Pi 1.11.0 internals: InteractiveMode.chatContainer, whose render and
+// invalidate this module replaces; its child lines go through chrome-child-lines.ts.
 import {
 	type Component,
 	type Container,
@@ -6,8 +7,8 @@ import {
 	truncateToWidth,
 	visibleWidth,
 } from "@earendil-works/pi-tui";
+import { writeChildLines } from "./chrome-child-lines.ts";
 import {
-	type ChildLines,
 	type Head,
 	type Indent,
 	enterAfter,
@@ -288,7 +289,6 @@ export function patchChat(
 	const target = container as unknown as {
 		render(width: number): readonly string[];
 		invalidate(): void;
-		childLines?: ChildLines;
 		children: Component[];
 	};
 	let layout: readonly unknown[] = [];
@@ -367,12 +367,12 @@ export function patchChat(
 				parts: windows.map(({ chat }) => chat.lines),
 				lines,
 			};
-			target.childLines = {
+			writeChildLines(
+				container,
 				width,
-				children: windows.map(({ router }) => router),
-				parts: view.parts,
-				lines,
-			};
+				windows.map(({ router }) => router),
+				view.parts,
+			);
 			views.set(container, view);
 		}
 		const { painted } = view;

@@ -1,6 +1,6 @@
 import type { Component, TUI } from "@earendil-works/pi-tui";
 
-// Relies on pi-tui 1.10.0 internals: TuiAltScreen's private `layoutRoot` and the
+// Relies on pi-tui 1.11.0 internals: TuiAltScreen's private `layoutRoot` and the
 // layout-node symbol, which the package index does not export.
 const NODE = Symbol.for("@earendil-works/pi-tui/layout-node");
 

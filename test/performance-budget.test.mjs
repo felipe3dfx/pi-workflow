@@ -4,7 +4,7 @@ import {
 	AssistantMessageComponent,
 	getMarkdownTheme,
 } from "@earendil-works/pi-coding-agent";
-import { Spacer, TruncatedText } from "@earendil-works/pi-tui";
+import { TruncatedText } from "@earendil-works/pi-tui";
 
 import { registerChrome } from "../extensions/chrome.ts";
 import {
@@ -117,10 +117,7 @@ function screen(t, turns) {
 function rebuilt(first, second) {
 	return [...second.returned]
 		.filter(([component, lines]) => first.returned.get(component) !== lines)
-		.filter(
-			([component, lines]) =>
-				lines.length > 0 && !(component instanceof Spacer),
-		)
+		.filter(([, lines]) => lines.length > 0)
 		.map(([component]) => component.constructor.name);
 }
 
@@ -149,7 +146,7 @@ test("an unchanged frame does the same session-projection and line work at 400 t
 });
 
 for (const width of [120, 50])
-	test(`no component in the header or the transcript returns a rebuilt array on an unchanged ${width}-column frame, apart from pi-tui's Spacer`, (t) => {
+	test(`no component in the header or the transcript returns a rebuilt array on an unchanged ${width}-column frame`, (t) => {
 		if (width < 60) densityTerminal(t, width);
 		const { frame } = screen(t, 12);
 		const first = frame(width);
@@ -201,9 +198,10 @@ function runLinePaints(t, container, frame) {
 }
 
 function rebuiltParts(container, frame) {
-	const before = new Set(container.childLines.parts);
+	const parts = () => container.childLines.entries.map(({ lines }) => lines);
+	const before = new Set(parts());
 	frame();
-	return container.childLines.parts.filter((part) => !before.has(part)).length;
+	return parts().filter((part) => !before.has(part)).length;
 }
 
 function autonomousTurn(t, steps) {
@@ -282,7 +280,7 @@ function spinnerTick(t, turns) {
 		.tool("bash", { command: "make" }, { done: false })
 		.markExecutionStarted();
 	const runLine = () =>
-		container.childLines.lines.find((line) => line.includes("Run make"));
+		container.childLines.joinLines().find((line) => line.includes("Run make"));
 	container.render(120);
 	container.render(120);
 	const before = runLine();

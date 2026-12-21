@@ -1,4 +1,4 @@
-// Replicates the logic of Pi 1.10.0 (SelectList.renderItem, SettingsList.renderMainList).
+// Replicates the logic of Pi 1.11.0 (SelectList.renderItem, SettingsList.renderMainList).
 import {
 	ExtensionEditorComponent,
 	ExtensionInputComponent,
@@ -30,6 +30,7 @@ import {
 	visibleWidth,
 	wrapTextWithAnsi,
 } from "@earendil-works/pi-tui";
+import { writeChildLines } from "./chrome-child-lines.ts";
 import { marginFor } from "./chrome-editor.ts";
 import { displayKey, settingsKeyHints } from "./chrome-key-hints.ts";
 import {
@@ -821,12 +822,6 @@ function wrapMarginMouse(original: PatchMethod) {
 
 type SettingsSelectorState = {
 	children: Component[];
-	childLines?: {
-		width: number;
-		children: readonly Component[];
-		parts: readonly (readonly string[])[];
-		lines: readonly string[];
-	};
 	getSettingsList(): SettingsList;
 };
 
@@ -860,7 +855,7 @@ function crumbs(list: SettingsListState): string[] {
 	return [label, ...(nested ? crumbs(nested) : [])].filter(Boolean);
 }
 
-// Relies on pi-tui 1.10.0 internals, as fixed-header.ts does: TuiAltScreen's
+// Relies on pi-tui 1.11.0 internals, as fixed-header.ts does: TuiAltScreen's
 // `mode` and private `layoutRoot`, and the layout-node symbol. Pi renders a
 // docked component without telling it its height, so the settings modal adds
 // up what the rest of the fullscreen layout takes at its width.
@@ -1123,12 +1118,12 @@ function renderSettings(this: SettingsSelectorState, width: number) {
 			reserve(room.stack, room.entry, this, view.window ? rows : undefined);
 	}
 	const border = Array<string>(top).fill("");
-	this.childLines = {
-		width: inner,
-		children: [this.children[0], list, this.children[this.children.length - 1]],
-		parts: [border, body, border],
-		lines: [...border, ...body, ...border],
-	};
+	writeChildLines(
+		this,
+		inner,
+		[this.children[0], list, this.children[this.children.length - 1]],
+		[border, body, border],
+	);
 	const title = [
 		"Settings",
 		...crumbs(list as unknown as SettingsListState),

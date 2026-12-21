@@ -487,8 +487,8 @@ test("the mouse layout matches the folded lines, a header click opens the group 
 	const command = tool("bash", { command: "ls" }, { text: "files" });
 	for (let width = 10; width <= 160; width++) {
 		const lines = container.render(width);
-		const heights = container.childLines.parts.reduce(
-			(sum, part) => sum + part.length,
+		const heights = container.childLines.entries.reduce(
+			(sum, entry) => sum + entry.lines.length,
 			0,
 		);
 		assert.equal(heights, lines.length, `width ${width}`);
@@ -633,8 +633,8 @@ test("consecutive subagent result cards and questions remain separate breakers",
 	assert.ok(!closed.some((line) => line.includes("◈")));
 	for (let width = 10; width <= 160; width++) {
 		const lines = container.render(width);
-		const heights = container.childLines.parts.reduce(
-			(sum, part) => sum + part.length,
+		const heights = container.childLines.entries.reduce(
+			(sum, entry) => sum + entry.lines.length,
 			0,
 		);
 		assert.equal(heights, lines.length, `width ${width}`);

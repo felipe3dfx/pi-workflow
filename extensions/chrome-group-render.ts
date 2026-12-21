@@ -1,4 +1,4 @@
-// Pi 1.10.0 internals: AssistantMessageComponent.contentContainer; Container.childLines;
+// Pi 1.11.0 internals: AssistantMessageComponent.contentContainer;
 // CustomMessageComponent.customComponent; ToolExecutionComponent's toolName, args, expanded,
 // isPartial, result, callRendererComponent and rendererState.calls.
 import {
@@ -14,6 +14,7 @@ import {
 	truncateToWidth,
 	visibleWidth,
 } from "@earendil-works/pi-tui";
+import { readChildLines } from "./chrome-child-lines.ts";
 import type { Margin } from "./chrome-messages.ts";
 import { compactToolLabel, isCompactToolView } from "./compact-tools.ts";
 import { terminalSafeLine } from "./terminal-safe-text.ts";
@@ -188,13 +189,6 @@ export function markCard(
 
 type Target = { component: Component; height: number };
 
-export type ChildLines = {
-	width: number;
-	children: readonly Component[];
-	parts: readonly (readonly string[])[];
-	lines: readonly string[];
-};
-
 export type Indent = (width: number) => Margin;
 // A selectable head: a row or a group label, the `ordinal`-th selectable
 // segment of `component`, rendered at `row`.
@@ -272,13 +266,11 @@ function segments(child: Component, lines: readonly string[]): Seg[] {
 	if (child instanceof AssistantMessageComponent) {
 		const content = (child as unknown as { contentContainer: Container })
 			.contentContainer;
-		const layout = (content as unknown as { childLines?: ChildLines })
-			.childLines;
-		if (layout?.lines.length === lines.length) {
+		const layout = readChildLines(content);
+		if (layout?.height === lines.length) {
 			const out: Seg[] = [];
 			let at = 0;
-			for (const [index, component] of layout.children.entries()) {
-				const height = layout.parts[index].length;
+			for (const { component, height } of layout.children) {
 				if (height > 0) {
 					const thought = thoughts.get(component);
 					out.push({

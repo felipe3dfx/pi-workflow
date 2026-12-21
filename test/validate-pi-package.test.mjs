@@ -49,8 +49,8 @@ test("the command validator requires the advisor command", () => {
 });
 
 for (const [name, peer, range] of [
-	["below the floor", "@earendil-works/pi-ai", ">=1.9.1"],
-	["below the floor", "@earendil-works/pi-coding-agent", ">=1.9.1"],
+	["below the floor", "@earendil-works/pi-ai", ">=1.10.0"],
+	["below the floor", "@earendil-works/pi-coding-agent", ">=1.10.0"],
 	["missing", "@earendil-works/pi-tui", undefined],
 ]) {
 	test(`a package whose Pi peer ${peer} is ${name} fails validation naming the floor`, async (t) => {
@@ -72,7 +72,7 @@ for (const [name, peer, range] of [
 			JSON.stringify(packageJson),
 		);
 		assert.deepEqual(await validatePiPackage(packageRoot), [
-			`peerDependencies ${peer} must be >=1.10.0`,
+			`peerDependencies ${peer} must be >=1.11.0`,
 		]);
 	});
 }
