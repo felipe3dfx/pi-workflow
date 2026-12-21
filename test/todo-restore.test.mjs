@@ -70,7 +70,10 @@ test("a rejected change leaves the restored Todo as the last accepted change lef
 	await assert.rejects(() => todo.use("add", {}));
 	t.after(() => seat(["todo"]));
 	seat([]);
-	assert.equal((await todo.use("clear")).details.status, "refused");
+	assert.equal(
+		(await todo.use("add", { text: "gamma" })).details.status,
+		"refused",
+	);
 	seat(["todo"]);
 
 	assert.equal(await (await todo.restored()).list(), accepted);

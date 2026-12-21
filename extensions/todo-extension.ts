@@ -99,12 +99,7 @@ function recordedTasks(entry: SessionEntries[number]): Task[] | undefined {
 		message.isError
 	)
 		return undefined;
-	const details = message.details as
-		| { tasks?: Task[]; recorded?: boolean }
-		| undefined;
-	// Pi saves a message's tool results after all its calls ran, so this list can
-	// be older than an entry another call of the message appended.
-	if (details?.recorded) return undefined;
+	const details = message.details as { tasks?: Task[] } | undefined;
 	return details && Array.isArray(details.tasks) ? details.tasks : undefined;
 }
 
@@ -254,12 +249,10 @@ export function registerSessionTodo(
 		);
 	}
 
+	// Pi saves a message's tool results after all its calls ran, so a result must
+	// not carry the list or it could override a newer entry.
 	function record(): void {
 		pi.appendEntry(TODO_ENTRY, { tasks: todoList.list() });
-	}
-
-	function listDetails() {
-		return { tasks: todoList.list(), recorded: true };
 	}
 
 	function changed(): void {
@@ -309,7 +302,7 @@ export function registerSessionTodo(
 					changed();
 					return {
 						content: [{ type: "text", text: summarize(tasks) }],
-						details: listDetails(),
+						details: undefined,
 					};
 				}
 				case "add": {
@@ -325,7 +318,7 @@ export function registerSessionTodo(
 								text: `Added #${task.id}: ${task.text}\n${summarize(todoList.list())}`,
 							},
 						],
-						details: listDetails(),
+						details: undefined,
 					};
 				}
 				case "update": {
@@ -347,7 +340,7 @@ export function registerSessionTodo(
 								text: `Updated #${task.id}\n${summarize(todoList.list())}`,
 							},
 						],
-						details: listDetails(),
+						details: undefined,
 					};
 				}
 				case "clear": {
@@ -357,13 +350,13 @@ export function registerSessionTodo(
 					changed();
 					return {
 						content: [{ type: "text", text: "Cleared session tasks" }],
-						details: listDetails(),
+						details: undefined,
 					};
 				}
 				case "list":
 					return {
 						content: [{ type: "text", text: summarize(todoList.list()) }],
-						details: listDetails(),
+						details: undefined,
 					};
 			}
 		},

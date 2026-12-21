@@ -71,11 +71,10 @@ test("write keeps the id and Task state of each listed task passed by id, unless
 			{ id: 3, text: "gamma", state: "done" },
 		],
 	});
-	assert.deepEqual(result.details.tasks, [
-		{ id: 2, text: "beta, renamed", state: "blocked" },
-		{ id: 1, text: "alpha", state: "in progress" },
-		{ id: 3, text: "gamma", state: "done" },
-	]);
+	assert.equal(
+		result.content[0].text,
+		"[blocked] #2: beta, renamed\n[in progress] #1: alpha\n[done] #3: gamma",
+	);
 });
 
 test("write keeps the listed task a model-shaped call names by id once Pi has validated its arguments", async () => {
@@ -88,9 +87,7 @@ test("write keeps the listed task a model-shaped call names by id once Pi has va
 		arguments: { action: "write", tasks: [{ id: "2", text: "beta" }] },
 	});
 	const result = await execute(args.action, { tasks: args.tasks });
-	assert.deepEqual(result.details.tasks, [
-		{ id: 2, text: "beta", state: "pending" },
-	]);
+	assert.equal(result.content[0].text, "[pending] #2: beta");
 });
 
 test("write gives a new id to a task without an id or with an id not in the list, never reusing an id", async () => {
@@ -106,21 +103,19 @@ test("write gives a new id to a task without an id or with an id not in the list
 			{ id: 9, text: "epsilon", state: "blocked" },
 		],
 	});
-	assert.deepEqual(result.details.tasks, [
-		{ id: 2, text: "beta", state: "in progress" },
-		{ id: 3, text: "delta", state: "pending" },
-		{ id: 1, text: "alpha again", state: "pending" },
-		{ id: 4, text: "epsilon", state: "blocked" },
-	]);
+	assert.equal(
+		result.content[0].text,
+		"[in progress] #2: beta\n[pending] #3: delta\n[pending] #1: alpha again\n[blocked] #4: epsilon",
+	);
 	const dropped = await execute("write", {
 		tasks: [
 			{ id: 2, text: "beta" },
 			{ id: 1, text: "alpha" },
 		],
 	});
-	assert.deepEqual(
-		dropped.details.tasks.map((task) => task.id),
-		[2, 1],
+	assert.equal(
+		dropped.content[0].text,
+		"[in progress] #2: beta\n[pending] #1: alpha",
 	);
 	const added = await execute("add", { text: "zeta" });
 	assert.match(added.content[0].text, /Added #5: zeta/);
@@ -153,10 +148,10 @@ test("write refuses a repeated id and leaves the list unchanged", async () => {
 		/#7 appears more than once/,
 	);
 	const listed = await execute("list");
-	assert.deepEqual(listed.details.tasks, [
-		{ id: 1, text: "alpha", state: "in progress" },
-		{ id: 2, text: "beta", state: "pending" },
-	]);
+	assert.equal(
+		listed.content[0].text,
+		"[in progress] #1: alpha\n[pending] #2: beta",
+	);
 	const added = await execute("add", { text: "gamma" });
 	assert.match(added.content[0].text, /Added #3: gamma/);
 });
