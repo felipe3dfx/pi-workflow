@@ -308,12 +308,15 @@ function segments(child: Component, lines: readonly string[]): Seg[] {
 	];
 }
 
-// A block is never compact, hidden or a run member, and the item after it is
-// shown or heads its run: no gap is dropped and no carry is pending across the
-// line after it, so only the latest thought's hint crosses that line.
+// A breaker is never hidden or a run member, so a window may close after it.
+// Gaps after a compact breaker may fold into the next line, so it closes only
+// as its child's last segment and the next window starts from its state.
 export function closesWindow(child: Component, lines: readonly string[]) {
-	const last = segments(child, lines).findLast((seg) => seg.role !== "gap");
-	return last?.role === "block";
+	const all = segments(child, lines);
+	const last = all.findLast((seg) => seg.role !== "gap");
+	if (!last || step(last) !== "break") return undefined;
+	if (!compact(last)) return false;
+	return all.at(-1) === last ? true : undefined;
 }
 
 function step(seg: Seg) {
@@ -446,6 +449,7 @@ export function renderChat(
 	width: number,
 	indent: Indent,
 	hint: boolean,
+	enter = false,
 ) {
 	const rendered = new Map<Component, readonly string[]>();
 	const segs: Seg[] = [];
@@ -500,7 +504,7 @@ export function renderChat(
 	const before: (boolean | undefined)[] = [];
 	const after: (boolean | undefined)[] = [];
 	const drops: boolean[] = [];
-	let state: boolean | undefined;
+	let state: boolean | undefined = enter;
 	segs.forEach((seg, k) => {
 		before[k] = state;
 		if (seg.role === "gap") return;

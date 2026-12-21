@@ -20,6 +20,7 @@ import {
 	click,
 	mouse,
 	openRun,
+	result,
 	said,
 	thought,
 } from "./support/chrome-groups.mjs";
@@ -293,6 +294,24 @@ test("the transcript cursor opens a later Run line after a streamed delta into a
 	assert.equal(lastRun(render(120), "−"), row);
 });
 
+test("the transcript cursor on a later Run line opens that Run line after a streamed delta shifts it down", (t) => {
+	const { container, render } = transcript(t);
+	container.render(120);
+	container.render(120);
+	t.after(() => transcriptCursor.leave());
+	const before = lastRun(render(120));
+	for (let moves = 0; moves < 20; moves++) {
+		transcriptCursor.move(-1);
+		if (/▸ 1 read, 1 command/.test(render(120)[before])) break;
+	}
+	stream({ container });
+	const row = render(120).findIndex((line) => /▸ 1 read, 1 command/.test(line));
+	assert.ok(row > before, `${before} -> ${row}`);
+	assert.ok(transcriptCursor.toggle());
+	transcriptCursor.leave();
+	assert.equal(lastRun(render(120), "−"), row);
+});
+
 test("a frame after a spinner tick matches a fresh render at the same time", (t) => {
 	t.mock.timers.enable({ apis: ["Date"], now: 0 });
 	const { warm, cold } = twins(t);
@@ -338,6 +357,28 @@ test("a running Run line ending the transcript keeps the prompt marker its last 
 	assert.ok(marked(runLine(), "⠋"), runLine());
 	t.mock.timers.tick(spinnerMs);
 	assert.ok(marked(runLine(), "⠙"), runLine());
+});
+
+test("a running Run line after a card keeps the prompt marker its first message carries after a spinner tick, as a fresh render does", (t) => {
+	t.mock.timers.enable({ apis: ["Date"], now: 0 });
+	const build = () => {
+		const session = chat(t);
+		session.say([thought(), said("Taking a look.")]);
+		session.card("pi-workflow-child-result", result("2222"));
+		session.say([thought()]);
+		session
+			.tool("bash", { command: "make" }, { done: false })
+			.markExecutionStarted();
+		return session.mode.chatContainer;
+	};
+	const warm = build();
+	warm.render(120);
+	warm.render(120);
+	t.mock.timers.tick(spinnerMs);
+	const lines = warm.render(120);
+	const run = lines.find((line) => line.includes("Run make"));
+	assert.ok(run.startsWith("\u001b]133;A\u0007"), JSON.stringify(run));
+	assert.deepEqual(lines, build().render(120));
 });
 
 test("a frame where a later thought takes and gives back the thought hint matches a fresh render", (t) => {

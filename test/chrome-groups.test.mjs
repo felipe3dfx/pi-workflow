@@ -394,7 +394,7 @@ test("text breaks work runs while tools and thoughts count in order", (t) => {
 	assert.ok(lines.some((line) => line.includes("Ready.")));
 });
 
-test("a Breaker's window keeps the prompt marker carried from the work run before it, also after a streamed delta", (t) => {
+test("a Breaker keeps the prompt marker carried from the Work run before it, also after a streamed delta", (t) => {
 	const marker = "\u001b]133;A\u0007";
 	const { mode, say, tool } = chat(t);
 	const first = say([thought(), said("Taking a look.")]);

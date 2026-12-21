@@ -211,16 +211,25 @@ function autonomousTurn(t, steps) {
 	session.mode.getMarkdownThemeWithSettings = () => getMarkdownTheme();
 	const tools = [];
 	for (let step = 0; step < steps; step++) {
-		session.say([thought(`Thinking about step ${step}`), said(answer)]);
+		session.say([thought(`Thinking about step ${step}`)]);
 		tools.push(
 			session.tool("read", { path: `src/file-${step}.ts` }, { text: "x\n" }),
 			session.tool("bash", { command: `npm test -- ${step}` }, { text: "ok" }),
 		);
+		session.card("pi-workflow-child-result", result(String(1000 + step)));
 	}
 	return { container: session.mode.chatContainer, tools };
 }
 
-function streamedDelta(t, turns, build = transcript) {
+function streamedDelta(
+	t,
+	turns,
+	build = transcript,
+	content = (turn) => [
+		thought(`Thinking about turn ${turn}`),
+		said(`${answer} more`),
+	],
+) {
 	const { container, tools } = build(t, turns);
 	const turn = Math.floor(turns / 2);
 	const message = container.children.findLast(
@@ -233,7 +242,7 @@ function streamedDelta(t, turns, build = transcript) {
 	message.updateContent(
 		{
 			role: "assistant",
-			content: [thought(`Thinking about turn ${turn}`), said(`${answer} more`)],
+			content: content(turn),
 			stopReason: "toolUse",
 			timestamp: at1155,
 		},
@@ -257,10 +266,11 @@ test("a streamed delta into one message of a Work run paints as many Run lines a
 
 test("a streamed delta into one message of a turn with no further prompt paints as many Run lines and rebuilds as many parts at 400 steps as at 12", (t) => {
 	t.mock.timers.enable({ apis: ["Date"], now: at1155 });
-	const small = streamedDelta(t, 12, autonomousTurn);
+	const thinking = (turn) => [thought(`Thinking more about step ${turn}`)];
+	const small = streamedDelta(t, 12, autonomousTurn, thinking);
 	assert.ok(small.runLines > 0, "the delta painted no Run line");
 	assert.ok(small.parts > 0, "the delta rebuilt no part");
-	assert.deepEqual(streamedDelta(t, 400, autonomousTurn), small);
+	assert.deepEqual(streamedDelta(t, 400, autonomousTurn, thinking), small);
 });
 
 function spinnerTick(t, turns) {

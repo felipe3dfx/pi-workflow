@@ -25,6 +25,7 @@ type Window = {
 	children: readonly Component[];
 	parts: readonly (readonly string[])[];
 	hinted: boolean;
+	enter: boolean;
 	chat: ReturnType<typeof renderChat>;
 	router: Component;
 	offset: number;
@@ -95,17 +96,23 @@ function route(container: Container, line: number, event: TuiMouseEvent) {
 		return undefined;
 	let y = at.row;
 	for (const { component, height } of mouse) {
-		if (y < height)
-			return component.handleMouse?.({
-				...event,
-				x: Math.min(
-					Math.max(event.x, margin.left),
-					margin.left + Math.max(0, margin.width - 1),
-				),
-				y,
-				height,
-			});
-		y -= height;
+		if (y >= height) {
+			y -= height;
+			continue;
+		}
+		const result = component.handleMouse?.({
+			...event,
+			x: Math.min(
+				Math.max(event.x, margin.left),
+				margin.left + Math.max(0, margin.width - 1),
+			),
+			y,
+			height,
+		});
+		// A click can open a row without changing its lines.
+		if (result?.handled && event.type === "click")
+			shared.groupToggles = (shared.groupToggles ?? 0) + 1;
+		return result;
 	}
 	return undefined;
 }
@@ -196,12 +203,12 @@ export const transcriptCursor = {
 	},
 };
 
-const closers = new WeakMap<
+type Closers = WeakMap<
 	Component,
-	{ lines: readonly string[]; closes: boolean }
->();
+	{ lines: readonly string[]; closes: boolean | undefined }
+>;
 
-function closes(child: Component, lines: readonly string[]) {
+function closes(closers: Closers, child: Component, lines: readonly string[]) {
 	const known = closers.get(child);
 	if (known && sameLines(known.lines, lines)) return known.closes;
 	const value = closesWindow(child, lines);
@@ -233,12 +240,14 @@ function build(
 	width: number,
 	indent: Indent,
 	hinted: boolean,
+	enter: boolean,
 ): Window {
 	const window: Window = {
 		children,
 		parts,
 		hinted,
-		chat: renderChat(children, parts, width, indent, hinted),
+		enter,
+		chat: renderChat(children, parts, width, indent, hinted, enter),
 		router: {
 			render: () => [],
 			invalidate() {},
@@ -282,6 +291,7 @@ export function patchChat(
 	};
 	let layout: readonly unknown[] = [];
 	let known = new WeakMap<Component, Window>();
+	let closers: Closers = new WeakMap();
 	let view: View | undefined;
 	const paint = steady((width: number) => {
 		const margin = indent(width);
@@ -299,18 +309,24 @@ export function patchChat(
 		if (inputs.some((input, i) => input !== layout[i])) {
 			layout = inputs;
 			known = new WeakMap();
+			closers = new WeakMap();
 			view = undefined;
 		}
-		const ends = children.flatMap((child, i) =>
-			i === children.length - 1 || closes(child, parts[i]) ? [i + 1] : [],
-		);
+		const enters = new Map<number, boolean>();
+		const ends = children.flatMap((child, i) => {
+			const enter = closes(closers, child, parts[i]);
+			if (enter !== undefined) enters.set(i + 1, enter);
+			return i === children.length - 1 || enter !== undefined ? [i + 1] : [];
+		});
 		const windows: Window[] = [];
 		let hint = true;
 		for (let w = ends.length - 1; w >= 0; w--) {
 			const from = ends[w - 1] ?? 0;
+			const enter = enters.get(from) ?? false;
 			let window = known.get(children[from]);
 			if (
 				!window ||
+				window.enter !== enter ||
 				stale(window, children, parts, from, ends[w]) ||
 				(window.chat.hintable && window.hinted !== hint)
 			) {
@@ -321,6 +337,7 @@ export function patchChat(
 					width,
 					indent,
 					hint,
+					enter,
 				);
 				known.set(children[from], window);
 			} else repaint(window, width);
@@ -382,6 +399,7 @@ export function patchChat(
 	const invalidate = target.invalidate;
 	target.invalidate = () => {
 		known = new WeakMap();
+		closers = new WeakMap();
 		view = undefined;
 		invalidate.call(container);
 	};
