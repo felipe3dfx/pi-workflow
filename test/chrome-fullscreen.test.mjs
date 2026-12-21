@@ -14,8 +14,6 @@ import { piScreen } from "./support/pi-screen.mjs";
 
 const editor = () => new Text("EDITOR", 0, 0);
 
-// Pi's own fullscreen layout: the document holds a header above the chat, and
-// the dock holds `docked` in the editor's slot.
 function fullscreen(t, columns, session, docked = editor()) {
 	const screen = piScreen(t, columns, { rows: 24 });
 	const document = new Container();

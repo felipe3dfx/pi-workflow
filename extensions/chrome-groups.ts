@@ -1,5 +1,5 @@
 // Pi 1.11.0 internals: InteractiveMode.chatContainer, whose render and
-// invalidate this module replaces; its child lines go through chrome-child-lines.ts.
+// invalidate this module replaces.
 import {
 	type Component,
 	type Container,
