@@ -493,11 +493,13 @@ test("a running tool's row hovered right after its first partial result matches 
 	const at = warm
 		.render(120)
 		.findLastIndex((line) => line.includes("Write a.ts"));
+	assert.ok(at >= 0);
 	for (const { row } of [warm, cold])
 		row.updateResult(
 			{ content: [{ type: "text", text: "" }], isError: false },
 			true,
 		);
+	// Warm hovers before cold opens its Run line: that toggle forces every chat to regroup.
 	mouse(warm.mode.chatContainer, 120, "move", at);
 	openRun(cold.mode.chatContainer, cold.render, "1 thought, 1 edit", 120);
 	mouse(cold.mode.chatContainer, 120, "move", at);
