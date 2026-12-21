@@ -73,31 +73,44 @@ const TODO_ENTRY = "pi-workflow-todo";
 
 export type TodoClaim = { reason: string } | { task: Task };
 
-function replayTasks(
-	entries: ReturnType<ExtensionContext["sessionManager"]["getBranch"]>,
-): Task[] {
-	let tasks: Task[] = [];
-	for (const entry of entries) {
-		if (entry.type === "custom" && entry.customType === TODO_ENTRY) {
-			const data = entry.data as { tasks?: Task[] } | undefined;
-			if (data && Array.isArray(data.tasks)) tasks = data.tasks;
-			continue;
-		}
-		if (entry.type !== "message") continue;
-		const message = entry.message;
-		if (
-			message.role !== "toolResult" ||
-			message.toolName !== "todo" ||
-			message.isError
-		)
-			continue;
-		const details = message.details as { tasks?: Task[] } | undefined;
-		if (details && Array.isArray(details.tasks)) tasks = details.tasks;
+type SessionEntries = ReturnType<
+	ExtensionContext["sessionManager"]["getEntries"]
+>;
+
+function recordedTasks(entry: SessionEntries[number]): Task[] | undefined {
+	if (entry.type === "custom" && entry.customType === TODO_ENTRY) {
+		const data = entry.data as { tasks?: Task[] } | undefined;
+		return data && Array.isArray(data.tasks) ? data.tasks : undefined;
 	}
+	if (entry.type !== "message") return undefined;
+	const message = entry.message;
+	if (
+		message.role !== "toolResult" ||
+		message.toolName !== "todo" ||
+		message.isError
+	)
+		return undefined;
+	const details = message.details as { tasks?: Task[] } | undefined;
+	return details && Array.isArray(details.tasks) ? details.tasks : undefined;
+}
+
+function replayTasks(entries: SessionEntries): Task[] {
+	let tasks: Task[] = [];
+	for (const entry of entries) tasks = recordedTasks(entry) ?? tasks;
 	tasks = tasks.filter((task) => TASK_STATES.includes(task.state));
 	return tasks.length > 0 && tasks.every((task) => task.state === "done")
 		? []
 		: tasks;
+}
+
+function highestId(entries: SessionEntries): number {
+	let highest = 0;
+	for (const entry of entries) {
+		for (const task of recordedTasks(entry) ?? []) {
+			if (typeof task.id === "number") highest = Math.max(highest, task.id);
+		}
+	}
+	return highest;
 }
 
 export function registerSessionTodo(
@@ -325,7 +338,10 @@ export function registerSessionTodo(
 	}
 
 	async function restoreFromBranch(_event: unknown, ctx: ExtensionContext) {
-		todoList.restore(replayTasks(ctx.sessionManager.getBranch()));
+		todoList.restore(
+			replayTasks(ctx.sessionManager.getBranch()),
+			highestId(ctx.sessionManager.getEntries()),
+		);
 		targets = [];
 		requestRender();
 	}

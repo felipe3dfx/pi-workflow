@@ -14,86 +14,22 @@ import {
 } from "../extensions/shell.ts";
 import { registerSessionTodo } from "../extensions/todo-extension.ts";
 import { densityTerminal } from "./support/density-terminal.mjs";
+import {
+	execute,
+	fakeCtx,
+	fakePi,
+	fireEvent,
+	seatTodo,
+	todoResultEntry,
+} from "./support/todo-host.mjs";
 
-replaceSelection({
-	schemaVersion: 1,
-	capabilities: Object.fromEntries(
-		capabilities.map((capability) => [capability, capability === "todo"]),
-	),
-	expectations: {},
-});
+seatTodo();
 
 function fakeTheme() {
 	return {
 		fg: (_color, text) => text,
 		bold: (text) => text,
 	};
-}
-
-function fakePi() {
-	const tools = new Map();
-	const shortcuts = new Map();
-	const handlers = new Map();
-	return {
-		pi: {
-			registerTool(definition) {
-				tools.set(definition.name, definition);
-			},
-			registerShortcut(key, definition) {
-				shortcuts.set(key, definition);
-			},
-			on(event, handler) {
-				const list = handlers.get(event) ?? [];
-				list.push(handler);
-				handlers.set(event, list);
-			},
-		},
-		tools,
-		shortcuts,
-		handlers,
-	};
-}
-
-function fakeCtx({ mode = "tui", branch = [] } = {}) {
-	let currentBranch = branch;
-	return {
-		ctx: {
-			mode,
-			sessionManager: { getBranch: () => currentBranch },
-		},
-		setBranch: (next) => {
-			currentBranch = next;
-		},
-	};
-}
-
-function todoResultEntry(tasks, { isError = false } = {}) {
-	return {
-		type: "message",
-		message: {
-			role: "toolResult",
-			toolName: "todo",
-			isError,
-			details: { tasks },
-		},
-	};
-}
-
-async function execute(tools, action, params, ctx) {
-	const tool = tools.get("todo");
-	return tool.execute(
-		"call-1",
-		{ action, ...params },
-		undefined,
-		undefined,
-		ctx ?? fakeCtx().ctx,
-	);
-}
-
-async function fireEvent(handlers, event, ctx) {
-	for (const handler of handlers.get(event) ?? []) {
-		await handler({}, ctx);
-	}
 }
 
 test("the todo tool advertises itself in the system prompt so the model finds it", () => {
