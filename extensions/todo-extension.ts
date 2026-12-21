@@ -10,6 +10,7 @@ import { offerTool } from "./tool-offer.ts";
 import {
 	renderTodoBox,
 	todoCapacity,
+	type TaskExecutor,
 	type TaskExecutors,
 	type TodoBoxState,
 	type TodoHitTarget,
@@ -79,6 +80,8 @@ const TODO_ENTRY = "pi-workflow-todo";
 
 export type TodoClaim = { reason: string } | { task: Task };
 
+type UnsettledLink = TaskExecutor & { working: boolean };
+
 type SessionEntries = ReturnType<
 	ExtensionContext["sessionManager"]["getEntries"]
 >;
@@ -123,9 +126,35 @@ export function registerSessionTodo(
 	pi: ExtensionAPI,
 	requestRender: () => void,
 	executors: () => TaskExecutors,
-	options: { attachUI?: boolean } = {},
+	options: {
+		attachUI?: boolean;
+		unsettledLink?: (task: number) => UnsettledLink | undefined;
+	} = {},
 ) {
 	const todoList = createTodoList();
+
+	function removalRefusal(action: "write" | "clear", removed: Task[]) {
+		const links = removed.flatMap((task) => {
+			const child = options.unsettledLink?.(task.id);
+			if (!child) return [];
+			return [
+				`Task #${task.id} is linked to ${child.role} child ${child.id}, ${child.working ? "which is still working" : "whose result is pending"}.`,
+			];
+		});
+		if (links.length === 0) return undefined;
+		return {
+			content: [
+				{
+					type: "text" as const,
+					text: [
+						...links,
+						`${action} is refused and the list is unchanged. To keep a linked task, pass its id in write, or wait for its child's result.`,
+					].join("\n"),
+				},
+			],
+			details: { status: "refused" },
+		};
+	}
 	const boxState: TodoBoxState = { collapsed: false, showDone: true };
 	// The browsing position: `offset` is the first task of the page the user
 	// chose, projected onto the page grid whenever density changes, so crossing
@@ -256,6 +285,12 @@ export function registerSessionTodo(
 					if (params.tasks === undefined) {
 						throw new Error("tasks is required for write");
 					}
+					const kept = new Set(params.tasks.map((task) => task.id));
+					const refused = removalRefusal(
+						"write",
+						todoList.list().filter((task) => !kept.has(task.id)),
+					);
+					if (refused) return refused;
 					const tasks = todoList.write(params.tasks);
 					reveal();
 					return {
@@ -302,6 +337,8 @@ export function registerSessionTodo(
 					};
 				}
 				case "clear": {
+					const refused = removalRefusal("clear", todoList.list());
+					if (refused) return refused;
 					todoList.clear();
 					reveal();
 					return {

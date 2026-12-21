@@ -7713,9 +7713,10 @@ test("each spawn_child call of one codemode Group sets its own task in progress,
 
 test("a Fleet row shows its task's current text after the task is renamed, and no task once the Todo is cleared", async () => {
 	await withWorkspace(async ({ worktree, agentDir }) => {
+		const children = fakeChildren();
 		const extension = await loadSpawnTool({
 			agentDir,
-			create: fakeChildren().create,
+			create: children.create,
 		});
 		const todo = todoTool(extension);
 		await todo.run("write", { tasks: [{ text: "Fix the parser" }] });
@@ -7725,6 +7726,9 @@ test("a Fleet row shows its task's current text after the task is renamed, and n
 		assert.match(renamed, /#1 Fix the lexer/);
 		assert.doesNotMatch(renamed, /Fix the parser/);
 
+		children.created[0].spec.report(workerResult("done"));
+		children.created[0].result.resolve("Fixed.");
+		await settle();
 		await todo.run("clear");
 		assert.doesNotMatch(
 			openChildren(extension, { rows: 40 }).lines(200).join("\n"),
@@ -8019,7 +8023,7 @@ test("continue_child keeps the continued child's task and sets it in progress, a
 	});
 });
 
-test("rewriting or clearing the Todo while the child works drops the link, and the result says the task no longer exists", async () => {
+test("rewriting or clearing the Todo while its background children work is refused, the box still names them, and each result applies its final Task state", async () => {
 	await withWorkspace(async ({ worktree, agentDir }) => {
 		const children = fakeChildren();
 		const extension = await loadSpawnTool({
@@ -8031,28 +8035,23 @@ test("rewriting or clearing the Todo while the child works drops the link, and t
 			tasks: [{ text: "Fix the parser" }, { text: "Ship it" }],
 		});
 		extension.busy(true);
-		const rewritten = await spawnOnTask(extension, worktree, 1);
-		const cleared = await spawnOnTask(extension, worktree, 2);
+		const fixing = await spawnOnTask(extension, worktree, 1);
+		const shipping = await spawnOnTask(extension, worktree, 2);
 		await settle();
+		const box = () => boxOf(extension).render(100).map(plain).join("\n");
+		const before = [await todo.list(), box()];
+		assert.match(before[1], new RegExp(`worker ${shipping.slice(0, 4)}`));
 		await todo.run("write", { tasks: [{ text: "New plan" }] });
-		children.created[0].spec.report(workerResult("done"));
-		children.created[0].result.resolve("Fixed.");
-		await settle();
-		assert.match(
-			text(await use(extension, "child_result", { id: rewritten })),
-			/Task #1 no longer exists, so no Task state was applied\./,
-		);
-		assert.equal(await todo.list(), "[pending] #3: New plan");
-
 		await todo.run("clear");
-		children.created[1].spec.report(workerResult("done"));
-		children.created[1].result.resolve("Shipped.");
-		await settle();
-		assert.match(
-			text(await use(extension, "child_result", { id: cleared })),
-			/Task #2 no longer exists/,
-		);
-		assert.match(await todo.list(), /No session tasks/);
+		assert.deepEqual([await todo.list(), box()], before);
+		for (const [index, id] of [fixing, shipping].entries()) {
+			children.created[index].spec.report(workerResult("done"));
+			children.created[index].result.resolve("Done.");
+			await settle();
+			const result = text(await use(extension, "child_result", { id }));
+			assert.match(result, new RegExp(`Task #${index + 1} is now done`));
+		}
+		assert.match(await todo.list(), /\[done\] #1: .*\n\[done\] #2: /);
 	});
 });
 

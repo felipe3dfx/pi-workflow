@@ -37,7 +37,7 @@ When the parent launches a child, it may name the Todo task the child executes. 
 19. As the parent, I want only the latest child's consumed result to decide the task's Task state, so that an earlier attempt does not override a later one.
 20. As the parent, I want each child launched from one `codemode` Group to name its own task, so that a fan-out maps to several tasks.
 21. As the parent, I want a child to execute at most one task, so that one Verdict never stands for several tasks.
-22. As the parent, I want rewriting or clearing the Todo while a child works to drop the link, so that I stay the owner of my list.
+22. As the parent, I want rewriting or clearing the Todo while a child works to drop the link, so that I stay the owner of my list. Amended by #470 for background children: a `write` or `clear` that would remove a task whose latest linked child is a background Working child or has a Pending result is refused with the list unchanged, so that the child's result always sets its task's Task state ([Todo continuity](todo-continuity.md#refusal-on-linked-tasks-scope-3-h-a-s9-f1)).
 23. As the parent, I want the consumed result to tell me when its task no longer exists, so that I know no Task state was applied.
 24. As the parent, I want the Task state still applied when the Todo becomes unseated while the child works, so that accepted work finishes as Seating promises.
 25. As the parent, I want to set any Task state on any task with the `todo` tool, so that tasks without a child can also be in progress or blocked.
@@ -76,7 +76,7 @@ Every decision below was resolved by the developer in the #207 grilling session.
   - Run state `cancelled`: `pending`.
 - The consumed result states the Task state it applied, or that its task no longer exists.
 - The parent may change any Task state at any time; the latest change wins, whether from the parent or from a consumed result.
-- When the linked task id no longer exists at consumption, because the parent rewrote or cleared the Todo, nothing is applied.
+- When the linked task id no longer exists at consumption, because the parent rewrote or cleared the Todo, nothing is applied. Since #470 this applies to a foreground child, to a `session_tree` branch change, and to a task removed before its background launch was registered; a background latest linked child that is working or has a Pending result refuses the rewrite or clear.
 - Seating: the Todo becoming unseated after launch does not stop the Task state change; only its screen place is withdrawn.
 
 ### Persistence
@@ -106,7 +106,8 @@ Every decision below was resolved by the developer in the #207 grilling session.
 ## Out of scope
 
 - One child executing several tasks.
-- Blocking the parent from changing a linked task's Task state, or from rewriting or clearing the Todo while children work.
+- Blocking the parent from changing a linked task's Task state.
+- Blocking the parent from rewriting or clearing the Todo while foreground children work, across a `session_tree` branch change, or before a background launch is registered. Amended by #470: a background latest linked child that is working or has a Pending result blocks it.
 - Showing Task state in the Fleet view.
 - Marking a task from a child's completion before the parent consumes its result.
 - Task dependencies, task ordering, or Jev choosing a task.

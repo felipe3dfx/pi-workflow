@@ -209,19 +209,24 @@ export default function piWorkflowExtension(
 	const delegationMode = createDelegationMode(agentDirectory);
 	const advisor = createAdvisor(agentDirectory);
 	const { requestAboveInputRender } = registerShell(pi);
-	const todo = registerSessionTodo(pi, requestAboveInputRender, () => {
-		const executors = new Map<number, TaskExecutor>();
-		for (const child of childSessions.list()) {
-			if (
-				child.todo !== undefined &&
-				isWorking(child.state) &&
-				childSessions.latestLinked(child.todo) === child.id
-			) {
-				executors.set(child.todo, { role: child.role, id: child.id });
+	const todo = registerSessionTodo(
+		pi,
+		requestAboveInputRender,
+		() => {
+			const executors = new Map<number, TaskExecutor>();
+			for (const child of childSessions.list()) {
+				if (
+					child.todo !== undefined &&
+					isWorking(child.state) &&
+					childSessions.latestLinked(child.todo) === child.id
+				) {
+					executors.set(child.todo, { role: child.role, id: child.id });
+				}
 			}
-		}
-		return executors;
-	});
+			return executors;
+		},
+		{ unsettledLink: (task) => childSessions.unsettledLink(task) },
+	);
 	const audit = createChildAudit({
 		root: join(agentDirectory, "pi-workflow-audit"),
 		parent: () => {
