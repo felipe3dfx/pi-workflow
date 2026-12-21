@@ -57,7 +57,6 @@ test("add appends a pending task and reports it", async () => {
 	const result = await execute(tools, "add", {
 		text: "Review the doctor output",
 	});
-	assert.match(result.content[0].text, /Added #1: Review the doctor output/);
 	assert.equal(
 		result.content[0].text,
 		"Added #1: Review the doctor output\n[pending] #1: Review the doctor output",
@@ -141,7 +140,6 @@ test("list reports the current tasks without mutating them", async () => {
 	);
 	await execute(tools, "add", { text: "alpha" });
 	const result = await execute(tools, "list", {});
-	assert.match(result.content[0].text, /alpha/);
 	assert.equal(result.content[0].text, "[pending] #1: alpha");
 });
 
@@ -154,7 +152,6 @@ test("update changes an existing task's Task state", async () => {
 	);
 	await execute(tools, "add", { text: "alpha" });
 	const result = await execute(tools, "update", { id: 1, state: "done" });
-	assert.match(result.content[0].text, /Updated #1/);
 	assert.equal(result.content[0].text, "Updated #1\n[done] #1: alpha");
 });
 
