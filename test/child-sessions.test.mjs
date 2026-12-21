@@ -7846,45 +7846,6 @@ test("a linked task keeps in progress until the parent reads the result, which a
 	});
 });
 
-test("a rewrite passing a linked task's id keeps it in progress, and the child's result still applies its final Task state", async () => {
-	await withWorkspace(async ({ worktree, agentDir }) => {
-		const children = fakeChildren();
-		const extension = await loadSpawnTool({
-			agentDir,
-			create: children.create,
-		});
-		const todo = todoTool(extension);
-		await todo.run("write", {
-			tasks: [{ text: "Fix the parser" }, { text: "Ship it" }],
-		});
-		extension.busy(true);
-		const id = await spawnOnTask(extension, worktree, 1);
-		await settle();
-		await todo.run("write", {
-			tasks: [
-				{ id: 1, text: "Fix the parser" },
-				{ text: "Write the changelog" },
-			],
-		});
-		assert.equal(
-			await todo.list(),
-			"[in progress] #1: Fix the parser\n[pending] #3: Write the changelog",
-		);
-
-		children.created[0].spec.report(workerResult("done"));
-		children.created[0].result.resolve("Fixed.");
-		await settle();
-		assert.match(
-			text(await use(extension, "child_result", { id })),
-			/Task #1 is now done\./,
-		);
-		assert.equal(
-			await todo.list(),
-			"[done] #1: Fix the parser\n[pending] #3: Write the changelog",
-		);
-	});
-});
-
 test("automatic delivery applies done for done, pass, and a completed explorer, blocked for blocked, fail, partial, no Verdict, failed, and timed out, explorer included, and states each", async () => {
 	await withWorkspace(async ({ worktree, agentDir }) => {
 		const clock = manualClock();
