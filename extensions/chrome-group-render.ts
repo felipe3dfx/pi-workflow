@@ -97,6 +97,7 @@ type Shared = {
 	expandedGroups: WeakMap<object, Set<number>>;
 	startedTools?: WeakMap<object, number>;
 	startSequence?: number;
+	changedTools?: WeakSet<object>;
 	groupToggles?: number;
 };
 
@@ -112,6 +113,7 @@ slots[SHARED].toggles ??= new WeakSet();
 if (!(slots[SHARED].expandedGroups instanceof WeakMap))
 	slots[SHARED].expandedGroups = new WeakMap();
 slots[SHARED].startedTools ??= new WeakMap();
+slots[SHARED].changedTools ??= new WeakSet();
 export const shared = slots[SHARED];
 const { thoughts, cards, toggles, expandedGroups } = shared;
 
@@ -167,7 +169,14 @@ export function markToolStarted(component: object) {
 	if (!shared.startedTools?.has(component)) {
 		shared.startSequence = (shared.startSequence ?? 0) + 1;
 		shared.startedTools?.set(component, shared.startSequence);
+		shared.changedTools?.add(component);
 	}
+}
+
+// A tool can open, close or finish without changing its lines, and grouping
+// reads that state.
+export function markToolChanged(tool: object) {
+	shared.changedTools?.add(tool);
 }
 
 export function markCard(
@@ -177,7 +186,7 @@ export function markCard(
 	cards.set(card, state);
 }
 
-export type Target = { component: Component; height: number };
+type Target = { component: Component; height: number };
 
 export type ChildLines = {
 	width: number;
@@ -306,6 +315,14 @@ function segments(child: Component, lines: readonly string[]): Seg[] {
 	return [
 		{ ...base, from: 0, to: lines.length, role: "block", clickable: toggle },
 	];
+}
+
+// A breaker is never hidden or a run member, so a window may close after it.
+// A compact breaker is a whole tool or card child, so the gaps after it fall in
+// the next window, which starts from its compact state.
+export function enterAfter(child: Component, lines: readonly string[]) {
+	const last = segments(child, lines).findLast((seg) => seg.role !== "gap");
+	return last && step(last) === "break" ? compact(last) : undefined;
 }
 
 function step(seg: Seg) {
@@ -437,6 +454,8 @@ export function renderChat(
 	parts: readonly (readonly string[])[],
 	width: number,
 	indent: Indent,
+	hint: boolean,
+	enter: boolean,
 ) {
 	const rendered = new Map<Component, readonly string[]>();
 	const segs: Seg[] = [];
@@ -457,7 +476,7 @@ export function renderChat(
 	const hidden = new Set<Seg>();
 	const members = new Set<Seg>();
 	const headers = new Map<Seg, Component>();
-	let spinning = false;
+	const spinning = new Set<Seg>();
 	for (const span of spans(items)) {
 		const first = items[span.start];
 		headers.set(
@@ -469,14 +488,15 @@ export function renderChat(
 				indent,
 			),
 		);
-		if (span.members.some((k) => items[k].running)) spinning = true;
+		if (span.members.some((k) => items[k].running)) spinning.add(first);
 		if (!expandedGroups.get(first.child)?.has(ordinals.get(first) ?? 0))
 			for (const k of span.claimed) hidden.add(items[k]);
 		else for (const k of span.members) members.add(items[k]);
 	}
-	const latestThought = items.findLast(
+	const candidate = items.findLast(
 		(seg) => seg.role === "thought" && !seg.open && !hidden.has(seg),
 	);
+	const latestThought = hint ? candidate : undefined;
 	for (const seg of items) {
 		if (!seg.thoughtRegion) continue;
 		const thought = thoughts.get(seg.thoughtRegion);
@@ -490,7 +510,7 @@ export function renderChat(
 	const before: (boolean | undefined)[] = [];
 	const after: (boolean | undefined)[] = [];
 	const drops: boolean[] = [];
-	let state: boolean | undefined;
+	let state: boolean | undefined = enter;
 	segs.forEach((seg, k) => {
 		before[k] = state;
 		if (seg.role === "gap") return;
@@ -519,6 +539,12 @@ export function renderChat(
 			kind,
 		});
 	const bodies = new Set<number>();
+	const running: {
+		row: number;
+		prefix: string;
+		suffix: string;
+		label: Component;
+	}[] = [];
 	let carry = "";
 	let last: { child: Component; next: number } | undefined;
 	const emit = (seg: Seg) => {
@@ -590,6 +616,8 @@ export function renderChat(
 		const label = headers.get(seg);
 		if (label) {
 			head(seg, "group");
+			if (spinning.has(seg))
+				running.push({ row: lines.length, prefix: carry, suffix: "", label });
 			lines.push(carry + label.render(width)[0]);
 			carry = "";
 			mouse.push({ component: label, height: 1 });
@@ -597,6 +625,17 @@ export function renderChat(
 		}
 		if (!hidden.has(seg)) emit(seg);
 	});
-	if (carry && lines.length > 0) lines[lines.length - 1] += carry;
-	return { lines, mouse, heads, bodies, spinning };
+	if (carry && lines.length > 0) {
+		lines[lines.length - 1] += carry;
+		const tail = running.at(-1);
+		if (tail?.row === lines.length - 1) tail.suffix = carry;
+	}
+	return {
+		lines,
+		mouse,
+		heads,
+		bodies,
+		running,
+		hintable: candidate !== undefined,
+	};
 }
