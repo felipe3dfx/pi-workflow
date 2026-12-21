@@ -3,17 +3,10 @@ import assert from "node:assert/strict";
 
 import { validateToolArguments } from "@earendil-works/pi-ai";
 
-import { capabilities } from "../extensions/configure.ts";
-import { replaceSelection } from "../extensions/shell.ts";
 import { registerSessionTodo } from "../extensions/todo-extension.ts";
+import { seat } from "./support/workflow-parent.mjs";
 
-replaceSelection({
-	schemaVersion: 1,
-	capabilities: Object.fromEntries(
-		capabilities.map((capability) => [capability, capability === "todo"]),
-	),
-	expectations: {},
-});
+seat(["todo"]);
 
 function todoSession() {
 	let tool;
@@ -39,7 +32,7 @@ test("the todo guidelines are three bullets: keep a list for multi-step work, re
 	assert.match(use, /single small edits and state checks need no list/);
 	assert.match(maintain, /write/);
 	assert.match(maintain, /id of every existing task/);
-	assert.match(maintain, /update/);
+	assert.match(maintain, /\bupdate to move one task\b/);
 	assert.match(maintain, /in progress/);
 	assert.match(maintain, /done only \w+ verified/);
 	assert.match(maintain, /before ending the turn/);
