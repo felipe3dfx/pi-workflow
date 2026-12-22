@@ -315,3 +315,35 @@ test("a done child that left the parent's Steer unread still waits for its sibli
 	);
 	assert.equal(await list(), "[done] #1: Fix the parser");
 });
+
+test("continuing a linked child whose pending result has an unread parent Steer reports both the Steer and the Task state", async (t) => {
+	const dir = withAgentDirectory(t);
+	seat();
+	const worktree = await gitRepository(dir);
+	const children = fakeChildren();
+	const parent = await parentSession(dir, { create: children.create });
+	const { use, text } = host(parent, worktree);
+	await use("todo", { action: "write", tasks: [{ text: "Fix the parser" }] });
+	const { id } = (
+		await use("spawn_child", {
+			role: "worker",
+			task: "Fix the parser",
+			todo: 1,
+			surfaces: ["parser"],
+		})
+	).details;
+	await eventually(() => children.created[0]?.tasks.length === 1);
+	await use("steer_child", { id, message: "Use tabs." });
+	end(children.created[0]);
+	await ended(text, id);
+
+	const continued = await text("continue_child", { id, task: "Add a test." });
+
+	assert.ok(
+		continued.endsWith(
+			`\nChild ${id} ended without receiving these Steers, so they were not applied:\n- Use tabs.\n\nTask #1 is now in progress.`,
+		),
+		continued,
+	);
+	await parent.fire("session_shutdown", { reason: "quit" });
+});
