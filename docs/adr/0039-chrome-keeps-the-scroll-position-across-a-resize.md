@@ -24,6 +24,8 @@ Pi still finds the place, moves the view, clamps it and decides whether to follo
 
 After a one-way resize the block at the top stays at the top, and returning to the earlier width restores the same line. Inside one long message the first resize can still land some rows away, because Pi counts characters and a message's stamp, list markers and cut code lines differ between densities.
 
+Accepted risk ([#482](https://github.com/felipe3dfx/pi-workflow/issues/482)): when Pi rebuilds the whole transcript between two resizes, on a reload or a compaction for example, every component is new and the place is lost. Returning to the earlier width then lands 1 or 2 rows off in most cases, and up to 15 in a few. Recognising a message by anything other than its component risks landing on another text. No content is lost, and scrolling again recovers the place.
+
 When content above the view changes height between two resizes, the next resize returns to the text that was being read, not to the row index.
 
 The transcript depends on two more Pi internals, the method that renders a container's child lines and the scroll view's saved place, which every Pi upgrade re-verifies. The scroll view change applies to every Pi scroll view, not only the transcript.

@@ -9,11 +9,13 @@ import { Container, SettingsList, Text } from "@earendil-works/pi-tui";
 import { createChatViewport } from "../node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/chat-viewport.js";
 
 import { patchMenus, restoreMenus } from "../extensions/chrome-menus.ts";
+import { advisorCard, done } from "./support/advisor-card.mjs";
 import {
 	at1155,
 	chat,
 	click,
 	plain,
+	result,
 	said,
 	thought,
 } from "./support/chrome-groups.mjs";
@@ -178,17 +180,21 @@ async function heldAtTheEnd(t) {
 	const wide = await screen.frame();
 	const end = scroll.contentHeight - scroll.viewportHeight;
 	assert.deepEqual([scroll.scrollTop, scroll.isFollowingEnd], [end, false]);
-	const run = wide.findLastIndex((row) => row.includes("+ 1 command"));
-	screen.click(6, run);
-	assert.match((await screen.frame())[run], /− 1 command/);
-	assert.equal(scroll.contentHeight - scroll.viewportHeight, end + 1);
-	screen.click(6, run);
-	assert.match((await screen.frame())[run], /\+ 1 command/);
-	return { session, screen, scroll, top, line };
+	return { session, screen, scroll, top, line, wide };
 }
 
+const lastRun = (lines) =>
+	lines.findLastIndex((row) => row.includes("+ 1 command"));
+
 test("in Pi's fullscreen, opening and closing a work run while a resize holds the view at the end does not follow the end, and the way back restores the line", async (t) => {
-	const { screen, scroll, top, line } = await heldAtTheEnd(t);
+	const { screen, scroll, top, line, wide } = await heldAtTheEnd(t);
+	const height = scroll.contentHeight;
+	const run = lastRun(wide);
+	screen.click(6, run);
+	assert.match((await screen.frame())[run], /− 1 command/);
+	assert.equal(scroll.contentHeight, height + 1);
+	screen.click(6, run);
+	assert.match((await screen.frame())[run], /\+ 1 command/);
 	assert.equal(scroll.isFollowingEnd, false);
 	screen.terminal.columns = 50;
 	assert.equal((await screen.frame())[0], line);
@@ -203,6 +209,89 @@ test("in Pi's fullscreen, scrolling down while a resize holds the view at the en
 	rowOf(await screen.frame(), "Streamed.");
 	assert.equal(scroll.isFollowingEnd, true);
 });
+
+test("in Pi's fullscreen, with no resize, a work run that closes below a manual scroll and brings the end into view follows it again", async (t) => {
+	const { session, screen, scroll } = await longTranscript(t, 100);
+	const run = lastRun(await screen.frame());
+	screen.click(6, run);
+	await screen.frame();
+	scroll.scrollBy(-1);
+	assert.match((await screen.frame())[run], /− 1 command/);
+	assert.equal(scroll.isFollowingEnd, false);
+	screen.click(6, run);
+	assert.match((await screen.frame())[run], /\+ 1 command/);
+	session.say([said("Streamed.")], "stop");
+	rowOf(await screen.frame(), "Streamed.");
+	assert.equal(scroll.isFollowingEnd, true);
+});
+
+for (const [place, scrolled] of [
+	["mid-transcript", 60],
+	["at the end", 5],
+])
+	test(`in Pi's fullscreen, a chat replaced while a resize holds the view ${place} follows the end again`, async (t) => {
+		const { session, screen, scroll } = await longTranscript(t, 50);
+		scroll.scrollBy(-scrolled);
+		await screen.frame();
+		screen.terminal.columns = 100;
+		await screen.frame();
+		const end = scroll.contentHeight - scroll.viewportHeight;
+		assert.equal(scroll.scrollTop === end, place === "at the end");
+		assert.equal(scroll.isFollowingEnd, false);
+		session.mode.chatContainer.clear();
+		session.say([said("Fresh chat.")], "stop");
+		await screen.frame();
+		for (let i = 0; i < 30; i++) {
+			session.say([said(`Reply${i}.`)], "stop");
+			await screen.frame();
+		}
+		rowOf(await screen.frame(), "Reply29.");
+		assert.equal(scroll.isFollowingEnd, true);
+	});
+
+const findings = Array.from({ length: 40 }, (_, i) => `Finding ${i}.`).join(
+	"\n\n",
+);
+
+for (const [kind, head, add] of [
+	[
+		"result card",
+		"◆ Subagent",
+		(_t, session) =>
+			session.card("pi-workflow-child-result", {
+				...result("1111", "completed", findings),
+				model: "openai/gpt-6-luna-long-context-preview",
+			}),
+	],
+	[
+		"advisor row",
+		"◆ Advisor",
+		async (t, session) => {
+			const advisor = await advisorCard(t);
+			const verdict =
+				"Verdict: proceed — Ready once the parser keeps the locale in its cache key.";
+			session.mode.chatContainer.addChild(
+				advisor(done(`${verdict}\n\n${findings}`)),
+			);
+		},
+	],
+])
+	test(`in Pi's fullscreen the body row at the top of an opened ${kind} stays there when the resize to 100 columns shows more of its head`, async (t) => {
+		const session = chat(t);
+		const screen = fullscreen(t, 50, session);
+		await add(t, session);
+		screen.click(6, rowOf(await screen.frame(), head));
+		await screen.frame();
+		const narrow = screen.document();
+		const cut = narrow[rowOf(narrow, head)];
+		assert.match(cut, /…/);
+		screen.scroll.scrollTo(rowOf(narrow, "Finding 10."));
+		assert.match((await screen.frame())[0], /Finding 10\./);
+		screen.terminal.columns = 100;
+		assert.match((await screen.frame())[0], /Finding 10\./);
+		const wide = screen.document();
+		assert.doesNotMatch(wide[rowOf(wide, head)], /…/);
+	});
 
 for (const [from, to] of [
 	[100, 50],

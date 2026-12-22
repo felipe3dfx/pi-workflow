@@ -124,7 +124,7 @@ Each surface's behaviour is NS-17 to NS-34 as stated in the brief's Scenarios an
 
 ### Resize (NS-02)
 
-Density is decided on every render from the live terminal column count. Crossing 60 columns switches density on the next render. Expanded or collapsed blocks, the selection, the scroll position and the focus survive in both directions. For the scroll position, the block at the top of the view stays there, and returning to the earlier width restores the same line even when the transcript changed in between ([ADR 0039](../adr/0039-chrome-keeps-the-scroll-position-across-a-resize.md)). By NS-09, an open overlay keeps its opening width until reopened.
+Density is decided on every render from the live terminal column count. Crossing 60 columns switches density on the next render. Expanded or collapsed blocks, the selection, the scroll position and the focus survive in both directions. For the scroll position, the block at the top of the view stays there, and returning to the earlier width restores the same line even when the transcript changed in between, unless Pi rebuilt the whole transcript ([ADR 0039](../adr/0039-chrome-keeps-the-scroll-position-across-a-resize.md), accepted risk). By NS-09, an open overlay keeps its opening width until reopened.
 
 ### Errors
 

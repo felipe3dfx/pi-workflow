@@ -15,6 +15,7 @@ export type ChildLines = {
 	readonly entries: readonly Entry[];
 	joinLines(): readonly string[];
 	anchorAt(row: number): Anchor | undefined;
+	rowOf(anchor: Anchor): number | undefined;
 };
 export type Anchor = { path: readonly number[]; component: Component };
 type ChildLinesClass = new (
@@ -142,7 +143,8 @@ function pathTo(
 }
 
 export function moveAnchor(layout: ChildLines, anchor: Anchor | undefined) {
-	const path = anchor && pathTo(layout, anchor.component);
+	if (!anchor || layout.rowOf(anchor) !== undefined) return anchor;
+	const path = pathTo(layout, anchor.component);
 	return path && { ...anchor, path };
 }
 

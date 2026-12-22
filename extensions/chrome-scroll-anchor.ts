@@ -17,35 +17,33 @@ type ScrollState = {
 	followSuppressedAtEnd: boolean;
 };
 
-function anchorIn(content: ChildLines, scroll: ScrollState) {
-	const { contentLines, resizeAnchor, currentScrollTop } = scroll;
-	return (
-		moveAnchor(content, resizeAnchor) ??
-		moveAnchor(content, contentLines?.anchorAt(currentScrollTop))
-	);
+function liveAnchor(scroll: ScrollState) {
+	const { contentLines, resizeAnchor, currentScrollTop, followingEnd } = scroll;
+	const content = childLinesOf(scroll.child);
+	if (!content || followingEnd) return undefined;
+	try {
+		const held = moveAnchor(content, resizeAnchor);
+		if (held || !contentLines || content.width === contentLines.width)
+			return held;
+		return moveAnchor(content, contentLines.anchorAt(currentScrollTop));
+	} catch {
+		// Without these internals Pi's own anchor stands.
+		return resizeAnchor;
+	}
 }
 
 // Pi looks for the top row's block only at its old path, and forgets the anchor
 // when the content changes at the same width. A manual scroll clears the anchor
 // or starts following the end before the next layout, so none is held through
-// one, and only that scroll may start following while one is held.
+// one, and only that scroll may start following while the anchor's block lasts.
 export function wrapUpdateLayout(original: PatchMethod) {
 	const layOut = original as (this: ScrollState, ...args: unknown[]) => void;
 	return function (this: ScrollState, ...args: unknown[]) {
-		const held = this.resizeAnchor;
-		const previous = this.contentLines;
-		const content = childLinesOf(this.child);
-		const resized = previous !== undefined && content?.width !== previous.width;
-		if (resized && content && !this.followingEnd) {
-			try {
-				this.resizeAnchor = anchorIn(content, this);
-			} catch {
-				// Without these internals Pi's own anchor stands.
-			}
-		}
-		if (this.resizeAnchor && !this.followingEnd)
-			this.followSuppressedAtEnd = true;
+		const live = liveAnchor(this);
+		if (live || this.resizeAnchor)
+			this.followSuppressedAtEnd = live !== undefined;
+		this.resizeAnchor = live;
 		layOut.apply(this, args);
-		if (!resized && !this.followingEnd) this.resizeAnchor ??= held;
+		if (live) this.resizeAnchor = live;
 	} as PatchMethod;
 }

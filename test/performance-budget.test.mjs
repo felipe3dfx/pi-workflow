@@ -425,8 +425,12 @@ test("a streamed delta under a scroll position kept from a resize searches no ot
 	terminal.columns = 100;
 	await frame();
 	let searched = 0;
+	let top = scroll.scrollTop;
 	for (const { childLines } of container.childLines.entries) {
-		const { children } = childLines;
+		const { children, height } = childLines;
+		const holdsPlace = top >= 0 && top < height;
+		top -= height;
+		if (holdsPlace) continue;
 		Object.defineProperty(childLines, "children", {
 			get() {
 				searched++;
