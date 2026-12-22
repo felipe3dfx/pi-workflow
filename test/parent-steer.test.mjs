@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { capabilities } from "../extensions/configure.ts";
 import { withAgentDirectory } from "./support/agent-directory.mjs";
 import { eventually } from "./support/eventually.mjs";
-import { fakeChildren } from "./support/fake-children.mjs";
+import { fakeChildren, recordingCore } from "./support/fake-children.mjs";
 import { manualClock } from "./support/manual-clock.mjs";
 import { assertSentence } from "./support/sentence.mjs";
 import {
@@ -198,6 +198,20 @@ test("a Steer whose request fails while its child still runs is reported as not 
 		message: "The Steer was not delivered. The child Pi process refused it.",
 	});
 	await reaches(id, "running");
+});
+
+test("an operator's Steer whose request fails after its child completed is refused with the request's own cause", async () => {
+	const request = Promise.withResolvers();
+	const { core, launch } = recordingCore({ steer: () => request.promise });
+	const { id, child } = await launch();
+	const steered = core.steer(id, "Use tabs.", "operator");
+	steered.catch(() => {});
+
+	child.result.resolve("Done.");
+	await eventually(() => core.get(id).state === "completed");
+	request.reject(new Error("The child Pi process exited."));
+
+	await assert.rejects(steered, { message: "The child Pi process exited." });
 });
 
 test("a Steer accepted after its child stopped to ask is queued, because the child still works", async (t) => {

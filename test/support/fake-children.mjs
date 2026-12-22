@@ -72,9 +72,10 @@ export function fakeChildren({ run, steer, dispose, onCreate } = {}) {
 export function recordingCore({
 	failures = 0,
 	idle = false,
+	steer,
 	schedule = () => () => {},
 } = {}) {
-	const children = fakeChildren();
+	const children = fakeChildren({ steer });
 	const sent = [];
 	const reports = [];
 	const core = createChildSessions({
