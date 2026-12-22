@@ -7455,6 +7455,7 @@ test("a Steer beginning with / is refused, and a child that turns waiting or end
 				`Child ${id} is waiting; only a running child can be steered.`,
 			),
 		);
+		assert.equal(shows(view, "Answer its question"), false);
 
 		view.press("\r", ..."src/a.ts", "\r");
 		assert.equal(await asked, "src/a.ts");
@@ -7469,6 +7470,7 @@ test("a Steer beginning with / is refused, and a child that turns waiting or end
 				`Child ${id} is completed; only a running child can be steered.`,
 			),
 		);
+		assert.equal(shows(view, "Continue it with"), false);
 		assert.deepEqual(child.steered, []);
 	});
 });

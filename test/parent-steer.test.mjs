@@ -163,6 +163,11 @@ for (const accepted of [true, false]) {
 			"Launch a new child.",
 		],
 		["timed out", ({ clock }) => clock.fire(minutes(4)), "Launch a new child."],
+		[
+			"cancelled",
+			({ id, use }) => use("cancel_child", { id }),
+			"Launch a new child.",
+		],
 	]) {
 		test(`a Steer in flight when its child ends ${state} is reported as not delivered when the request then ${accepted ? "succeeds" : "fails"}`, async (t) => {
 			const request = Promise.withResolvers();

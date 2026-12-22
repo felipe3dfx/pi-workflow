@@ -38,6 +38,7 @@ export async function steerChild(
 	if (text.trim().startsWith("/")) {
 		throw new Error("A Steer cannot begin with /.");
 	}
+	if (by === "operator") return handle.steer(text);
 	const failure = await handle.steer(text).then(() => undefined, errorMessage);
 	const reason =
 		record.endedAt === undefined ? failure : notRunning(record, by);
