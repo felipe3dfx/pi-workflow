@@ -225,6 +225,22 @@ test("in Pi's fullscreen, with no resize, a work run that closes below a manual 
 	assert.equal(scroll.isFollowingEnd, true);
 });
 
+test("in Pi's fullscreen, with no resize, a jump to the end that asks not to follow it stays put when a new message arrives", async (t) => {
+	const { session, screen, scroll } = await longTranscript(t, 100);
+	const end = scroll.scrollTop;
+	scroll.scrollTo(end, { disableFollow: true });
+	await screen.frame();
+	session.say([said("Streamed.")], "stop");
+	for (const frame of ["streamed", "next"]) {
+		await screen.frame();
+		assert.deepEqual(
+			[scroll.scrollTop, scroll.isFollowingEnd],
+			[end, false],
+			frame,
+		);
+	}
+});
+
 for (const [place, scrolled] of [
 	["mid-transcript", 60],
 	["at the end", 5],
