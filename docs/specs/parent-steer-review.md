@@ -4,7 +4,7 @@ Estado: especificación redactada, no implementada. Paquete `parent-steer/defini
 
 ## Fundamento
 
-Las decisiones, escenarios y exclusiones están en el [brief](../features/parent-steer.md) y la [especificación](parent-steer.md). Los hallazgos y sus disposiciones constan en el [informe funcional](../features/parent-steer-review.md). El desarrollador, dueño del repositorio, resolvió cada decisión el 2026-12-21. La especificación no agrega decisiones funcionales y etiqueta cada decisión estructural como obligatoria o recomendación.
+Las decisiones, escenarios y exclusiones están en el [brief](../features/parent-steer.md) y la [especificación](parent-steer.md). Los hallazgos y sus disposiciones constan en el [informe funcional](../features/parent-steer-review.md). El desarrollador, dueño del repositorio, resolvió cada decisión el 2026-12-21. La especificación agrega una decisión funcional a las del brief, la excepción de Fleet view en «Invariants» (desarrollador, 2026-12-21, #481), y etiqueta cada decisión estructural como obligatoria o recomendación.
 
 La advertencia aceptada es D9: un hijo completado que no leyó un Steer del padre se entrega y se consume como cualquier otro. No hay preguntas de producto pendientes. No hay prototipo ni se requiere.
 
