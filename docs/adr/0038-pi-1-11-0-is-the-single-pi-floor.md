@@ -3,6 +3,7 @@
 ## Status
 
 Acceptance: approval and merge of the introducing PR.
+Superseded in part by [ADR 0039](0039-chrome-keeps-the-scroll-position-across-a-resize.md): the scroll position across a resize, its NS-02 exception and its accepted risk.
 
 ## Decision
 

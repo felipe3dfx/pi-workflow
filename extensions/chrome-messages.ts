@@ -18,6 +18,7 @@ import {
 	type MarkdownTheme,
 	type TuiMouseEvent,
 	MouseRegion,
+	ScrollView,
 	Spacer,
 	sliceByColumn,
 	Text,
@@ -58,6 +59,7 @@ import {
 	type PatchMethod,
 	type PatchTarget,
 } from "./chrome-patch.ts";
+import { wrapUpdateLayout } from "./chrome-scroll-anchor.ts";
 import { terminalSafeLine } from "./terminal-safe-text.ts";
 import {
 	formatDuration,
@@ -794,6 +796,12 @@ const targets: PatchTarget[] = [
 		proto: Markdown.prototype,
 		name: "renderList",
 		create: wrapRenderList,
+		replaces: false,
+	},
+	{
+		proto: ScrollView.prototype,
+		name: "updateLayout",
+		create: wrapUpdateLayout,
 		replaces: false,
 	},
 	...[ToolExecutionComponent, BashExecutionComponent].flatMap((row) => [

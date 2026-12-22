@@ -203,7 +203,8 @@ function runLinePaints(t, container, frame) {
 }
 
 function rebuiltParts(container, frame) {
-	const parts = () => container.childLines.entries.map(({ lines }) => lines);
+	const parts = () =>
+		container.childLines.entries.map(({ childLines }) => childLines);
 	const before = new Set(parts());
 	frame();
 	return parts().filter((part) => !before.has(part)).length;
@@ -347,6 +348,25 @@ test("a tool that streams in with tool output expanded, its start and its output
 	assert.deepEqual(newTool(t, 400), small);
 });
 
+function fullscreen(
+	t,
+	columns,
+	document,
+	{ editor = new Container(), footer = new Container() } = {},
+) {
+	const screen = piScreen(t, columns, { rows: 24 });
+	const viewport = createChatViewport({
+		document,
+		pendingMessages: new Container(),
+		status: new Container(),
+		editor,
+		footer,
+		scrollbar: "never",
+	});
+	screen.tui.setLayoutRoot(viewport.root);
+	return { ...screen, scroll: viewport.transcript };
+}
+
 function settingsFrame(t, columns, size) {
 	const { container } = transcript(t, size);
 	const list = new SettingsList(
@@ -367,16 +387,7 @@ function settingsFrame(t, columns, size) {
 	const editor = new Container();
 	editor.addChild(panel);
 	const footer = new Container();
-	piScreen(t, columns, { rows: 24 }).tui.setLayoutRoot(
-		createChatViewport({
-			document: container,
-			pendingMessages: new Container(),
-			status: new Container(),
-			editor,
-			footer,
-			scrollbar: "never",
-		}).root,
-	);
+	fullscreen(t, columns, container, { editor, footer });
 	const counted = {
 		list: t.mock.method(list, "render"),
 		transcript: t.mock.method(container, "render"),
@@ -404,3 +415,41 @@ for (const [columns, footer] of [
 		assert.ok(paints > 0, "the panel painted nothing");
 		assert.deepEqual(settingsFrame(t, columns, 400), { paints, ...renders });
 	});
+
+test("a streamed delta under a scroll position kept from a resize searches no other part of the transcript for it", async (t) => {
+	const { container, last } = transcript(t, 12);
+	const { terminal, frame, scroll } = fullscreen(t, 120, container);
+	await frame();
+	scroll.scrollTo(scroll.contentHeight - 60);
+	await frame();
+	terminal.columns = 100;
+	await frame();
+	let searched = 0;
+	let top = scroll.scrollTop;
+	for (const { childLines } of container.childLines.entries) {
+		const { children, height } = childLines;
+		const holdsPlace = top >= 0 && top < height;
+		top -= height;
+		if (holdsPlace) continue;
+		Object.defineProperty(childLines, "children", {
+			get() {
+				searched++;
+				return children;
+			},
+		});
+	}
+	last.updateContent(
+		{
+			role: "assistant",
+			content: [said(`${answer}\n\nStreaming token`)],
+			stopReason: "stop",
+			timestamp: at1155,
+		},
+		true,
+	);
+	const lines = container.childLines;
+	await frame();
+	assert.notEqual(container.childLines, lines, "the delta changed nothing");
+	assert.equal(scroll.isFollowingEnd, false);
+	assert.equal(searched, 0);
+});
