@@ -2,7 +2,7 @@
 
 ## Scope and environment
 
-- Ticket: #480, the parent steers a running child; branch `480`, based on `35ab232`. Code under test: `811e873`.
+- Ticket: #480, the parent steers a running child; branch `480`, based on `35ab232`. Code under test: `5d34097`.
 - Specification: [parent-steer](parent-steer.md), sections "`steer_child`", "Guidance", "Structural decisions" and "Documentation". Undelivered Steers belong to #481 and are not covered here.
 - Host: Linux, Node v26, installed Pi 1.11.0 on PATH, installed `pi-claude-bridge` 0.13.3, model `claude-bridge/claude-haiku-4-5` at thinking `low`. No macOS run was made.
 
@@ -22,7 +22,7 @@ PI_WORKFLOW_BRIDGE_LIVE=1 npm test -- test/parent-steer-pi.test.mjs
 Output of the Claude Bridge run:
 
 ```text
-Pi 1.11.0, pi-claude-bridge 0.13.3, claude-bridge/claude-haiku-4-5: completed; {"verdict":"done","files_changed":["answer.txt: wrote BRAVO"],"validation":["sleep 10 executed successfully","answer.txt created with content BRAVO"],"left_undone":[]}
+Pi 1.11.0, pi-claude-bridge 0.13.3, claude-bridge/claude-haiku-4-5: completed; {"verdict":"done","files_changed":["answer.txt: Wrote BRAVO"],"validation":["sleep 10 completed successfully","BRAVO written to answer.txt"],"left_undone":[]}
 ```
 
 ## Open gaps
