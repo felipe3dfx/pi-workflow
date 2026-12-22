@@ -9,7 +9,14 @@ import { Container, SettingsList, Text } from "@earendil-works/pi-tui";
 import { createChatViewport } from "../node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/chat-viewport.js";
 
 import { patchMenus, restoreMenus } from "../extensions/chrome-menus.ts";
-import { chat, plain, said, thought } from "./support/chrome-groups.mjs";
+import {
+	at1155,
+	chat,
+	click,
+	plain,
+	said,
+	thought,
+} from "./support/chrome-groups.mjs";
 import { piScreen } from "./support/pi-screen.mjs";
 
 const editor = () => new Text("EDITOR", 0, 0);
@@ -160,4 +167,126 @@ test("in Pi's fullscreen, crossing 60 columns that lands a manual scroll at the 
 		);
 	}
 	assert.ok(landed > 1, `${landed} positions reached the end`);
+});
+
+const paragraph = (i) =>
+	Array.from({ length: 60 }, (_, word) => `P${i}w${word}`).join(" ");
+
+async function longRun(t, columns) {
+	const session = chat(t);
+	const screen = fullscreen(t, columns, session);
+	const flags = "--flag=value ".repeat(12);
+	const output = Array.from(
+		{ length: 6 },
+		(_, line) => `out${line} ${"word ".repeat(25)}`,
+	).join("\n");
+	for (let i = 0; i < 10; i++)
+		session
+			.tool("bash", { command: `job${i} ${flags}` }, { text: output })
+			.setExpanded(i === 5);
+	const messages = Array.from({ length: 12 }, (_, i) =>
+		session.say([said(paragraph(i))], "stop"),
+	);
+	const toggleRun = (glyph) => {
+		const row = rowOf(screen.document(), `${glyph} 10 commands`);
+		assert.ok(
+			click(session.mode.chatContainer, screen.terminal.columns, row - 1)
+				?.handled,
+		);
+	};
+	await screen.frame();
+	return { session, screen, scroll: screen.scroll, messages, toggleRun };
+}
+
+for (const [from, to] of [
+	[100, 50],
+	[50, 100],
+	[100, 80],
+])
+	test(`in Pi's fullscreen, below and inside an opened work run, the block at the top stays there from ${from} to ${to} columns, on later frames too`, async (t) => {
+		const { screen, scroll, toggleRun } = await longRun(t, from);
+		toggleRun("+");
+		await screen.frame();
+		for (const text of ["P3w0 ", "out3 ", "◆ Run job8 "]) {
+			scroll.scrollTo(rowOf(screen.document(), text));
+			assert.ok((await screen.frame())[0].includes(text));
+			screen.terminal.columns = to;
+			for (const frame of ["resized", "next"]) {
+				const [top] = await screen.frame();
+				assert.ok(top.includes(text), `${text}on the ${frame} frame: ${top}`);
+			}
+			screen.terminal.columns = from;
+			await screen.frame();
+		}
+	});
+
+async function readingBetweenResizes(t, reading) {
+	const run = await longRun(t, 50);
+	const { screen, scroll } = run;
+	const resize = (columns) => {
+		screen.terminal.columns = columns;
+		return screen.frame();
+	};
+	const read = async (text) => {
+		scroll.scrollTo(rowOf(screen.document(), text) + 1);
+		return (await screen.frame())[0];
+	};
+	return { ...run, resize, read, line: await read(reading) };
+}
+
+for (const [change, apply] of [
+	[
+		"a new message arrives",
+		({ session }) => session.say([said("Streamed.")], "stop"),
+	],
+	[
+		"the message being read keeps streaming",
+		({ messages }) =>
+			messages[0].updateContent(
+				{
+					role: "assistant",
+					content: [said(`${paragraph(0)} ${paragraph(20)}`)],
+					stopReason: "stop",
+					timestamp: at1155,
+				},
+				true,
+			),
+	],
+	["the work run above it opens", ({ toggleRun }) => toggleRun("+")],
+])
+	test(`in Pi's fullscreen, returning to the earlier width restores the line at the top when ${change} between the two resizes`, async (t) => {
+		const run = await readingBetweenResizes(t, "P0w0 ");
+		await run.resize(100);
+		apply(run);
+		await run.screen.frame();
+		const [top] = await run.resize(50);
+		assert.equal(top, run.line);
+	});
+
+test("in Pi's fullscreen a manual scroll between two resizes keeps its own text at the top on the way back", async (t) => {
+	const { session, screen, scroll, resize } = await readingBetweenResizes(
+		t,
+		"P0w0 ",
+	);
+	await resize(100);
+	session.say([said("Streamed.")], "stop");
+	await screen.frame();
+	scroll.scrollTo(rowOf(screen.document(), "P6w0 "));
+	await screen.frame();
+	assert.match((await resize(50))[0], /P6w0 /);
+});
+
+test("in Pi's fullscreen, when the work run being read closes between two resizes, the way back keeps the text that took its place", async (t) => {
+	const { screen, read, resize, toggleRun } = await readingBetweenResizes(
+		t,
+		"P0w0 ",
+	);
+	toggleRun("+");
+	await screen.frame();
+	assert.match(await read("◆ Run job8 "), /◆ Run job9 /);
+	await resize(100);
+	toggleRun("−");
+	const [line] = await screen.frame();
+	const [word] = line.match(/P\d+w\d+/);
+	assert.ok((await resize(50))[0].includes(`${word} `));
 });

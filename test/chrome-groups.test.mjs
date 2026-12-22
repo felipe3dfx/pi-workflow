@@ -10,11 +10,16 @@ import {
 	Container,
 	KeybindingsManager,
 	setKeybindings,
+	Text,
 	TUI_KEYBINDINGS,
 	visibleWidth,
 } from "@earendil-works/pi-tui";
 import { toolKind } from "../extensions/chrome-group-render.ts";
-import { transcriptCursor } from "../extensions/chrome-groups.ts";
+import {
+	patchChat,
+	restoreChat,
+	transcriptCursor,
+} from "../extensions/chrome-groups.ts";
 import { restoreMessages } from "../extensions/chrome-messages.ts";
 import {
 	at1155,
@@ -488,7 +493,7 @@ test("the mouse layout matches the folded lines, a header click opens the group 
 	for (let width = 10; width <= 160; width++) {
 		const lines = container.render(width);
 		const heights = container.childLines.entries.reduce(
-			(sum, entry) => sum + entry.lines.length,
+			(sum, entry) => sum + entry.childLines.height,
 			0,
 		);
 		assert.equal(heights, lines.length, `width ${width}`);
@@ -522,8 +527,22 @@ test("the fold survives a rebuild and restore puts Pi's container render back", 
 	tool("ls", { path: "src" });
 	assert.ok(render().includes("   + 1 list"));
 	restoreMessages();
-	assert.equal(mode.chatContainer.render, Container.prototype.render);
+	assert.deepEqual(
+		Reflect.ownKeys(mode.chatContainer),
+		Reflect.ownKeys(new Container()),
+	);
 	assert.ok(render().some((line) => line.includes("List src")));
+});
+
+test("a transcript whose grouping fails shows Pi's own rows", (t) => {
+	const container = new Container();
+	container.addChild(new Text("A note.", 0, 0));
+	t.after(restoreChat);
+	patchChat(container, () => {
+		throw new Error("no margin");
+	});
+	assert.deepEqual(plain(container.render(80)), ["A note."]);
+	assert.deepEqual(plain(container.render(80)), ["A note."]);
 });
 
 test("expanding the first member of an opened group keeps its siblings open and still counts it", (t) => {
@@ -634,7 +653,7 @@ test("consecutive subagent result cards and questions remain separate breakers",
 	for (let width = 10; width <= 160; width++) {
 		const lines = container.render(width);
 		const heights = container.childLines.entries.reduce(
-			(sum, entry) => sum + entry.lines.length,
+			(sum, entry) => sum + entry.childLines.height,
 			0,
 		);
 		assert.equal(heights, lines.length, `width ${width}`);

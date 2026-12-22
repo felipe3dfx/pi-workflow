@@ -203,7 +203,8 @@ function runLinePaints(t, container, frame) {
 }
 
 function rebuiltParts(container, frame) {
-	const parts = () => container.childLines.entries.map(({ lines }) => lines);
+	const parts = () =>
+		container.childLines.entries.map(({ childLines }) => childLines);
 	const before = new Set(parts());
 	frame();
 	return parts().filter((part) => !before.has(part)).length;
@@ -404,3 +405,47 @@ for (const [columns, footer] of [
 		assert.ok(paints > 0, "the panel painted nothing");
 		assert.deepEqual(settingsFrame(t, columns, 400), { paints, ...renders });
 	});
+
+test("a streamed delta under a scroll position kept from a resize searches no other part of the transcript for it", async (t) => {
+	const { container, last } = transcript(t, 12);
+	const { tui, terminal, frame } = piScreen(t, 120, { rows: 24 });
+	const viewport = createChatViewport({
+		document: container,
+		pendingMessages: new Container(),
+		status: new Container(),
+		editor: new Container(),
+		footer: new Container(),
+		scrollbar: "never",
+	});
+	const scroll = viewport.transcript;
+	tui.setLayoutRoot(viewport.root);
+	await frame();
+	scroll.scrollTo(scroll.contentHeight - 60);
+	await frame();
+	terminal.columns = 100;
+	await frame();
+	let searched = 0;
+	for (const { childLines } of container.childLines.entries) {
+		const { children } = childLines;
+		Object.defineProperty(childLines, "children", {
+			get() {
+				searched++;
+				return children;
+			},
+		});
+	}
+	last.updateContent(
+		{
+			role: "assistant",
+			content: [said(`${answer}\n\nStreaming token`)],
+			stopReason: "stop",
+			timestamp: at1155,
+		},
+		true,
+	);
+	const lines = container.childLines;
+	await frame();
+	assert.notEqual(container.childLines, lines, "the delta changed nothing");
+	assert.equal(scroll.isFollowingEnd, false);
+	assert.equal(searched, 0);
+});

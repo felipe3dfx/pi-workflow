@@ -14,7 +14,7 @@ import {
 	truncateToWidth,
 	visibleWidth,
 } from "@earendil-works/pi-tui";
-import { readChildLines } from "./chrome-child-lines.ts";
+import { createChildLines, readChildLines } from "./chrome-child-lines.ts";
 import type { Margin } from "./chrome-messages.ts";
 import { compactToolLabel, isCompactToolView } from "./compact-tools.ts";
 import { terminalSafeLine } from "./terminal-safe-text.ts";
@@ -432,6 +432,25 @@ function header(
 	};
 }
 
+const blocks = new WeakMap<Component, Map<string, Component>>();
+
+// Pi finds the top row again after a resize by the identity of the component at
+// that place, so a block keeps the same one through every rebuild of the rows.
+function blockOf(child: Component, kind: "header" | "segment", place: number) {
+	let own = blocks.get(child);
+	if (!own) {
+		own = new Map();
+		blocks.set(child, own);
+	}
+	const key = `${kind}:${place}`;
+	let block = own.get(key);
+	if (!block) {
+		block = { render: () => [], invalidate() {} };
+		own.set(key, block);
+	}
+	return block;
+}
+
 function shifted(child: Component, from: number, height: number): Component {
 	return {
 		render: (width: number) => child.render(width).slice(from),
@@ -457,6 +476,14 @@ export function renderChat(
 		segs.push(...segments(child, lines));
 	}
 	const items = segs.filter((seg) => seg.role !== "gap");
+	const places = new Map<Seg, number>();
+	for (const [k, seg] of items.entries()) {
+		const prior = items[k - 1];
+		places.set(
+			seg,
+			prior?.child === seg.child ? (places.get(prior) ?? 0) + 1 : 0,
+		);
+	}
 	const ordinals = new Map<Seg, number>();
 	const counts = new Map<Component, number>();
 	for (const seg of segs)
@@ -531,6 +558,13 @@ export function renderChat(
 			kind,
 		});
 	const bodies = new Set<number>();
+	// A gap can show at one width only, so it counts with the block below it.
+	const ends: { block: Component; end: number }[] = [];
+	const endBlock = (seg: Seg, kind: "header" | "segment") =>
+		ends.push({
+			block: blockOf(seg.child, kind, places.get(seg) ?? 0),
+			end: lines.length,
+		});
 	const running: {
 		row: number;
 		prefix: string;
@@ -611,19 +645,29 @@ export function renderChat(
 			if (spinning.has(seg))
 				running.push({ row: lines.length, prefix: carry, suffix: "", label });
 			lines.push(carry + label.render(width)[0]);
+			endBlock(seg, "header");
 			carry = "";
 			mouse.push({ component: label, height: 1 });
 			last = undefined;
 		}
-		if (!hidden.has(seg)) emit(seg);
+		if (hidden.has(seg)) return;
+		emit(seg);
+		if (seg.role !== "gap") endBlock(seg, "segment");
 	});
 	if (carry && lines.length > 0) {
 		lines[lines.length - 1] += carry;
 		const tail = running.at(-1);
 		if (tail?.row === lines.length - 1) tail.suffix = carry;
 	}
+	const trailing = ends.pop()?.block;
+	if (trailing) ends.push({ block: trailing, end: lines.length });
+	else if (lines.length > 0) endBlock(segs[0], "segment");
 	return {
-		lines,
+		layout: createChildLines(
+			width,
+			ends.map(({ block }) => block),
+			ends.map(({ end }, k) => lines.slice(ends[k - 1]?.end ?? 0, end)),
+		),
 		mouse,
 		heads,
 		bodies,
