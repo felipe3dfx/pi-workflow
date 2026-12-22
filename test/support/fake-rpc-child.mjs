@@ -43,6 +43,7 @@ export async function fakeChild(t, scenario, spec = {}, options = {}) {
 		delete process.env.FAKE_PI_SCENARIO;
 		delete process.env.FAKE_PI_RECORD;
 		delete process.env.FAKE_PI_DELIVER;
+		delete process.env.FAKE_PI_BACKLOG;
 		delete process.env.FAKE_PI_WITHDRAW_MS;
 		delete process.env.FAKE_PI_LINGER_MS;
 		delete process.env.FAKE_PI_FRAME_BYTES;

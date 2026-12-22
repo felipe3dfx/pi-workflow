@@ -738,6 +738,8 @@ export function createRpcChildSession(options: {
 				if (!starting) throw new Error("The child is not running.");
 				await starting;
 				await request("steer", { message: text });
+				// The response overtakes the queue update sent before it, and a child that ends in between would lose the Steer.
+				await delivery;
 			},
 			clearQueue() {
 				const undelivered = steering;

@@ -276,3 +276,42 @@ test("after a reload the refusal still holds for an adopted working child and an
 	assert.equal(await reloaded.list(), listed);
 	await after.fire("session_shutdown", { reason: "quit" });
 });
+
+test("a done child that left the parent's Steer unread still waits for its sibling, is delivered once, and completes its Todo task", async (t) => {
+	const dir = withAgentDirectory(t);
+	seat();
+	const worktree = await gitRepository(dir);
+	const children = fakeChildren();
+	const parent = await parentSession(dir, { create: children.create });
+	const { use, text, list } = host(parent, worktree);
+	await use("todo", { action: "write", tasks: [{ text: "Fix the parser" }] });
+	const launch = async (surface, todo) =>
+		(
+			await use("spawn_child", {
+				role: "worker",
+				task: "Fix the parser",
+				surfaces: [surface],
+				...(todo ? { todo } : {}),
+			})
+		).details.id;
+	const linked = await launch("parser", 1);
+	const sibling = await launch("docs");
+	await eventually(() => children.created[1]?.tasks.length === 1);
+
+	await use("steer_child", { id: linked, message: "Use tabs." });
+	end(children.created[0]);
+	await ended(text, linked);
+	await parent.fire("turn_end");
+	assert.deepEqual(parent.sent, []);
+	end(children.created[1]);
+	await ended(text, sibling);
+	await parent.fire("turn_end");
+	await parent.fire("turn_end");
+
+	assert.equal(parent.sent.length, 1);
+	assert.match(
+		parent.sent[0].message.content,
+		/they were not applied:\n- Use tabs\.\n\nTask #1 is now done\./,
+	);
+	assert.equal(await list(), "[done] #1: Fix the parser");
+});

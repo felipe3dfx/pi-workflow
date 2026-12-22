@@ -365,8 +365,19 @@ const handlers = {
 			return;
 		}
 		steering = [...steering, command.message];
-		write({ type: "queue_update", steering, followUp: [] });
-		respond(command);
+		const delta = { type: "text_delta", contentIndex: 0, delta: "." };
+		process.stdout.write(
+			[
+				...Array(Number(process.env.FAKE_PI_BACKLOG ?? 0)).fill({
+					type: "message_update",
+					assistantMessageEvent: delta,
+				}),
+				{ type: "queue_update", steering, followUp: [] },
+				response(command),
+			]
+				.map((record) => `${JSON.stringify(record)}\n`)
+				.join(""),
+		);
 		if (scenario === "steer" && process.env.FAKE_PI_DELIVER === "1") {
 			steering = [];
 			write({ type: "queue_update", steering, followUp: [] });
