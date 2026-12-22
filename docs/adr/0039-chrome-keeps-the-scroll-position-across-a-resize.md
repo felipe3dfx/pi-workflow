@@ -10,8 +10,8 @@ Issue: #482. Supersedes: ADR-0038, only its statement that the transcript's manu
 
 Pi still finds the place, moves the view, clamps it and decides whether to follow the end. The chrome gives Pi what it needs to do so:
 
-- The transcript reaches Pi as one block per work-run header and per message, thought or row, not as a single block. A block keeps its identity across every rebuild, because Pi recognises a place by the identity of its component. Text cut at the width then only affects the block that holds it.
-- The place Pi saved at a resize outlives changes to the content. Only a manual scroll, following the end, or the disappearance of its block discards it.
+- The transcript reaches Pi as one block per work-run header and per message, thought or row, not as a single block. The head and the body of an opened thought, card or advisor row are two blocks, so a head that changes its text does not move the body. A block keeps its identity each time the chrome lays out its rows again, because Pi recognises a place by the identity of its component. Text cut at the width then only affects the block that holds it.
+- The place Pi saved at a resize outlives changes to the content. Only a manual scroll or the disappearance of its block discards it, and while it is held only a manual scroll starts following the end.
 
 `extensions/chrome-child-lines.ts` remains the one module that knows the child layout's shape, and `extensions/chrome-scroll-anchor.ts` is the one that knows how a scroll view saves its place.
 

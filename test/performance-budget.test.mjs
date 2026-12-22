@@ -348,6 +348,25 @@ test("a tool that streams in with tool output expanded, its start and its output
 	assert.deepEqual(newTool(t, 400), small);
 });
 
+function fullscreen(
+	t,
+	columns,
+	document,
+	{ editor = new Container(), footer = new Container() } = {},
+) {
+	const screen = piScreen(t, columns, { rows: 24 });
+	const viewport = createChatViewport({
+		document,
+		pendingMessages: new Container(),
+		status: new Container(),
+		editor,
+		footer,
+		scrollbar: "never",
+	});
+	screen.tui.setLayoutRoot(viewport.root);
+	return { ...screen, scroll: viewport.transcript };
+}
+
 function settingsFrame(t, columns, size) {
 	const { container } = transcript(t, size);
 	const list = new SettingsList(
@@ -368,16 +387,7 @@ function settingsFrame(t, columns, size) {
 	const editor = new Container();
 	editor.addChild(panel);
 	const footer = new Container();
-	piScreen(t, columns, { rows: 24 }).tui.setLayoutRoot(
-		createChatViewport({
-			document: container,
-			pendingMessages: new Container(),
-			status: new Container(),
-			editor,
-			footer,
-			scrollbar: "never",
-		}).root,
-	);
+	fullscreen(t, columns, container, { editor, footer });
 	const counted = {
 		list: t.mock.method(list, "render"),
 		transcript: t.mock.method(container, "render"),
@@ -408,17 +418,7 @@ for (const [columns, footer] of [
 
 test("a streamed delta under a scroll position kept from a resize searches no other part of the transcript for it", async (t) => {
 	const { container, last } = transcript(t, 12);
-	const { tui, terminal, frame } = piScreen(t, 120, { rows: 24 });
-	const viewport = createChatViewport({
-		document: container,
-		pendingMessages: new Container(),
-		status: new Container(),
-		editor: new Container(),
-		footer: new Container(),
-		scrollbar: "never",
-	});
-	const scroll = viewport.transcript;
-	tui.setLayoutRoot(viewport.root);
+	const { terminal, frame, scroll } = fullscreen(t, 120, container);
 	await frame();
 	scroll.scrollTo(scroll.contentHeight - 60);
 	await frame();

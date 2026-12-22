@@ -1,5 +1,5 @@
 // Pi 1.11.0 internals: ScrollView.updateLayout, child, contentLines,
-// resizeAnchor, currentScrollTop and followingEnd.
+// resizeAnchor, currentScrollTop, followingEnd and followSuppressedAtEnd.
 import {
 	type Anchor,
 	type ChildLines,
@@ -14,6 +14,7 @@ type ScrollState = {
 	resizeAnchor?: Anchor;
 	currentScrollTop: number;
 	followingEnd: boolean;
+	followSuppressedAtEnd: boolean;
 };
 
 function anchorIn(content: ChildLines, scroll: ScrollState) {
@@ -26,7 +27,8 @@ function anchorIn(content: ChildLines, scroll: ScrollState) {
 
 // Pi looks for the top row's block only at its old path, and forgets the anchor
 // when the content changes at the same width. A manual scroll clears the anchor
-// before the next layout, so none is held through one.
+// or starts following the end before the next layout, so none is held through
+// one, and only that scroll may start following while one is held.
 export function wrapUpdateLayout(original: PatchMethod) {
 	const layOut = original as (this: ScrollState, ...args: unknown[]) => void;
 	return function (this: ScrollState, ...args: unknown[]) {
@@ -41,6 +43,8 @@ export function wrapUpdateLayout(original: PatchMethod) {
 				// Without these internals Pi's own anchor stands.
 			}
 		}
+		if (this.resizeAnchor && !this.followingEnd)
+			this.followSuppressedAtEnd = true;
 		layOut.apply(this, args);
 		if (!resized && !this.followingEnd) this.resizeAnchor ??= held;
 	} as PatchMethod;

@@ -169,8 +169,84 @@ test("in Pi's fullscreen, crossing 60 columns that lands a manual scroll at the 
 	assert.ok(landed > 1, `${landed} positions reached the end`);
 });
 
+async function heldAtTheEnd(t) {
+	const { session, screen, scroll } = await longTranscript(t, 50);
+	const top = scroll.contentHeight - scroll.viewportHeight - 5;
+	scroll.scrollTo(top);
+	const [line] = await screen.frame();
+	screen.terminal.columns = 100;
+	const wide = await screen.frame();
+	const end = scroll.contentHeight - scroll.viewportHeight;
+	assert.deepEqual([scroll.scrollTop, scroll.isFollowingEnd], [end, false]);
+	const run = wide.findLastIndex((row) => row.includes("+ 1 command"));
+	screen.click(6, run);
+	assert.match((await screen.frame())[run], /− 1 command/);
+	assert.equal(scroll.contentHeight - scroll.viewportHeight, end + 1);
+	screen.click(6, run);
+	assert.match((await screen.frame())[run], /\+ 1 command/);
+	return { session, screen, scroll, top, line };
+}
+
+test("in Pi's fullscreen, opening and closing a work run while a resize holds the view at the end does not follow the end, and the way back restores the line", async (t) => {
+	const { screen, scroll, top, line } = await heldAtTheEnd(t);
+	assert.equal(scroll.isFollowingEnd, false);
+	screen.terminal.columns = 50;
+	assert.equal((await screen.frame())[0], line);
+	assert.deepEqual([scroll.scrollTop, scroll.isFollowingEnd], [top, false]);
+});
+
+test("in Pi's fullscreen, scrolling down while a resize holds the view at the end follows new content again", async (t) => {
+	const { session, screen, scroll } = await heldAtTheEnd(t);
+	scroll.scrollBy(1);
+	await screen.frame();
+	session.say([said("Streamed.")], "stop");
+	rowOf(await screen.frame(), "Streamed.");
+	assert.equal(scroll.isFollowingEnd, true);
+});
+
+for (const [from, to] of [
+	[100, 50],
+	[50, 100],
+])
+	test(`in Pi's fullscreen, returning to ${from} columns restores the line of an opened thought that finished at ${to}`, async (t) => {
+		const session = chat(t, { hideThinking: false });
+		const screen = fullscreen(t, from, session);
+		const steps = Array.from({ length: 60 }, (_, i) => `- step ${i} done`);
+		const thinking = thought(
+			["**Inspecting the scroll anchor code path**", "", ...steps].join("\n"),
+		);
+		const message = session.say([thinking]);
+		const stream = (content) =>
+			message.updateContent(
+				{
+					role: "assistant",
+					content,
+					stopReason: "toolUse",
+					timestamp: at1155,
+				},
+				true,
+			);
+		stream([thinking]);
+		const closed = await screen.frame();
+		screen.click(6, rowOf(closed, "+ 1 thought"));
+		await screen.frame();
+		rowOf(screen.document(), "◆ Thinking… · Inspecting");
+		screen.scroll.scrollTo(rowOf(screen.document(), "step 30 "));
+		const [line] = await screen.frame();
+		assert.match(line, /step 30 /);
+		screen.terminal.columns = to;
+		await screen.frame();
+		stream([thinking, said("Done.")]);
+		rowOf(await screen.frame(), "step 30 ");
+		rowOf(screen.document(), "◆ Thought");
+		screen.terminal.columns = from;
+		assert.equal((await screen.frame())[0], line);
+	});
+
 const paragraph = (i) =>
 	Array.from({ length: 60 }, (_, word) => `P${i}w${word}`).join(" ");
+
+const weighing = thought("Weighing the job results.");
 
 async function longRun(t, columns) {
 	const session = chat(t);
@@ -185,7 +261,10 @@ async function longRun(t, columns) {
 			.tool("bash", { command: `job${i} ${flags}` }, { text: output })
 			.setExpanded(i === 5);
 	const messages = Array.from({ length: 12 }, (_, i) =>
-		session.say([said(paragraph(i))], "stop"),
+		session.say(
+			i === 0 ? [weighing, said(paragraph(i))] : [said(paragraph(i))],
+			"stop",
+		),
 	);
 	const toggleRun = (glyph) => {
 		const row = rowOf(screen.document(), `${glyph} 10 commands`);
@@ -207,8 +286,16 @@ for (const [from, to] of [
 		const { screen, scroll, toggleRun } = await longRun(t, from);
 		toggleRun("+");
 		await screen.frame();
-		for (const text of ["P3w0 ", "out3 ", "◆ Run job8 "]) {
-			scroll.scrollTo(rowOf(screen.document(), text));
+		rowOf(screen.document(), "◆ Thought");
+		for (const text of [
+			"P3w0 ",
+			"P0w0 ",
+			"out3 ",
+			"◆ Run job8 ",
+			"◆ Run job0 ",
+		]) {
+			const row = rowOf(screen.document(), text);
+			scroll.scrollTo(row);
 			assert.ok((await screen.frame())[0].includes(text));
 			screen.terminal.columns = to;
 			for (const frame of ["resized", "next"]) {
@@ -217,6 +304,7 @@ for (const [from, to] of [
 			}
 			screen.terminal.columns = from;
 			await screen.frame();
+			assert.equal(scroll.scrollTop, row, `${text}back at ${from}`);
 		}
 	});
 
@@ -245,7 +333,7 @@ for (const [change, apply] of [
 			messages[0].updateContent(
 				{
 					role: "assistant",
-					content: [said(`${paragraph(0)} ${paragraph(20)}`)],
+					content: [weighing, said(`${paragraph(0)} ${paragraph(20)}`)],
 					stopReason: "stop",
 					timestamp: at1155,
 				},
@@ -262,6 +350,14 @@ for (const [change, apply] of [
 		const [top] = await run.resize(50);
 		assert.equal(top, run.line);
 	});
+
+test("in Pi's fullscreen the text at the top stays when the work run above it opens in the same frame as the resize", async (t) => {
+	const { line, resize, toggleRun } = await readingBetweenResizes(t, "P0w0 ");
+	const [word] = line.match(/P0w\d+ /);
+	toggleRun("+");
+	const [top] = await resize(100);
+	assert.ok(top.includes(word), `${word}left the top: ${top}`);
+});
 
 test("in Pi's fullscreen a manual scroll between two resizes keeps its own text at the top on the way back", async (t) => {
 	const { session, screen, scroll, resize } = await readingBetweenResizes(

@@ -432,11 +432,12 @@ function header(
 	};
 }
 
+type BlockKind = "header" | "segment" | "body";
 const blocks = new WeakMap<Component, Map<string, Component>>();
 
 // Pi finds the top row again after a resize by the identity of the component at
 // that place, so a block keeps the same one through every rebuild of the rows.
-function blockOf(child: Component, kind: "header" | "segment", place: number) {
+function blockOf(child: Component, kind: BlockKind, place: number) {
 	let own = blocks.get(child);
 	if (!own) {
 		own = new Map();
@@ -560,11 +561,8 @@ export function renderChat(
 	const bodies = new Set<number>();
 	// A gap can show at one width only, so it counts with the block below it.
 	const ends: { block: Component; end: number }[] = [];
-	const endBlock = (seg: Seg, kind: "header" | "segment") =>
-		ends.push({
-			block: blockOf(seg.child, kind, places.get(seg) ?? 0),
-			end: lines.length,
-		});
+	const endBlock = (seg: Seg, kind: BlockKind, end = lines.length) =>
+		ends.push({ block: blockOf(seg.child, kind, places.get(seg) ?? 0), end });
 	const running: {
 		row: number;
 		prefix: string;
@@ -651,8 +649,18 @@ export function renderChat(
 			last = undefined;
 		}
 		if (hidden.has(seg)) return;
+		const start = lines.length;
 		emit(seg);
-		if (seg.role !== "gap") endBlock(seg, "segment");
+		if (seg.role === "gap") return;
+		// Pi counts the characters above the top row within its block, and a head's
+		// text changes with its state. An opened tool other than the advisor can wrap
+		// its call over several rows, so its first row is not a head.
+		const split =
+			seg.open &&
+			(seg.role !== "tool" || seg.spaced) &&
+			lines.length > start + 1;
+		endBlock(seg, "segment", split ? start + 1 : lines.length);
+		if (split) endBlock(seg, "body");
 	});
 	if (carry && lines.length > 0) {
 		lines[lines.length - 1] += carry;
