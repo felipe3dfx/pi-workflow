@@ -28,8 +28,16 @@ function notRunning(record: ChildRecord, by: Answerer) {
 	return by === "parent" ? `${refusal} ${parentAlternative(record)}` : refusal;
 }
 
+export type Steer = { text: string; by: Answerer };
+
+type SteeredChild = {
+	record: ChildRecord;
+	handle: ChildHandle;
+	steers: Steer[];
+};
+
 export async function steerChild(
-	{ record, handle }: { record: ChildRecord; handle: ChildHandle },
+	{ record, handle, steers }: SteeredChild,
 	text: string,
 	by: Answerer,
 ) {
@@ -38,12 +46,32 @@ export async function steerChild(
 	if (text.trim().startsWith("/")) {
 		throw new Error("A Steer cannot begin with /.");
 	}
-	if (by === "operator") return handle.steer(text);
-	const failure = await handle.steer(text).then(() => undefined, errorMessage);
+	let failure: string | undefined;
+	try {
+		await handle.steer(text);
+		steers.push({ text, by });
+	} catch (error) {
+		if (by === "operator") throw error;
+		failure = errorMessage(error);
+	}
+	if (by === "operator") return;
 	const reason =
 		record.endedAt === undefined ? failure : notRunning(record, by);
 	if (reason !== undefined)
 		throw new Error(`The Steer was not delivered. ${reason}`);
+}
+
+// Pi accepts Steers in its queue order, but its input handlers may rewrite their text.
+// A Steer in flight may never have reached the queue, and counting it would then hide an accepted one.
+export function endSteering({ record, handle, steers }: SteeredChild) {
+	record.steering = undefined;
+	const queued = handle.clearQueue();
+	if (queued.length === 0) return [];
+	record.undelivered = queued;
+	return steers
+		.slice(-queued.length)
+		.filter(({ by }) => by === "parent")
+		.map(({ text }) => text);
 }
 
 const steerChildParameters = Type.Object({
@@ -60,7 +88,7 @@ export function createSteerChildTool(
 		name: "steer_child",
 		label: "Steer Child",
 		description:
-			"Queue an instruction for a running child session without cancelling it. The child receives it after its current turn's tool calls and keeps working. The result confirms that the Steer was queued, not that the child received it.",
+			"Queue an instruction for a running child session without cancelling it. The child receives it after its current turn's tool calls and keeps working. The result confirms that the Steer was queued, not that the child received it; if the child ends without receiving it, the child's result says so.",
 		promptGuidelines: [
 			"Use steer_child only to give a running child new facts or a changed task, never to ask for progress. Answer a waiting child with reply_child.",
 			"A steer_child message does not change the child's surfaces, tools, checkpoint grant, or contract: for work outside its declared surfaces, launch another child.",

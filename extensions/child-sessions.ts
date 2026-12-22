@@ -43,7 +43,12 @@ import {
 import { hidden, outputText } from "./compact-tools.ts";
 import { type Schedule, scheduleTimer } from "./clock.ts";
 import { createChildUsage } from "./child-usage.ts";
-import { createSteerChildTool, steerChild } from "./child-steer.ts";
+import {
+	createSteerChildTool,
+	endSteering,
+	type Steer,
+	steerChild,
+} from "./child-steer.ts";
 import { createWatch } from "./child-watch.ts";
 import { errorMessage } from "./error-message.ts";
 import { type ParentProject, webAccessTools } from "./web-access.ts";
@@ -55,6 +60,7 @@ import {
 	projectChild,
 	projectPendingAuthorizations,
 	type PendingAuthorization,
+	publicRecord,
 	reportsResult,
 	verdictSucceeded,
 } from "./child-projection.ts";
@@ -171,6 +177,8 @@ interface Child {
 	answers: Map<number, { by: Answerer; text: string }>;
 	withdrawn: Set<number>;
 	question?: Question;
+	steers: Steer[];
+	unapplied?: string[];
 }
 
 export interface ChildTrace {
@@ -263,17 +271,6 @@ function childDetails(record: ChildRecord, now = Date.now()) {
 				}
 			: {}),
 	};
-}
-
-function publicRecord(record: ChildRecord) {
-	return record.pendingAuthorizations
-		? {
-				...record,
-				pendingAuthorizations: projectPendingAuthorizations(
-					record.pendingAuthorizations,
-				),
-			}
-		: record;
 }
 
 export type ChildDetails = ReturnType<typeof childDetails> & {
@@ -595,10 +592,8 @@ export function createChildSessions(options: {
 					: `The child ${state}.`,
 			),
 		);
-		record.steering = undefined;
 		try {
-			const undelivered = child.handle.clearQueue();
-			if (undelivered.length > 0) record.undelivered = undelivered;
+			child.unapplied = endSteering(child);
 		} catch (error) {
 			warn(`Child ${record.id}: ${errorMessage(error)}`);
 		}
@@ -970,6 +965,7 @@ export function createChildSessions(options: {
 			asked: 0,
 			answers: new Map(),
 			withdrawn: new Set(),
+			steers: [],
 		};
 		stall = (reason) => finish(child, "timed out", reason);
 		bind(child);
@@ -1124,8 +1120,11 @@ export function createChildSessions(options: {
 			flush();
 	}
 
-	const outcome = (record: Parameters<typeof childOutcome>[0]) =>
-		childOutcome(record, options.memoryReadToolsActive?.());
+	const outcome = (record: ChildRecord) =>
+		childOutcome(
+			{ ...record, unapplied: children.get(record.id)?.unapplied },
+			options.memoryReadToolsActive?.(),
+		);
 
 	function flush() {
 		const results = [...pending];

@@ -2,6 +2,7 @@ import { type Static, Type } from "typebox";
 
 import type { Checkpoint } from "./child-checkpoint.ts";
 import type { AuthorizationDecision } from "./action-authorization.ts";
+import type { ChildRecord } from "./child-sessions.ts";
 import { formatDuration } from "./visual-language.ts";
 import { durableFindingInstruction } from "./parent-memory.ts";
 
@@ -178,6 +179,22 @@ export function projectPendingAuthorizations(
 	}));
 }
 
+// The parent is never told about the operator's Steers, and these fields do not name the sender.
+export function publicRecord({
+	steering: _steering,
+	undelivered: _undelivered,
+	...record
+}: ChildRecord) {
+	return record.pendingAuthorizations
+		? {
+				...record,
+				pendingAuthorizations: projectPendingAuthorizations(
+					record.pendingAuthorizations,
+				),
+			}
+		: record;
+}
+
 export function childOutcome(
 	child: {
 		id?: string;
@@ -187,13 +204,19 @@ export function childOutcome(
 		result?: ChildResult;
 		checkpoints?: readonly Checkpoint[];
 		pendingAuthorizations?: readonly PendingAuthorization[];
+		unapplied?: readonly string[];
 	},
 	memoryReadToolsActive = false,
 ) {
 	const pending = child.pendingAuthorizations?.length
 		? `\n\nAuthorization remains pending; consult the parent/user and re-propose with current facts. No held action was authorized.\n${JSON.stringify(projectPendingAuthorizations(child.pendingAuthorizations))}`
 		: "";
-	return `${childStateOutcome(child, memoryReadToolsActive)}${checkpointLines(child.checkpoints)}${pending}`;
+	return `${childStateOutcome(child, memoryReadToolsActive)}${checkpointLines(child.checkpoints)}${pending}${unappliedLines(child.unapplied)}`;
+}
+
+function unappliedLines(steers: readonly string[] | undefined) {
+	if (!steers?.length) return "";
+	return `\n\nThe child ended without receiving these Steers, so they were not applied:\n${steers.map((text) => `- ${text}`).join("\n")}`;
 }
 
 export function checkpointLines(

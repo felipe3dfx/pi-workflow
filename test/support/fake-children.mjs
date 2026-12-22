@@ -5,7 +5,7 @@ export function userEntry(id, text) {
 	return { type: "message", id, message: { role: "user", content: text } };
 }
 
-export function fakeChildren({ run, steer, dispose, onCreate } = {}) {
+export function fakeChildren({ run, steer, steered, dispose, onCreate } = {}) {
 	const created = [];
 	const create = async (spec) => {
 		await onCreate?.();
@@ -47,6 +47,7 @@ export function fakeChildren({ run, steer, dispose, onCreate } = {}) {
 				child.steered.push(text);
 				child.queue.push(text);
 				queued();
+				await steered?.(text);
 			},
 			clearQueue: () => {
 				const steering = child.queue;
@@ -73,9 +74,10 @@ export function recordingCore({
 	failures = 0,
 	idle = false,
 	steer,
+	steered,
 	schedule = () => () => {},
 } = {}) {
-	const children = fakeChildren({ steer });
+	const children = fakeChildren({ steer, steered });
 	const sent = [];
 	const reports = [];
 	const core = createChildSessions({
