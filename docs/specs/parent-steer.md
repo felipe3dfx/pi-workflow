@@ -2,7 +2,7 @@
 
 Status: specification, READY WITH WARNINGS; not implemented. Tracker state is authoritative. Specification identity: `parent-steer/specification-1`. Definition package: `parent-steer/definition-1`, the approved [brief](../features/parent-steer.md). Feature-critic report: `parent-steer/feature-review-1`, [review](../features/parent-steer-review.md). Consolidated specification review: [review](parent-steer-review.md). Prototype: none, not required. Parent: https://github.com/felipe3dfx/pi-workflow/issues/477.
 
-This specification adds no functional decision. Its structural decisions are labelled **Mandatory** (with source) or **Recommendation**.
+This specification adds one functional decision to the brief's: the Fleet view exception under Invariants. Its structural decisions are labelled **Mandatory** (with source) or **Recommendation**.
 
 ## Problem
 
