@@ -28,7 +28,7 @@ function notRunning(record: ChildRecord, by: Answerer) {
 	return by === "parent" ? `${refusal} ${parentAlternative(record)}` : refusal;
 }
 
-export type Steer = { text: string; by: Answerer; accepted: boolean };
+export type Steer = { text: string; by: Answerer };
 
 type SteeredChild = {
 	record: ChildRecord;
@@ -46,14 +46,11 @@ export async function steerChild(
 	if (text.trim().startsWith("/")) {
 		throw new Error("A Steer cannot begin with /.");
 	}
-	const steer: Steer = { text, by, accepted: false };
-	steers.push(steer);
 	let failure: string | undefined;
 	try {
 		await handle.steer(text);
-		steer.accepted = true;
+		steers.push({ text, by });
 	} catch (error) {
-		steers.splice(steers.indexOf(steer), 1);
 		if (by === "operator") throw error;
 		failure = errorMessage(error);
 	}
@@ -64,15 +61,14 @@ export async function steerChild(
 		throw new Error(`The Steer was not delivered. ${reason}`);
 }
 
-// Pi queues Steers in the order sent, but its input handlers may rewrite their text, so the unread ones are counted from the end, not matched.
-// A Steer in flight is not counted: it may never have reached the queue, and it would then hide an accepted one. The parent's is refused.
+// Pi accepts Steers in its queue order, but its input handlers may rewrite their text.
+// A Steer in flight may never have reached the queue, and counting it would then hide an accepted one.
 export function endSteering({ record, handle, steers }: SteeredChild) {
 	record.steering = undefined;
 	const queued = handle.clearQueue();
 	if (queued.length === 0) return [];
 	record.undelivered = queued;
 	return steers
-		.filter(({ accepted }) => accepted)
 		.slice(-queued.length)
 		.filter(({ by }) => by === "parent")
 		.map(({ text }) => text);

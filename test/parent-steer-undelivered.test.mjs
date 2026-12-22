@@ -156,6 +156,26 @@ test("an operator's identical Steer still in flight at the end does not hide the
 	);
 });
 
+test("a parent's unread Steer is reported when the operator's, sent later, was accepted and received first", async () => {
+	const held = Promise.withResolvers();
+	const { core, launch, use, text, reaches } = parentOf({
+		steer: (message) => (message === "Use tabs." ? held.promise : undefined),
+	});
+	const { id, child } = await launch();
+	const parent = use("steer_child", { id, message: "Use tabs." });
+	await core.steer(id, "Skip the docs.", "operator");
+	held.resolve();
+	await parent;
+	child.deliver();
+	child.result.resolve("Done.");
+	await reaches(id, "completed");
+
+	assert.equal(
+		await text("child_result", { id }),
+		`Child ${id} completed. Verdict: absent.\n\nDone.${notApplied("Use tabs.")}`,
+	);
+});
+
 test("a parent's Steer whose request failed is not reported when the operator's identical one goes unread", async () => {
 	let requests = 0;
 	const { core, launch, text, reaches } = parentOf({
