@@ -97,7 +97,7 @@ for (const [state, end, outcome] of [
 	});
 }
 
-test("a Steer still in flight when its child ends is refused, and also reported when it had reached the queue", async () => {
+test("a Steer still in flight when its child ends is refused and not reported, even when it had reached the queue", async () => {
 	const request = Promise.withResolvers();
 	const { launch, use, text, reaches } = parentOf({
 		steered: () => request.promise,
@@ -111,7 +111,7 @@ test("a Steer still in flight when its child ends is refused, and also reported 
 	request.reject(new Error("The child Pi process exited."));
 
 	await assert.rejects(steered, /^Error: The Steer was not delivered\./);
-	assert.ok(before.endsWith(notApplied("Use tabs.")), before);
+	assert.equal(before, `Child ${id} completed. Verdict: absent.\n\nDone.`);
 	assert.equal(await text("child_result", { id }), before);
 });
 
@@ -120,6 +120,7 @@ for (const [name, senders, received, reported] of [
 	["the parent's read and the operator's not", ["parent", "operator"], 1, 0],
 	["the operator's read and the parent's not", ["operator", "parent"], 1, 1],
 	["the first of the parent's two read", ["parent", "parent"], 1, 1],
+	["both of the parent's read", ["parent", "parent"], 2, 0],
 ]) {
 	test(`identical Steers, ${name}, report only the parent's unread ones`, async () => {
 		const { core, launch, text, reaches } = parentOf();
@@ -204,27 +205,29 @@ test("an unread Steer the child's Pi queued with a rewritten text is reported as
 	);
 });
 
-test("an operator's Steer queued but still in flight at the end does not make a Steer the child received look unread", async () => {
-	const held = Promise.withResolvers();
-	const { core, launch, use, text, reaches } = parentOf({
-		steered: (steer) => (steer === "Skip the docs." ? held.promise : undefined),
-	});
-	const { id, child } = await launch();
-	await use("steer_child", { id, message: "Read." });
-	child.deliver();
-	await use("steer_child", { id, message: "Use tabs." });
-	const operator = core.steer(id, "Skip the docs.", "operator");
-	await eventually(() => child.queue.includes("Skip the docs."));
-	child.result.resolve("Done.");
-	await reaches(id, "completed");
-	held.resolve();
-	await operator;
+for (const sender of ["parent", "operator"]) {
+	test(`a Steer of the ${sender}'s still in flight at the end, identical to the operator's unread one, does not hide the parent's unread one`, async () => {
+		const held = Promise.withResolvers();
+		let requests = 0;
+		const { core, launch, text, reaches } = parentOf({
+			steer: () => (++requests === 3 ? held.promise : undefined),
+		});
+		const { id, child } = await launch();
+		await core.steer(id, "Use tabs.", "parent");
+		await core.steer(id, "Rerun.", "operator");
+		const last = core.steer(id, "Rerun.", sender);
+		last.catch(() => {});
+		child.result.resolve("Done.");
+		await reaches(id, "completed");
+		held.reject(new Error("The child Pi process exited."));
+		await assert.rejects(last);
 
-	assert.equal(
-		await text("child_result", { id }),
-		`Child ${id} completed. Verdict: absent.\n\nDone.${notApplied("Use tabs.")}`,
-	);
-});
+		assert.equal(
+			await text("child_result", { id }),
+			`Child ${id} completed. Verdict: absent.\n\nDone.${notApplied("Use tabs.")}`,
+		);
+	});
+}
 
 test("cancel_child answers as before with a Steer unread, and child_result then reports it", async () => {
 	const { launch, use, text } = parentOf();

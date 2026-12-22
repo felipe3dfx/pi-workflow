@@ -64,28 +64,18 @@ export async function steerChild(
 		throw new Error(`The Steer was not delivered. ${reason}`);
 }
 
-// Pi queues Steers in the order sent, but its input handlers may rewrite their text, so accepted Steers match by position.
-// An operator's Steer in flight may not have reached the queue; matching one identical to a parent's could hide the parent's.
+// Pi queues Steers in the order sent, but its input handlers may rewrite their text, so the unread ones are counted from the end, not matched.
+// A Steer in flight is not counted: it may never have reached the queue, and it would then hide an accepted one. The parent's is refused.
 export function endSteering({ record, handle, steers }: SteeredChild) {
 	record.steering = undefined;
 	const queued = handle.clearQueue();
-	if (queued.length > 0) record.undelivered = [...queued];
-	const fromParent = steers
+	if (queued.length === 0) return [];
+	record.undelivered = queued;
+	return steers
+		.filter(({ accepted }) => accepted)
+		.slice(-queued.length)
 		.filter(({ by }) => by === "parent")
 		.map(({ text }) => text);
-	return steers
-		.toReversed()
-		.filter(({ text, by, accepted }) => {
-			const at = accepted
-				? queued.length - 1
-				: by === "parent" || !fromParent.includes(text)
-					? queued.lastIndexOf(text)
-					: -1;
-			if (at >= 0) queued.splice(at, 1);
-			return at >= 0 && by === "parent";
-		})
-		.map(({ text }) => text)
-		.reverse();
 }
 
 const steerChildParameters = Type.Object({
