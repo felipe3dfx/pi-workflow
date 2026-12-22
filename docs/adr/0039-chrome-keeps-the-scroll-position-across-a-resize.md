@@ -26,7 +26,7 @@ After a one-way resize the block at the top stays at the top, and returning to t
 
 Accepted risk ([#482](https://github.com/felipe3dfx/pi-workflow/issues/482)): when Pi rebuilds the whole transcript between two resizes, on a reload or a compaction for example, every component is new and the place is lost. Returning to the earlier width then lands 1 or 2 rows off in most cases, and up to 15 in a few. Recognising a message by anything other than its component risks landing on another text. No content is lost, and scrolling again recovers the place.
 
-Accepted risk ([#482](https://github.com/felipe3dfx/pi-workflow/issues/482)): with the view on one of the first two rows of the session, which belong to Pi's header, a resize followed by a new session or a compaction leaves the view not following the end, because the header outlives the transcript. New answers then arrive off screen until a manual scroll to the end. Releasing the place there would make the chrome tell Pi's header from the transcript.
+Accepted risk ([#482](https://github.com/felipe3dfx/pi-workflow/issues/482)): with the view on a row that Pi shows above the transcript, a resize followed by a replacement of the transcript leaves the view not following the end when that row outlives it. Pi's header always does; its list of loaded resources does after a compaction, not after a new session. The package's default `quietStartup: true` leaves almost no such rows. New answers then arrive off screen until a manual scroll to the end. Releasing the place there would make the chrome tell Pi's own rows from the transcript.
 
 When content above the view changes height between two resizes, the next resize returns to the text that was being read, not to the row index.
 
