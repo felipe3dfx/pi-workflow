@@ -1,7 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { createChildQueryTools } from "../extensions/child-sessions.ts";
+import {
+	createChildQueryTools,
+	createContinueChildTool,
+} from "../extensions/child-sessions.ts";
 import { eventually } from "./support/eventually.mjs";
 import { recordingCore } from "./support/fake-children.mjs";
 import { fakeChild } from "./support/fake-rpc-child.mjs";
@@ -285,6 +288,45 @@ test("a continued child reports only its own unread Steers, not those of the chi
 		await text("child_result", { id: next }),
 		`Child ${next} completed. Verdict: absent.\n\nTabs.${notApplied("Then rerun the tests.")}`,
 	);
+});
+
+test("continue_child lists the parent's unread Steers of the pending result it consumes, and not those of a result already read", async () => {
+	const { core, sent, launch, use, text, reaches } = parentOf();
+	const continueChild = async (id) =>
+		(
+			await createContinueChildTool(core, () => ({})).execute(
+				"call",
+				{ id, task: "Rerun the tests." },
+				undefined,
+				undefined,
+				{ cwd: "/tmp", isProjectTrusted: () => false },
+			)
+		).content[0].text;
+	const ended = async () => {
+		const { id, child } = await launch();
+		await use("steer_child", { id, message: "Use tabs." });
+		await core.steer(id, "Skip the docs.", "operator");
+		child.result.resolve("Done.");
+		await reaches(id, "completed");
+		return id;
+	};
+	await launch();
+	const pending = await ended();
+	const read = await ended();
+	await text("child_result", { id: read });
+
+	const continued = await continueChild(pending);
+	const continuedAfterReading = await continueChild(read);
+
+	assert.deepEqual(sent, []);
+	assert.ok(
+		continued.endsWith(
+			`\nChild ${pending} ended without receiving these Steers, so they were not applied:\n- Use tabs.`,
+		),
+		continued,
+	);
+	assert.match(continuedAfterReading, /is queued in the background/);
+	assert.doesNotMatch(continuedAfterReading, /not applied/);
 });
 
 for (const [when, received, ended] of [

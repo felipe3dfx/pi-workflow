@@ -211,12 +211,14 @@ export function childOutcome(
 	const pending = child.pendingAuthorizations?.length
 		? `\n\nAuthorization remains pending; consult the parent/user and re-propose with current facts. No held action was authorized.\n${JSON.stringify(projectPendingAuthorizations(child.pendingAuthorizations))}`
 		: "";
-	return `${childStateOutcome(child, memoryReadToolsActive)}${checkpointLines(child.checkpoints)}${pending}${unappliedLines(child.unapplied)}`;
+	const unapplied = child.unapplied?.length
+		? `\n\n${unappliedSteers("The child", child.unapplied)}`
+		: "";
+	return `${childStateOutcome(child, memoryReadToolsActive)}${checkpointLines(child.checkpoints)}${pending}${unapplied}`;
 }
 
-function unappliedLines(steers: readonly string[] | undefined) {
-	if (!steers?.length) return "";
-	return `\n\nThe child ended without receiving these Steers, so they were not applied:\n${steers.map((text) => `- ${text}`).join("\n")}`;
+export function unappliedSteers(child: string, steers: readonly string[]) {
+	return `${child} ended without receiving these Steers, so they were not applied:\n${steers.map((text) => `- ${text}`).join("\n")}`;
 }
 
 export function checkpointLines(

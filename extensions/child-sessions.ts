@@ -62,6 +62,7 @@ import {
 	type PendingAuthorization,
 	publicRecord,
 	reportsResult,
+	unappliedSteers,
 	verdictSucceeded,
 } from "./child-projection.ts";
 import { type CommonToolSources, defaultActiveTools } from "./tool-sources.ts";
@@ -1013,11 +1014,18 @@ export function createChildSessions(options: {
 				{ id, conversation: child.conversation },
 			);
 			if (started.status !== "queued") return started;
+			const unread =
+				!consumed.has(id) && child.unapplied?.length
+					? unappliedSteers(`Child ${id}`, child.unapplied)
+					: undefined;
 			consume(id);
-			if (todo === undefined || !options.todo) return started;
+			const linked =
+				todo === undefined || !options.todo
+					? undefined
+					: taskChange(options.todo, todo, "in progress").note;
 			return {
 				...started,
-				note: taskChange(options.todo, todo, "in progress").note,
+				note: [unread, linked].filter(Boolean).join("\n\n"),
 			};
 		} finally {
 			release();
