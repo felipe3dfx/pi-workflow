@@ -735,7 +735,7 @@ test("a chat rebuilt from an older session gives the expand hint back to its lat
 	const [older] = mode.chatContainer.children;
 	assert.equal(hinted(older), true);
 	assert.equal(hinted(newer), false);
-	assert.notEqual(mode.chatContainer.render, Container.prototype.render);
+	assert.ok(Object.hasOwn(mode.chatContainer, "handleMouse"));
 });
 
 test("expanded thinking hangs from a muted left bar with the header and non-italic thinkingText", (t) => {

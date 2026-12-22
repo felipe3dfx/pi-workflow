@@ -1,5 +1,5 @@
-// Pi 1.11.0 internals: InteractiveMode.chatContainer, whose render and
-// invalidate this module replaces.
+// Pi 1.11.0 internals: InteractiveMode.chatContainer, whose child lines,
+// handleMouse and invalidate this module replaces.
 import {
 	type Component,
 	type Container,
@@ -7,7 +7,13 @@ import {
 	truncateToWidth,
 	visibleWidth,
 } from "@earendil-works/pi-tui";
-import { writeChildLines } from "./chrome-child-lines.ts";
+import {
+	type ChildLines,
+	createChildLines,
+	replaceChildLines,
+	restoreChildLines,
+	withLine,
+} from "./chrome-child-lines.ts";
 import {
 	type Head,
 	type Indent,
@@ -16,7 +22,7 @@ import {
 	shared,
 } from "./chrome-group-render.ts";
 import type { Margin } from "./chrome-messages.ts";
-import { sameLines, steady } from "./chrome-message-layout.ts";
+import { sameLines } from "./chrome-message-layout.ts";
 import { narrowScreen, theme } from "./visual-language.ts";
 
 const patched = new Set<Container>();
@@ -28,17 +34,16 @@ type Window = {
 	hinted: boolean;
 	enter: boolean;
 	chat: ReturnType<typeof renderChat>;
-	router: Component;
 	offset: number;
 };
 type View = {
 	width: number;
 	margin: Margin;
 	windows: readonly Window[];
-	parts: readonly (readonly string[])[];
-	lines: readonly string[];
+	parts: readonly ChildLines[];
+	layout: ChildLines;
 	heads?: Head[];
-	painted?: { point?: number; cursor?: Head; lines: readonly string[] };
+	painted?: { point?: number; cursor?: Head; layout: ChildLines };
 };
 export type Viewport = {
 	reveal(line: number, total: number): void;
@@ -59,9 +64,14 @@ function pointAt(line: string, kind: Head["kind"]) {
 
 function spot(view: View, line: number) {
 	const window = view.windows.find(
-		({ offset, chat }) => line >= offset && line < offset + chat.lines.length,
+		({ offset, chat }) => line >= offset && line < offset + chat.layout.height,
 	);
 	return window && { window, row: line - window.offset };
+}
+
+function lineAt(view: View, line: number) {
+	const at = spot(view, line);
+	return at?.window.chat.layout.joinLines()[at.row] ?? "";
 }
 
 function kindAt(view: View, line: number) {
@@ -74,7 +84,7 @@ function route(container: Container, line: number, event: TuiMouseEvent) {
 	if (!view) return undefined;
 	const below = spot(view, line + 1);
 	const at =
-		visibleWidth(view.lines[line] ?? "") === 0 &&
+		visibleWidth(lineAt(view, line)) === 0 &&
 		below?.window.chat.heads.has(below.row)
 			? below
 			: spot(view, line);
@@ -160,7 +170,7 @@ export const transcriptCursor = {
 		const head = heads[next];
 		const entering = !cursors.has(current);
 		cursors.set(current, head);
-		viewports.get(current)?.reveal(head.row, view.lines.length);
+		viewports.get(current)?.reveal(head.row, view.layout.height);
 		if (entering) for (const listener of cursorListeners) listener();
 		return true;
 	},
@@ -237,7 +247,6 @@ function stale(
 }
 
 function build(
-	container: Container,
 	children: readonly Component[],
 	parts: readonly (readonly string[])[],
 	width: number,
@@ -245,35 +254,27 @@ function build(
 	hinted: boolean,
 	enter: boolean,
 ): Window {
-	const window: Window = {
+	return {
 		children,
 		parts,
 		hinted,
 		enter,
 		chat: renderChat(children, parts, width, indent, hinted, enter),
-		router: {
-			render: () => [],
-			invalidate() {},
-			handleMouse: (event) => route(container, window.offset + event.y, event),
-		},
 		offset: 0,
 	};
-	return window;
 }
 
 function repaint({ chat }: Window, width: number) {
-	let lines: string[] | undefined;
 	for (const { row, prefix, suffix, label } of chat.running) {
 		const line = prefix + label.render(width)[0] + suffix;
-		if (line === chat.lines[row]) continue;
-		lines ??= [...chat.lines];
-		lines[row] = line;
+		if (line !== chat.layout.joinLines()[row])
+			chat.layout = withLine(chat.layout, row, line);
 	}
-	if (lines) chat.lines = lines;
 }
 
 function unpatch(container: Container) {
-	delete (container as Partial<{ render: unknown }>).render;
+	restoreChildLines(container);
+	delete (container as Partial<{ handleMouse: unknown }>).handleMouse;
 	delete (container as Partial<{ invalidate: unknown }>).invalidate;
 	patched.delete(container);
 }
@@ -287,7 +288,7 @@ export function patchChat(
 	if (patched.has(container)) return;
 	patched.add(container);
 	const target = container as unknown as {
-		render(width: number): readonly string[];
+		handleMouse(event: TuiMouseEvent): unknown;
 		invalidate(): void;
 		children: Component[];
 	};
@@ -295,7 +296,7 @@ export function patchChat(
 	let known = new WeakMap<Component, Window>();
 	let enterCache: EnterCache = new WeakMap();
 	let view: View | undefined;
-	const paint = steady((width: number) => {
+	const paint = (width: number) => {
 		const margin = indent(width);
 		const { children } = target;
 		const parts = children.map((child) => child.render(width));
@@ -336,7 +337,6 @@ export function patchChat(
 				(window.chat.hintable && window.hinted !== hint)
 			) {
 				window = build(
-					container,
 					children.slice(from, ends[w]),
 					parts.slice(from, ends[w]),
 					width,
@@ -353,54 +353,62 @@ export function patchChat(
 		if (
 			!view ||
 			shown?.length !== windows.length ||
-			windows.some(({ chat }, w) => chat.lines !== shown[w])
+			windows.some(({ chat }, w) => chat.layout !== shown[w])
 		) {
-			const lines: string[] = [];
+			let height = 0;
 			for (const window of windows) {
-				window.offset = lines.length;
-				for (const line of window.chat.lines) lines.push(line);
+				window.offset = height;
+				height += window.chat.layout.height;
 			}
+			const layouts = windows.map(({ chat }) => chat.layout);
 			view = {
 				width,
 				margin,
 				windows,
-				parts: windows.map(({ chat }) => chat.lines),
-				lines,
+				parts: layouts,
+				layout: createChildLines(
+					width,
+					windows.map((window) => window.children[0]),
+					layouts,
+				),
 			};
-			writeChildLines(
-				container,
-				width,
-				windows.map(({ router }) => router),
-				view.parts,
-			);
 			views.set(container, view);
 		}
 		const { painted } = view;
 		const point = hovered.get(container);
 		const cursorHead = cursors.get(container);
 		if (painted && painted.point === point && painted.cursor === cursorHead)
-			return painted.lines;
+			return painted.layout;
 		const cursor = cursorHead
 			? headsOf(view)[cursorAt(container)]?.row
 			: undefined;
 		const edge = narrowScreen() ? margin.left + margin.width : width;
-		const lines = [...view.lines];
+		let painting = view.layout;
 		const pointed = point === undefined ? undefined : kindAt(view, point);
 		if (point !== undefined && pointed)
-			lines[point] = pointAt(lines[point], pointed);
+			painting = withLine(
+				painting,
+				point,
+				pointAt(lineAt(view, point), pointed),
+			);
 		if (cursor !== undefined) {
-			const line = view.lines[cursor];
+			const line = lineAt(view, cursor);
 			const kind = kindAt(view, cursor);
-			lines[cursor] = selected(
-				pointAt(line, kind ?? "row"),
-				kind === "group" && /failed/.test(line) && visibleWidth(line) > edge
-					? visibleWidth(line)
-					: edge,
+			painting = withLine(
+				painting,
+				cursor,
+				selected(
+					pointAt(line, kind ?? "row"),
+					kind === "group" && /failed/.test(line) && visibleWidth(line) > edge
+						? visibleWidth(line)
+						: edge,
+				),
 			);
 		}
-		view.painted = { point, cursor: cursorHead, lines };
-		return lines;
-	});
+		view.painted = { point, cursor: cursorHead, layout: painting };
+		return painting;
+	};
+	if (!replaceChildLines(container, paint, () => unpatch(container))) return;
 	const invalidate = target.invalidate;
 	target.invalidate = () => {
 		known = new WeakMap();
@@ -408,14 +416,10 @@ export function patchChat(
 		view = undefined;
 		invalidate.call(container);
 	};
-	target.render = (width: number) => {
-		try {
-			return paint(width);
-		} catch {
-			unpatch(container);
-			return target.render(width);
-		}
-	};
+	target.handleMouse = (event) =>
+		event.y < 0 || event.y >= event.height
+			? undefined
+			: route(container, event.y, event);
 }
 
 export function restoreChat() {
