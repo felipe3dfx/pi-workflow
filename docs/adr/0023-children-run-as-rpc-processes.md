@@ -6,6 +6,7 @@ Acceptance: approval and merge of the introducing PR.
 Amended by [ADR 0024](0024-process-tree-membership-by-recorded-groups.md): process-tree membership also follows recorded process groups, and macOS termination is verified.
 Amended by [ADR 0033](0033-harness-owns-the-global-expand.md): the host Pi, the SDK peers, and the README's Pi CLI requirement follow the raised peer range in `package.json`; the child Pi floor is unchanged.
 Amended by [ADR 0035](0035-pi-1-10-0-is-the-single-pi-floor.md): the host Pi, the SDK peers, the README's Pi CLI requirement and the child Pi share the Pi 1.10.0 floor.
+Amended by [ADR 0041](0041-children-load-the-operator-safety-gate.md): a child also loads the operator's safety gate.
 
 ## Decision
 

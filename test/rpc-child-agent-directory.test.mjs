@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdir, realpath, writeFile } from "node:fs/promises";
+import { mkdir, realpath, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
@@ -103,6 +103,49 @@ test("a Claude Bridge RPC child receives the official provider extension and a n
 	await native.handle.run("Say done.");
 	assert.deepEqual(extensionsOf(native.launched().argv), [
 		"builtin:mcp",
+		childRuntime,
+	]);
+});
+
+test("every RPC child receives the operator's safety gate and no other extension of the operator", async (t) => {
+	const { agentDir, modules, launch } = await agentWith(t, {
+		"pi-web-access": { pi: { extensions: ["./src/index.ts"] } },
+		"pi-claude-bridge": bridgeManifest,
+	});
+	const extensions = join(agentDir, "extensions");
+	await mkdir(extensions);
+	await writeFile(join(extensions, "other.ts"), "export default () => {};\n");
+	const gate = join(extensions, "safety-gate.ts");
+	await symlink(join(agentDir, "missing.ts"), gate);
+	const worker = await launch({ role: "worker" });
+	await worker.handle.run("Say done.");
+	assert.deepEqual(extensionsOf(worker.launched().argv), [
+		"builtin:mcp",
+		gate,
+		childRuntime,
+	]);
+	const explorer = await launch({ role: "explore" });
+	await explorer.handle.run("Say done.");
+	assert.deepEqual(extensionsOf(explorer.launched().argv), [
+		"builtin:mcp",
+		join(modules, "pi-web-access", "src", "index.ts"),
+		gate,
+		childRuntime,
+	]);
+	const bridge = await launch({ model: "claude-bridge/claude-haiku-4-5" });
+	await bridge.handle.run("Say done.");
+	assert.deepEqual(extensionsOf(bridge.launched().argv), [
+		"builtin:mcp",
+		await realpath(join(modules, "pi-claude-bridge", "src", "index.ts")),
+		gate,
+		childRuntime,
+	]);
+	const contextual = await launch({ authorization: {} });
+	await contextual.handle.run("Say done.");
+	assert.deepEqual(extensionsOf(contextual.launched().argv), [
+		"builtin:mcp",
+		"builtin:tool-search",
+		gate,
 		childRuntime,
 	]);
 });

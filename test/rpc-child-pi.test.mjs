@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { existsSync, realpathSync } from "node:fs";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, symlink, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import process from "node:process";
 import { setTimeout as delay } from "node:timers/promises";
@@ -721,6 +721,67 @@ test("a real Pi worker's guarded bash refuses a parent command and its report st
 		`bash sockets: ${[...descriptors.matchAll(/^\d+ socket$/gm)].join(",")}`,
 	);
 	t.diagnostic(`result: ${JSON.stringify(done.result)}; final: ${done.text}`);
+});
+
+const gateSource = `export default (pi) => {
+	pi.on("tool_call", async (event, ctx) => {
+		if (event.toolName === "read" && event.input.path.endsWith(".env"))
+			return { block: true, reason: "GATE-BLOCKED" };
+		if (event.toolName === "bash" && !(await ctx.ui.confirm("Allow it?", "")))
+			return { block: true, reason: "GATE-DECLINED" };
+	});
+};
+`;
+
+test("a real Pi child obeys the operator's safety gate and is refused what the gate would ask", {
+	skip,
+	timeout: 60_000,
+}, async (t) => {
+	const scene = await fixture(t, [
+		{ tool: "read", args: { path: ".env" } },
+		{ tool: "bash", args: { command: "cat .env" } },
+		{ tool: "read", args: { path: "plain.txt" } },
+		"DONE",
+	]);
+	await mkdir(join(scene.agentDir, "extensions"));
+	await writeFile(
+		join(scene.agentDir, "extensions", "safety-gate.ts"),
+		gateSource,
+	);
+	const repo = await repository(scene.dir, "repo", {
+		".env": "SECRET-VALUE\n",
+		"plain.txt": "PLAIN-VALUE\n",
+	});
+	const handle = await launch(scene, repo, { cwd: repo, trusted: false }, [
+		"read",
+		"bash",
+	]);
+	await handle.run("Read the files.");
+	const requests = scene.endpoint.requests;
+	assert.match(toolResults(requests[1]).at(-1), /GATE-BLOCKED/);
+	assert.match(toolResults(requests[2]).at(-1), /GATE-DECLINED/);
+	assert.match(toolResults(requests[3]).at(-1), /PLAIN-VALUE/);
+	assert.doesNotMatch(JSON.stringify(requests), /SECRET-VALUE/);
+});
+
+test("a real Pi child does not run when the operator's safety gate cannot load", {
+	skip,
+	timeout: 60_000,
+}, async (t) => {
+	for (const [name, place] of [
+		["missing link target", (gate) => symlink(`${gate}.missing`, gate)],
+		["throws at load", (gate) => writeFile(gate, 'throw new Error("no");\n')],
+	]) {
+		await t.test(name, async (t) => {
+			const scene = await fixture(t);
+			await mkdir(join(scene.agentDir, "extensions"));
+			await place(join(scene.agentDir, "extensions", "safety-gate.ts"));
+			const repo = await repository(scene.dir, "repo", {});
+			const handle = await launch(scene, repo, { cwd: repo, trusted: false });
+			await assert.rejects(handle.run("Say done."), /safety-gate\.ts/);
+			assert.equal(scene.endpoint.requests.length, 0);
+		});
+	}
 });
 
 const reloadCommand = fileURLToPath(

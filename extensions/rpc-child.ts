@@ -1,6 +1,6 @@
 import { type ChildProcess, execFile, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { accessSync, constants, readdirSync } from "node:fs";
+import { accessSync, constants, lstatSync, readdirSync } from "node:fs";
 import { readdir, rm } from "node:fs/promises";
 import { basename, delimiter, join, resolve } from "node:path";
 import type { Readable, Writable } from "node:stream";
@@ -111,6 +111,12 @@ async function verifiedPi(cwd: string, env: NodeJS.ProcessEnv) {
 		);
 	}
 	return { path, version };
+}
+
+// A link whose target is missing still counts as installed, so Pi refuses to start instead of running ungated (ADR 0041).
+function safetyGate(agentDirectory: string) {
+	const path = join(agentDirectory, "extensions", "safety-gate.ts");
+	return lstatSync(path, { throwIfNoEntry: false }) ? [path] : [];
 }
 
 function sessionsRoot(agentDirectory: string) {
@@ -230,6 +236,7 @@ export function createRpcChildSession(options: {
 			...(spec.role === "explore" && !policy
 				? resolveWebAccessExtensions(agentDir, spec.project)
 				: []),
+			...safetyGate(agentDir),
 		];
 		const runtime: ChildRuntimeConfig = {
 			role: spec.role,
