@@ -87,7 +87,10 @@ const [provider, id] = (flag("--model") ?? "/").split("/");
 const entries = [];
 let steering = [];
 let settle;
-const write = (record) => process.stdout.write(`${JSON.stringify(record)}\n`);
+const write = (...records) =>
+	process.stdout.write(
+		records.map((record) => `${JSON.stringify(record)}\n`).join(""),
+	);
 const response = (command, data) => ({
 	id: command.id,
 	type: "response",
@@ -129,9 +132,7 @@ function act(action) {
 		const records = held.splice(0);
 		if (action === "compact-release") records.unshift(compacted(true));
 		if (action === "release-compact") records.push(compacted(true));
-		process.stdout.write(
-			records.map((record) => `${JSON.stringify(record)}\n`).join(""),
-		);
+		write(...records);
 	} else if (action === "die") process.exit(9);
 	else if (action === "finish") settle?.();
 }
@@ -360,13 +361,22 @@ const handlers = {
 	},
 	steer: (command) => {
 		if (scenario === "context") {
-			respond(command);
+			respond(command, {
+				disposition: command.message === "handled" ? "handled" : "queued",
+			});
 			act(command.message);
 			return;
 		}
 		steering = [...steering, command.message];
-		write({ type: "queue_update", steering, followUp: [] });
-		respond(command);
+		const delta = { type: "text_delta", contentIndex: 0, delta: "." };
+		write(
+			...Array(Number(process.env.FAKE_PI_BACKLOG ?? 0)).fill({
+				type: "message_update",
+				assistantMessageEvent: delta,
+			}),
+			{ type: "queue_update", steering, followUp: [] },
+			response(command, { disposition: "queued" }),
+		);
 		if (scenario === "steer" && process.env.FAKE_PI_DELIVER === "1") {
 			steering = [];
 			write({ type: "queue_update", steering, followUp: [] });

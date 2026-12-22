@@ -180,7 +180,7 @@ test("the subscription precedes the first prompt, and a Steer is recorded queued
 	});
 	const { id, child } = await launch();
 	await delay(0);
-	await core.steer(id, "Also update the README");
+	await core.steer(id, "Also update the README", "operator");
 	child.deliver();
 
 	const window = await eventually(() => audit.read(id), allWritten);

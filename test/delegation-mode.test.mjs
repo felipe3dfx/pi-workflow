@@ -630,6 +630,7 @@ test("the language instruction keeps parent-child text English, the user's langu
 		/\bEnglish\b/,
 		/\bspawn_child\b/,
 		/\bcontinue_child\b/,
+		/\bsteer_child\b/,
 		/\breply_child\b/,
 		/\bconsultation reply\b/,
 	);

@@ -938,11 +938,9 @@ test("a parent sends harness messages without classification but still classifie
 	assert.deepEqual(classified, ["codemode", "notify_child", "write"]);
 	for (const [tool, input] of [
 		["spawn_child", { role: "worker", task: "Classified launch" }],
-		[
-			"continue_child",
-			{ id: "missing-child", task: "Classified continuation" },
-		],
+		["continue_child", { id: "missing-child", task: "Classified task" }],
 		["cancel_child", { id: "missing-child" }],
+		["steer_child", { id: "missing-child", message: "Classified Steer" }],
 	]) {
 		const lifecycle = await host.call(input, tool);
 		assert.equal(lifecycle.isError, true, tool);
@@ -967,6 +965,7 @@ test("a parent sends harness messages without classification but still classifie
 		"spawn_child",
 		"continue_child",
 		"cancel_child",
+		"steer_child",
 	]);
 });
 

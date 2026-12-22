@@ -15,6 +15,7 @@ const childTools = new Set([
 	"child_status",
 	"list_children",
 	"cancel_child",
+	"steer_child",
 ]);
 const metricLabels = {
 	ownResultShare: "Own tool results, % of conversation bytes",

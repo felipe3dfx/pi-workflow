@@ -40,7 +40,7 @@ Out of scope:
 - External engines as children, scheduled agents, a second model that watches children, a grid layout, and `@mentions`.
 - A File claim or path checks on `edit` and `write`. The parent splits work in the task text; Pi serializes mutations of one file (`withFileMutationQueue`); the Fleet view shows overlaps after the fact. One worktree per worker is the fix if splitting proves insufficient.
 - A per-script launch budget, a stall checkpoint, a secret-path refusal, a harness MCP wait, and freezing a child's tool set.
-- The parent steering a running child. The parent already has `continue_child` and cancellation.
+- The parent steering a running child. The parent already has `continue_child` and cancellation. Superseded by [ADR 0040](../adr/0040-parent-steers-a-running-child.md): the parent steers a running child with `steer_child`.
 - `codemode` model calls (`models`) in children.
 - A guard for `rm` and destructive SQL in the child's `bash`. ADR 0013 keeps it deferred.
 - When verification runs. The engineering skills own delivery process.
@@ -75,7 +75,7 @@ Out of scope:
 - D10. The companion packages a Specialist loads are named by its contract (ADR 0005: the harness names companions, it does not absorb them).
 - D11. Jev routing decides the Specialist per launch; the destination stays one decision per user message, as the launcher and `docs/specs/routing-owner.md` decide it today. ADR 0008 keeps one routing owner.
 - D12. One launch limit bounds the working children of a parent, above the running limit.
-- D13. Only the operator steers a running child.
+- D13. Only the operator steers a running child. Superseded by [ADR 0040](../adr/0040-parent-steers-a-running-child.md).
 - D14. Cache-first, as worded in the Cache-first scenario: the harness fixes the contract, the cwd, and the tool allowlist with its order at launch and never rewrites them; late MCP declaration is inherited Pi behavior.
 
 ## Assumptions

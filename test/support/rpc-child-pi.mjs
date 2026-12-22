@@ -1,5 +1,12 @@
 import { execFileSync } from "node:child_process";
-import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import {
+	mkdir,
+	mkdtemp,
+	realpath,
+	rm,
+	symlink,
+	writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
@@ -8,6 +15,7 @@ import { fileURLToPath } from "node:url";
 import { createChildAudit } from "../../extensions/child-audit.ts";
 import { createChildSessions } from "../../extensions/child-sessions.ts";
 import { createRpcChildSession } from "../../extensions/rpc-child.ts";
+import { operatorAgentDir } from "./child-session.mjs";
 import { modelEndpoint } from "./model-endpoint.mjs";
 
 const mcpFixture = fileURLToPath(
@@ -77,6 +85,15 @@ export async function repository(dir, name, files) {
 	git(repo, "add", ".");
 	git(repo, "commit", "--quiet", "-m", "fixture");
 	return repo;
+}
+
+export async function install(scene) {
+	await mkdir(join(scene.agentDir, "npm"), { recursive: true });
+	await symlink(
+		join(operatorAgentDir, "npm", "node_modules"),
+		join(scene.agentDir, "npm", "node_modules"),
+		"dir",
+	);
 }
 
 export function registry(scene, sent = []) {

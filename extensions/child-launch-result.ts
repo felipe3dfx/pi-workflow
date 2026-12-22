@@ -4,6 +4,7 @@ import {
 	projectPendingAuthorizations,
 	pendingFindingLines,
 } from "./child-projection.ts";
+import { seated } from "./shell.ts";
 
 type Outcome = {
 	warning: string;
@@ -26,6 +27,14 @@ export function textToolResult(
 		content: [{ type: "text" as const, text: lines.join("\n") }],
 		details,
 	};
+}
+
+export function unseatedChild(...extra: string[]) {
+	if (seated("child-session", "overlay")) return undefined;
+	return textToolResult(
+		["Child session is disabled. Enable it in /workflow:config.", ...extra],
+		{ status: "refused" },
+	);
 }
 
 export function notLaunched(status: string, outcome: Outcome) {

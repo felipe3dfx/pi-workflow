@@ -41,7 +41,9 @@ Canonical terminology comes from `GLOSSARY.md`.
 
 The English parent↔child rule governs agent-authored exchanges on the
 existing channels, including `spawn_child`, `continue_child` and
-`reply_child`. It creates no new channel to a running child. Messages the
+`reply_child`. It creates no new channel to a running child; since
+[ADR 0040](../adr/0040-parent-steers-a-running-child.md),
+`steer_child` is one, and the rule governs its messages. Messages the
 operator writes directly in the Fleet view (Steer, question answers and
 authorization answers) remain outside this rule and are delivered without
 translation or modification. Child-authored reports and questions directed
