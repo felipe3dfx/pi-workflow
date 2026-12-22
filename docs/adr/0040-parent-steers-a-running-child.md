@@ -1,4 +1,4 @@
-# ADR 0039: The parent steers a running child
+# ADR 0040: The parent steers a running child
 
 ## Status
 
