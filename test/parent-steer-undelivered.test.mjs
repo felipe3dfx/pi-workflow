@@ -174,6 +174,58 @@ test("a parent's Steer whose request failed is not reported when the operator's 
 	);
 });
 
+test("every unread Steer of the parent's is reported, in the order sent", async () => {
+	const { launch, use, text, reaches } = parentOf();
+	const { id, child } = await launch();
+	await use("steer_child", { id, message: "Use tabs." });
+	await use("steer_child", { id, message: "Then rerun the tests." });
+	child.result.resolve("Done.");
+	await reaches(id, "completed");
+
+	assert.equal(
+		await text("child_result", { id }),
+		`Child ${id} completed. Verdict: absent.\n\nDone.${notApplied("Use tabs.", "Then rerun the tests.")}`,
+	);
+});
+
+test("an unread Steer the child's Pi queued with a rewritten text is reported as the parent sent it", async () => {
+	const { launch, use, text, reaches } = parentOf();
+	const { id, child } = await launch();
+	await use("steer_child", { id, message: "Read." });
+	child.deliver();
+	await use("steer_child", { id, message: "Use tabs." });
+	child.queue[0] = "[12:00] Use tabs.";
+	child.result.resolve("Done.");
+	await reaches(id, "completed");
+
+	assert.equal(
+		await text("child_result", { id }),
+		`Child ${id} completed. Verdict: absent.\n\nDone.${notApplied("Use tabs.")}`,
+	);
+});
+
+test("an operator's Steer queued but still in flight at the end does not make a Steer the child received look unread", async () => {
+	const held = Promise.withResolvers();
+	const { core, launch, use, text, reaches } = parentOf({
+		steered: (steer) => (steer === "Skip the docs." ? held.promise : undefined),
+	});
+	const { id, child } = await launch();
+	await use("steer_child", { id, message: "Read." });
+	child.deliver();
+	await use("steer_child", { id, message: "Use tabs." });
+	const operator = core.steer(id, "Skip the docs.", "operator");
+	await eventually(() => child.queue.includes("Skip the docs."));
+	child.result.resolve("Done.");
+	await reaches(id, "completed");
+	held.resolve();
+	await operator;
+
+	assert.equal(
+		await text("child_result", { id }),
+		`Child ${id} completed. Verdict: absent.\n\nDone.${notApplied("Use tabs.")}`,
+	);
+});
+
 test("cancel_child answers as before with a Steer unread, and child_result then reports it", async () => {
 	const { launch, use, text } = parentOf();
 	const { id } = await launch();
@@ -259,4 +311,13 @@ test("a Steer a child process accepts behind a backlog of streamed text is in it
 	await handle.steer("Use tabs.");
 
 	assert.deepEqual(handle.clearQueue(), ["Use tabs."]);
+});
+
+test("a Steer a child process handles without queueing it is refused", async (t) => {
+	const { handle, events } = await fakeChild(t, "context");
+	const run = handle.run("Wait.");
+	run.catch(() => {});
+	await eventually(() => events.some(({ type }) => type === "message_end"));
+
+	await assert.rejects(handle.steer("handled"), /queued nothing/);
 });

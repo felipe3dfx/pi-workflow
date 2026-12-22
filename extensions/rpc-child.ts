@@ -737,7 +737,14 @@ export function createRpcChildSession(options: {
 			async steer(text) {
 				if (!starting) throw new Error("The child is not running.");
 				await starting;
-				await request("steer", { message: text });
+				const accepted = (await request("steer", { message: text })) as {
+					disposition?: string;
+				};
+				if (accepted.disposition === "handled") {
+					throw new Error(
+						"The child Pi process handled the Steer but queued nothing.",
+					);
+				}
 				// The response overtakes the queue update sent before it, and a child that ends in between would lose the Steer.
 				await delivery;
 			},
