@@ -90,9 +90,8 @@ test("Herdr App keeps the parent working until the last child stops", async () =
 	await fake.fire("session_start", {}, ctx);
 	fake.pi.events.emit(childrenEvent, { working: 2 });
 	await fake.fire("agent_settled", {}, ctx);
-	await delay(10);
+	await eventually(() => reports.length >= 2);
 	fake.pi.events.emit(childrenEvent, { working: 1 });
-	assert.ok(reports.length >= 2);
 	assert.ok(reports.every((state) => state === "working"));
 	fake.pi.events.emit(childrenEvent, { working: 0 });
 	assert.equal(reports.at(-1), "done");
