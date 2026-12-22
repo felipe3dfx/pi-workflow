@@ -1215,7 +1215,6 @@ test("session start offers the capabilities' tools in today's order and checks t
 		await writeFile(
 			metadataPath,
 			JSON.stringify({ schemaVersion: 1, companions: [{ package: "alpha" }] }),
-			"utf8",
 		);
 		await writeFile(
 			join(dir, "pi-workflow-selection.json"),
@@ -1260,6 +1259,7 @@ test("session start offers the capabilities' tools in today's order and checks t
 			"child_status",
 			"child_result",
 			"cancel_child",
+			"steer_child",
 			"reply_child",
 			"advisor",
 		]);

@@ -1171,7 +1171,7 @@ function createChildrenView(
 		leave();
 		if (number === undefined) {
 			notice = `Steer sent to ${childName(child)}.`;
-			sessions.steer(child.id, text).catch((error: unknown) => {
+			sessions.steer(child.id, text, "operator").catch((error: unknown) => {
 				notice = errorMessage(error);
 				tui.requestRender();
 			});

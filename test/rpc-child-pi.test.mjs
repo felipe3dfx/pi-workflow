@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { existsSync, realpathSync } from "node:fs";
-import { mkdir, readFile, symlink, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import process from "node:process";
 import { setTimeout as delay } from "node:timers/promises";
@@ -21,7 +21,7 @@ import {
 	companionMetadataPath,
 	loadCompanionsFromPath,
 } from "../extensions/companion-workflow.ts";
-import { companionsSkip, operatorAgentDir } from "./support/child-session.mjs";
+import { companionsSkip } from "./support/child-session.mjs";
 import { eventually } from "./support/eventually.mjs";
 import {
 	pi as installedPi,
@@ -33,6 +33,7 @@ import {
 	background,
 	fixture,
 	git,
+	install,
 	registry,
 	repository,
 	server,
@@ -464,15 +465,6 @@ test("a real Pi child that ends cleanly leaves no background process of its shel
 		`the background sleep ${sleep} ended ${elapsed} ms after the child Pi ended`,
 	);
 });
-
-async function install(scene) {
-	await mkdir(join(scene.agentDir, "npm"), { recursive: true });
-	await symlink(
-		join(operatorAgentDir, "npm", "node_modules"),
-		join(scene.agentDir, "npm", "node_modules"),
-		"dir",
-	);
-}
 
 const webSkip = skip || companionsSkip;
 

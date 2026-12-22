@@ -37,13 +37,14 @@ import {
 	noStandInLine,
 	notLaunched,
 	textToolResult,
+	unseatedChild,
 	withNote,
 } from "./child-launch-result.ts";
 import { hidden, outputText } from "./compact-tools.ts";
 import { type Schedule, scheduleTimer } from "./clock.ts";
 import { createChildUsage } from "./child-usage.ts";
+import { createSteerChildTool, steerChild } from "./child-steer.ts";
 import { createWatch } from "./child-watch.ts";
-import { seated } from "./shell.ts";
 import { errorMessage } from "./error-message.ts";
 import { type ParentProject, webAccessTools } from "./web-access.ts";
 import {
@@ -1064,18 +1065,10 @@ export function createChildSessions(options: {
 		answer(child, text);
 	}
 
-	async function steer(id: string, text: string) {
+	async function steer(id: string, text: string, by: Answerer) {
 		const child = children.get(id);
 		if (!child) throw new Error(`No child ${id} in this session.`);
-		if (child.record.state !== "running") {
-			throw new Error(
-				`Child ${id} is ${child.record.state}; only a running child can be steered.`,
-			);
-		}
-		if (text.trim().startsWith("/")) {
-			throw new Error("A Steer cannot begin with /.");
-		}
-		await child.handle.steer(text);
+		await steerChild(child, text, by);
 	}
 
 	function cancel(id: string, deliver: boolean) {
@@ -1419,14 +1412,6 @@ const spawnChildParameters = Type.Object({
 
 const launchLimitReason = `The parent already has ${launchLimit} working children (queued, running, or waiting). Launch more after some of them end.`;
 
-const unseatedMessage =
-	"Child session is disabled. Enable it in /workflow:config.";
-
-function unseatedChild(...extra: string[]) {
-	if (seated("child-session", "overlay")) return undefined;
-	return textToolResult([unseatedMessage, ...extra], { status: "refused" });
-}
-
 export function createSpawnChildTool(
 	launcher: ReturnType<typeof createChildLauncher>,
 	sessions: ReturnType<typeof createChildSessions>,
@@ -1451,7 +1436,7 @@ export function createSpawnChildTool(
 					"Pass the task and the role (explore, worker, or verify). The parent chooses the role and it determines the contract. Choose the role whose tools cover the task; a role named by a skill is a hint. Fixed tools per role (explore: read, grep, find, ls, codegraph, codemode; worker: read, bash, edit, write, grep, find, ls, codemode; verify: read, bash, grep, find, ls, codegraph, codemode), plus MCP and web tools added at runtime. Explore reads and queries CodeGraph and cannot run commands; verify independently checks completed work and may run checks and tests without editing; worker implements and runs commands. Give a complete brief: the scope, acceptance criteria, and edit surface, the surface each child owns and which siblings share the checkout, the IDs and texts of prior findings, and the verified memory conclusions the child needs with their observation IDs, since the harness provides children no memory tools; assign any reading needed before a write to the worker. Never put commands, such as git diff or git show, in an explore task: to review a change, give explore a worktree at the head and the changed-file list, or use verify when something must run.",
 					"Children communicate only with the parent, never directly with the user.",
 					"Before dependent work, learn the obligations of any mandatory procedure: read it when delegation mode allows, otherwise delegate its discovery. Track each obligation with an owner and a state (pending, satisfied with evidence, or blocked with reason) across child questions, scope changes, and background results. An unmet mandatory prerequisite stops dependent work; do not continue it as qualified partial work.",
-					"Do not delegate mutating git or gh commands or publication: they are reserved for the parent and stay with it; when a procedure requires them, such as worktree setup, the parent runs them itself before dependent child work. The one exception: you may grant checkpoint, with the branch of an isolated worktree you created, to a worker, which then commits its own signed checkpoints on that branch. Before integrating, verify that each returned SHA is on that branch, descends from the base, and contains the expected change; integration, integration checks, push, pull requests, and tracker effects stay with you. Without the grant, the worker hands over a verified tree and lists the commit for you. When a procedure requires scratch checkouts or one context per review axis, prepare the checkouts and launch one child per axis before dependent work. Do not ask the child for intermediate progress reports. Read only what decides the route, never the files the child will read; pass paths through references, the spec reference, and what to change, not file contents, and copy only short evidence you already have; references accept only paths inside the cwd. There is no channel to a running child; use reply_child only when the child asks.",
+					"Do not delegate mutating git or gh commands or publication: they are reserved for the parent and stay with it; when a procedure requires them, such as worktree setup, the parent runs them itself before dependent child work. The one exception: you may grant checkpoint, with the branch of an isolated worktree you created, to a worker, which then commits its own signed checkpoints on that branch. Before integrating, verify that each returned SHA is on that branch, descends from the base, and contains the expected change; integration, integration checks, push, pull requests, and tracker effects stay with you. Without the grant, the worker hands over a verified tree and lists the commit for you. When a procedure requires scratch checkouts or one context per review axis, prepare the checkouts and launch one child per axis before dependent work. Do not ask the child for intermediate progress reports. Read only what decides the route, never the files the child will read; pass paths through references, the spec reference, and what to change, not file contents, and copy only short evidence you already have; references accept only paths inside the cwd. Correct a running child with steer_child; use reply_child only when the child asks.",
 					"A refusal or a queued id is not a completed result; never repeat an identical launch, but when a refusal names a cause you can correct, such as an unknown Todo id, correct it and relaunch once. After a background child is queued, end your turn: its result wakes you. Do not poll with sleep, list_children, child_status, or child_result.",
 					`One codemode script can launch several children: each spawn_child call returns at once without awaiting the child. Their results arrive in one message when every child is done, or earlier when a result needs you. In print and json modes each call waits for its child instead. At most ${launchLimit} children can be queued, running, or waiting at once; a launch beyond that is refused.`,
 					"Do not declare work delegated to a worker done without its Verdict of done and its files_changed, validation, and left_undone fields. Do not declare verification delegated to a verifier passed without its Verdict of pass and its findings and unverified fields; partial, fail, and blocked are not success. A child's done or pass covers only its task: reconcile left_undone and unverified against the remaining obligations, then continue or report an explicit blocker.",
@@ -1739,6 +1724,7 @@ export function createChildQueryTools(
 		harnessMessage(childStatus),
 		harnessMessage(childResult),
 		cancelChild,
+		createSteerChildTool(sessions),
 		harnessMessage(replyChild),
 	];
 }
